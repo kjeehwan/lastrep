@@ -139,7 +139,7 @@ export default function MealSectionScreen() {
   const [manualProtein, setManualProtein] = useState("");
   const [manualCarbs, setManualCarbs] = useState("");
   const [manualFats, setManualFats] = useState("");
-  const [saveMealVisible, setSaveMealVisible] = useState(false);
+  const [saveMealStep, setSaveMealStep] = useState<"name" | "saved" | null>(null);
   const [savedMealName, setSavedMealName] = useState("");
   const [quickActionPending, setQuickActionPending] = useState(false);
 
@@ -315,7 +315,11 @@ export default function MealSectionScreen() {
   const openSaveMeal = () => {
     if (sectionMeals.length === 0) return;
     setSavedMealName(`${sectionName} meal`);
-    setSaveMealVisible(true);
+    setSaveMealStep("name");
+  };
+
+  const closeSaveMeal = () => {
+    if (!quickActionPending) setSaveMealStep(null);
   };
 
   const handleSaveMeal = async () => {
@@ -323,12 +327,7 @@ export default function MealSectionScreen() {
     setQuickActionPending(true);
     try {
       await createSavedMeal(uid, savedMealName, sectionMeals);
-      setSaveMealVisible(false);
-      showAppDialog({
-        title: "Meal saved",
-        message: "To log this meal again, open the destination meal, tap Add items, then Saved meals and Add.",
-        buttons: [{ text: "OK" }],
-      });
+      setSaveMealStep("saved");
     } catch (error) {
       console.log("Failed to save meal", error);
       showAppDialog({
@@ -601,36 +600,50 @@ export default function MealSectionScreen() {
       </Modal>
 
       <Modal
-        visible={saveMealVisible}
+        visible={saveMealStep !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => setSaveMealVisible(false)}
+        onRequestClose={closeSaveMeal}
       >
-        <KeyboardAwareModalFrame style={styles.modalBackdrop} onDismiss={() => { if (!quickActionPending) setSaveMealVisible(false); }}>
+        <KeyboardAwareModalFrame style={styles.modalBackdrop} onDismiss={closeSaveMeal}>
           <AdaptiveModalCard contentSized style={styles.modalCard} contentContainerStyle={{ gap: 16 }}>
-            <Text style={styles.modalTitle}>Save this meal</Text>
-            <Text style={styles.subText}>Save all {sectionMeals.length} items for one-tap logging later.</Text>
-            <NotebookTextInput disableFullscreenUI
-              style={styles.input}
-              value={savedMealName}
-              onChangeText={setSavedMealName}
-              placeholder="Meal name"
-              placeholderTextColor={colors.muted}
-              autoFocus
-              maxLength={60}
-            />
-            <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.secondaryBtn} onPress={() => setSaveMealVisible(false)}>
-                <Text style={styles.secondaryBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.primaryBtn, !savedMealName.trim() && styles.quickActionDisabled]}
-                onPress={() => void handleSaveMeal()}
-                disabled={!savedMealName.trim() || quickActionPending}
-              >
-                <Text style={styles.primaryBtnText}>{quickActionPending ? "Saving..." : "Save meal"}</Text>
-              </TouchableOpacity>
-            </View>
+            {saveMealStep === "saved" ? (
+              <>
+                <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.modalTitle}>Meal saved</Text>
+                <Text style={styles.subText}>To log this meal again, open the destination meal, tap Add items, then Saved meals and Add.</Text>
+                <View style={styles.modalActions}>
+                  <TouchableOpacity accessibilityRole="button" style={styles.primaryBtn} onPress={closeSaveMeal}>
+                    <Text style={styles.primaryBtnText}>OK</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.modalTitle}>Save this meal</Text>
+                <Text style={styles.subText}>Save all {sectionMeals.length} items for one-tap logging later.</Text>
+                <NotebookTextInput disableFullscreenUI
+                  style={styles.input}
+                  value={savedMealName}
+                  onChangeText={setSavedMealName}
+                  placeholder="Meal name"
+                  placeholderTextColor={colors.muted}
+                  autoFocus
+                  maxLength={60}
+                />
+                <View style={styles.modalActions}>
+                  <TouchableOpacity style={styles.secondaryBtn} onPress={closeSaveMeal} disabled={quickActionPending}>
+                    <Text style={styles.secondaryBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, !savedMealName.trim() && styles.quickActionDisabled]}
+                    onPress={() => void handleSaveMeal()}
+                    disabled={!savedMealName.trim() || quickActionPending}
+                  >
+                    <Text style={styles.primaryBtnText}>{quickActionPending ? "Saving..." : "Save meal"}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
           </AdaptiveModalCard>
         </KeyboardAwareModalFrame>
       </Modal>

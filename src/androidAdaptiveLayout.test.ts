@@ -16,6 +16,7 @@ describe("Android adaptive layout configuration", () => {
     expect(activity).not.toContain("screenOrientation");
     expect(activity).toContain('android:resizeableActivity="true"');
     expect(activity).toContain("orientation|screenSize|screenLayout");
+    expect(activity?.match(/android:configChanges="([^"]+)"/)?.[1].split("|")).toContain("smallestScreenSize");
     expect(manifest).not.toMatch(/android:(minAspectRatio|maxAspectRatio)/);
     expect(manifest).not.toContain("PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY");
   });

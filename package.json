@@ -3,7 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "scripts": {
-    "postinstall": "node scripts/patch-tslib.js && node scripts/patch-health-connect.js && node scripts/patch-image-picker.js",
+    "postinstall": "node scripts/patch-tslib.js && node scripts/patch-health-connect.js && node scripts/patch-image-picker.js && node scripts/patch-camera-preview.js",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",
@@ -109,6 +109,7 @@
     "autolinking": {
       "android": {
         "buildFromSource": [
+          "expo-camera",
           "expo-image-picker"
         ]
       }

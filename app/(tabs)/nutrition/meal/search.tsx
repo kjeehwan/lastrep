@@ -1042,6 +1042,7 @@ export default function MealSearchScreen() {
       <Modal
         visible={scannerVisible}
         transparent
+        hardwareAccelerated
         animationType="fade"
         onRequestClose={() => setScannerVisible(false)}
       >

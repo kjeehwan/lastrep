@@ -68,3 +68,32 @@ not prove the Play notification has disappeared.
 ## Reference
 
 - https://developer.android.com/about/versions/16/behavior-changes-16#adaptive-layouts
+
+## Foldable continuity and barcode preview
+
+On both official foldable profiles, v51 lost typed signup text when Android
+recreated MainActivity on folding. The 4:3 device reported a change in smallest
+screen width along with orientation, screen layout, and screen size. The checked-in
+manifest now handles `smallestScreenSize` in place, as the current Expo template
+already does. This lets mounted screens receive updated dimensions while keeping
+their state in memory. It does not change persisted drafts or save credentials.
+
+The barcode scanner is the only consumer of Expo Camera in Lastrep. Its Android
+preview uses CameraX's TextureView mode so it can be clipped to the rounded
+scanner frame. The scanner dialog enables hardware acceleration for that view.
+Barcode analysis and the manual entry path still use their existing handlers.
+This selects a different preview rendering path only while the camera is open.
+The postinstall script applies the Android patch, and Expo autolinking builds
+the camera module from source so Gradle cannot use the unpatched binary.
+See [CameraX preview modes](https://developer.android.com/reference/androidx/camera/view/PreviewView.ImplementationMode).
+
+The fixed Android dev build kept signup text, focus, and the keyboard through
+folding, rotation, and unfolding on both official profiles. With a synthetic
+workout on the 4:3 profile, the open workout and the focused note remained in
+place while the rest timer continued. The 1:1 profile retained the workout and
+visible exercise when folded. The barcode preview stayed inside its frame on
+both profiles while folded and unfolded, and on the 4:3 profile in a resized
+split-screen pane. Simulated mouse and keyboard input reached the manual barcode
+field. These checks use Android emulation and local Firebase. Actual barcode
+recognition, physical peripherals, and the next Play-installed build need their
+own checks.

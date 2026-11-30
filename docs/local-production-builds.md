@@ -79,7 +79,7 @@ An actual AAB build remains a separate user-authorized step.
    Load/verify the production environment, including Firebase, Google sign-in and
    RevenueCat. Local `.env.local` can override other dotenv files. Do not assume
    a dev environment is suitable for production.
-4. Ensure the existing postinstall compatibility patches are applied. Do not run
+4. Run `npm.cmd run postinstall` to apply the current compatibility patches. Do not run
    clean prebuild over this manually maintained native project.
 5. Verify signing as above, then use `:app:bundleProdRelease` without `--dry-run`
    only when the build is authorized. Do not restrict architectures merely to
