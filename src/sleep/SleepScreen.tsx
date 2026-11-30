@@ -5,12 +5,13 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { BackHandler, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter, Redirect } from "expo-router";
-import { ChevronDown, ChevronLeft, ChevronRight, Info } from "lucide-react-native";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { doc, setDoc } from "firebase/firestore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { db } from "../config/firebaseConfig";
 import { useNotebook } from "../ui/notebook/Notebook";
 import { NotebookHeader } from "../ui/notebook/NotebookHeader";
+import { NotebookInfoButton } from "../ui/notebook/NotebookInfoButton";
 import { notebookFonts } from "../ui/notebook/tokens";
 import { useNotebookStatusBar } from "../ui/notebook/useNotebookStatusBar";
 import { useOfflineStatus } from "../hooks/useOfflineStatus";
@@ -162,7 +163,7 @@ function SleepJournalView({ data }: { data: ReturnType<typeof useSleepJournal> }
         <Text accessibilityLabel={!ready ? "Loading saved sleep" : sleepDurationText(row?.hours ?? null)} style={{ color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: row && fontScale < 1.5 ? 42 : 32 }}>{!ready ? (data.error ? "Sleep history unavailable" : "Loading saved sleep...") : dayMinutes != null ? <>{Math.floor(dayMinutes / 60)}<Text style={muted}> h </Text>{String(dayMinutes % 60).padStart(2, "0")}<Text style={muted}> min</Text></> : "Not recorded"}</Text>
         {row ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Text style={{ ...muted, flexShrink: 1 }}>{row.mayIncludeAwakeTime ? "May include awake time" : "Time asleep"}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="About sleep totals" onPress={() => setSheet("totalHelp")} style={{ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Info size={18} strokeWidth={1.5} color={colors.muted} /></Pressable>
+          <NotebookInfoButton label="About sleep totals" onPress={() => setSheet("totalHelp")} />
         </View> : null}
         <Text style={muted}>{row ? (() => { const delta = Math.round((row.hours - data.target) * 60); return delta === 0 ? "Matches your target" : `${Math.abs(delta)} min ${delta < 0 ? "below" : "above"} your target`; })() : "Record sleep manually, or sync supported health data."}</Text>
         {row ? <View style={{ gap: 4 }}>
