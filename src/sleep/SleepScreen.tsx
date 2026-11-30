@@ -17,7 +17,7 @@ import { useOfflineStatus } from "../hooks/useOfflineStatus";
 import { sleepDisplayRange } from "./sleepJournalWindow";
 import { containsSleepRange } from "./sleepWindowScope";
 import { useSleepJournal } from "./useSleepJournal";
-import { deriveSleepDays, isSupersededSleepTotal, shiftSleepDate, sleepDateKey, sleepDurationText, sleepEntryAsleepHours, weeklySleepSummary, validateSleepHours, type SleepEntry } from "./sleepSessionModel";
+import { deriveSleepDays, isSupersededSleepTotal, shiftSleepDate, sleepDateKey, sleepDurationMinutes, sleepDurationText, sleepEntryAsleepHours, weeklySleepSummary, validateSleepHours, type SleepEntry } from "./sleepSessionModel";
 import { executeSleepCommand } from "./sleepJournal";
 import { syncSleepFromHealthConnect } from "./sleep";
 import { SleepSheet, SleepButton } from "./components/SleepSheet";
@@ -89,6 +89,7 @@ function SleepJournalView({ data }: { data: ReturnType<typeof useSleepJournal> }
   const [syncing, setSyncing] = useState(false), [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null), [entryError, setEntryError] = useState("");
   const row = ready ? days.find((day) => day.dateKey === selected) : undefined;
+  const dayMinutes = row ? sleepDurationMinutes(row.hours) : null;
   const guideTip = sleepGuideTip(selected, !!row, appGuide?.state.events ?? []);
   const sessions = counted.filter((entry) => entry.dateKey === selected && !isSupersededSleepTotal(entry, counted));
   const visibleSessions = sessions.filter((entry) => !entry.excluded && !entry.providerDeleted);
@@ -158,7 +159,7 @@ function SleepJournalView({ data }: { data: ReturnType<typeof useSleepJournal> }
       {feedback ? <Text accessibilityLiveRegion="polite" style={muted}>{feedback}</Text> : null}
       {data.entries.filter((entry) => entry.dateKey === "undated" && !entry.excluded).map((entry) => <View key={entry.id} style={{ gap: 8 }}><Text style={muted}>Older saved total: {sleepDurationText(entry.hours)}. Its diary date is unavailable. Choose the correct date above before assigning it.</Text><SleepButton label={`Assign to ${sleepDisplayDate(selected)}`} onPress={() => { setEditingId(entry.id); setSheet("entry"); }} /></View>)}
       <View style={{ gap: 12 }}>
-        <Text accessibilityLabel={!ready ? "Loading saved sleep" : sleepDurationText(row?.hours ?? null)} style={{ color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: row && fontScale < 1.5 ? 42 : 32 }}>{!ready ? (data.error ? "Sleep history unavailable" : "Loading saved sleep...") : row ? <>{Math.floor(Math.round(row.hours * 60) / 60)}<Text style={muted}> h </Text>{String(Math.round(row.hours * 60) % 60).padStart(2, "0")}<Text style={muted}> min</Text></> : "Not recorded"}</Text>
+        <Text accessibilityLabel={!ready ? "Loading saved sleep" : sleepDurationText(row?.hours ?? null)} style={{ color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: row && fontScale < 1.5 ? 42 : 32 }}>{!ready ? (data.error ? "Sleep history unavailable" : "Loading saved sleep...") : dayMinutes != null ? <>{Math.floor(dayMinutes / 60)}<Text style={muted}> h </Text>{String(dayMinutes % 60).padStart(2, "0")}<Text style={muted}> min</Text></> : "Not recorded"}</Text>
         {row ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Text style={{ ...muted, flexShrink: 1 }}>{row.mayIncludeAwakeTime ? "May include awake time" : "Time asleep"}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="About sleep totals" onPress={() => setSheet("totalHelp")} style={{ width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Info size={18} strokeWidth={1.5} color={colors.muted} /></Pressable>

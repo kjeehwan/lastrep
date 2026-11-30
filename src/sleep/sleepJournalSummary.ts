@@ -1,10 +1,10 @@
 import { Timestamp, type DocumentData } from "firebase/firestore";
-import type { SleepDay } from "./sleepSessionModel";
+import { sleepSummaryHours, type SleepDay } from "./sleepSessionModel";
 import { SleepScopeFallback } from "./sleepWindowScope";
 
 export type SleepSummaryRow = { dateKey: string; sleepHours: number; source: "manual" | "health"; recordedAt: Timestamp | null };
 export function summarizeSleepDays(days: SleepDay[]): SleepSummaryRow[] {
-  return days.map(day => ({ dateKey: day.dateKey, sleepHours: Math.round(day.hours * 1000) / 1000,
+  return days.map(day => ({ dateKey: day.dateKey, sleepHours: sleepSummaryHours(day.hours),
     source: day.source, recordedAt: day.recordedAtMs == null ? null : Timestamp.fromMillis(day.recordedAtMs) }));
 }
 export function sleepSummary(rows: SleepSummaryRow[]) {

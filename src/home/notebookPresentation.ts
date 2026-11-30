@@ -31,14 +31,14 @@ export function recentWorkoutPeriods(workouts: WorkoutSummary[], now: Date) {
 }
 
 /** Chart histories contain zero placeholders; do not present those as measurements. */
-export function recentDailyPeriods(points: { key: string; value: number }[], now: Date) {
+export function recentDailyPeriods(points: { key: string; value: number }[], now: Date, includeRecordedZero = false) {
   const byDate = new Map(points.map((point) => [point.key, point.value]));
   return [0, 7].map((offset) => {
     const days = Array.from({ length: 7 }, (_, index) => {
       const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset - index, 12);
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
       const value = byDate.get(key);
-      return { key, date, value: typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null };
+      return { key, date, value: value != null && Number.isFinite(value) && (value > 0 || includeRecordedZero && value === 0) ? value : null };
     });
     const values = days.flatMap(({ value }) => value == null ? [] : [value]);
     return { label: offset === 0 ? "Last 7 days" : "Previous 7 days", days,

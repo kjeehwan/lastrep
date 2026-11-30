@@ -41,10 +41,15 @@ export function parseSleepDate(key: string): Date {
   if (sleepDateKey(date) !== key) throw Error("Choose a valid date.");
   return date;
 }
-export function sleepDurationText(hours: number | null): string {
+export const sleepSummaryHours = (hours: number) => Math.round(hours * 1000) / 1000;
+export const sleepDurationMinutes = (hours: number) => Math.round(sleepSummaryHours(hours) * 60);
+
+export function sleepDurationText(hours: number | null, format: "words" | "clock" = "words"): string {
   if (hours == null) return "Not recorded";
-  const minutes = Math.round(hours * 60);
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+  const minutes = sleepDurationMinutes(hours);
+  const wholeHours = Math.floor(minutes / 60);
+  const remainder = String(minutes % 60).padStart(2, "0");
+  return format === "clock" ? `${wholeHours}:${remainder}` : `${wholeHours} h ${remainder} min`;
 }
 export function sleepTimeMinutes(time: string): number | null {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
