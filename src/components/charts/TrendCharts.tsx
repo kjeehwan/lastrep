@@ -70,6 +70,7 @@ type BarChartProps = {
   average?: number | null;
   averageInRightLane?: boolean;
   averageLabelText?: string;
+  formatValue?: (value: number) => string;
 };
 
 export const BarChart = memo(function BarChart({
@@ -80,6 +81,7 @@ export const BarChart = memo(function BarChart({
   average = null,
   averageInRightLane = false,
   averageLabelText,
+  formatValue = (value) => String(Math.round(value)),
 }: BarChartProps) {
   const { styles, palette } = useChartAppearance();
   const [scrollX, setScrollX] = useState(0);
@@ -158,7 +160,7 @@ export const BarChart = memo(function BarChart({
                     return (
                       <Pressable style={[styles.barCellScroll, { height: chartHeight }]} onPress={() => onSelect?.(point.key)}>
                         <Text style={styles.valueText}>
-                          {Math.round(point.value)}
+                          {formatValue(point.value)}
                         </Text>
                         <View
                           style={[
@@ -187,7 +189,7 @@ export const BarChart = memo(function BarChart({
                   return (
                     <Pressable key={point.key} style={styles.barCell} onPress={() => onSelect?.(point.key)}>
                       <Text style={styles.valueText}>
-                        {Math.round(point.value)}
+                        {formatValue(point.value)}
                       </Text>
                       <View
                         style={[

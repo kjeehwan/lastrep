@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { executeSleepCommand } from "./sleepJournal";
-import { emptySleepEntry, sleepDateKey, validateSleepHours } from "./sleepSessionModel";
+import { emptySleepEntry, parseSleepDate, sleepDateKey, validateSleepHours } from "./sleepSessionModel";
 import { providerSleepEntry, readAllSleepPages, type ProviderSleepRecord } from "./healthSleepImport";
 import { Linking, Platform } from "react-native";
 import { applicationId } from "expo-application";
@@ -55,7 +55,7 @@ const loadHealthConnect = async (): Promise<HealthConnectModule> =>
 const normalizeSleepHours = (value: unknown): number | null => {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   if (value < 0 || value > 24) return null;
-  return Math.round(value * 10) / 10;
+  return value;
 };
 
 const normalizeSource = (value: unknown): SleepSource =>
@@ -66,8 +66,15 @@ const normalizeTimestamp = (value: unknown): Timestamp | null =>
 const normalizeString = (value: unknown): string | null =>
   typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 
-const isDateKey = (value: unknown): value is string =>
-  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const isDateKey = (value: unknown): value is string => {
+  if (typeof value !== "string") return false;
+  try {
+    parseSleepDate(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const normalizeRecentNightlyHours = (value: unknown): SleepNightlySummary[] => {
   if (!Array.isArray(value)) return [];
@@ -117,9 +124,10 @@ export const getSleepProfile = async (uid: string): Promise<SleepProfile> => {
 export const parseSleepProfile = (value: unknown): SleepProfile => {
   const data = value as Record<string, unknown> | undefined;
   const summary = data?.journalSummary && typeof data.journalSummary === "object" ? data.journalSummary as Record<string, unknown> : data;
+  const latestSleepHours = normalizeSleepHours(summary?.[SLEEP_PROFILE_FIELDS.latestSleepHours]);
 
   return buildSleepProfile(
-    normalizeSleepHours(summary?.[SLEEP_PROFILE_FIELDS.latestSleepHours]),
+    latestSleepHours == null ? null : Math.round(latestSleepHours * 10) / 10,
     normalizeSource(summary?.[SLEEP_PROFILE_FIELDS.source]),
     normalizeTimestamp(summary?.[SLEEP_PROFILE_FIELDS.sampleRecordedAt]),
     normalizeTimestamp(data?.[SLEEP_PROFILE_FIELDS.lastSyncedAt]),

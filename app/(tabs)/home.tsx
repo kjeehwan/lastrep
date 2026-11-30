@@ -14,9 +14,12 @@ import { notebookFonts, type NotebookColors } from "../../src/ui/notebook/tokens
 import { NotebookModal as Modal } from "../../src/ui/notebook/NotebookModal";
 import { NotebookUtilityIcon } from "../../src/ui/notebook/NotebookUtilityIcon";
 import { useNotebookStatusBar } from "../../src/ui/notebook/useNotebookStatusBar";
-import { mondayCalendarMatrix, draftWorkoutSummary } from "../../src/home/notebookPresentation";
+import { mondayCalendarMatrix, draftWorkoutSummary, recentDailyPeriods } from "../../src/home/notebookPresentation";
 import { HomeWorkoutComparison } from "../../src/home/HomeWorkoutComparison";
 import { HomeDailyComparison } from "../../src/home/HomeDailyComparison";
+import { homeSleepSummary } from "../../src/home/homeSleep";
+import { parseSleepDate, sleepDurationText } from "../../src/sleep/sleepSessionModel";
+import { USER_SLEEP_PROFILE_FIELD, type SleepNightlySummary } from "../../src/contracts/sleep";
 import { HomeRecoverySheet } from "../../src/home/HomeRecoverySheet";
 import { TodayPlanContextModal } from "../../src/services/decision/TodayPlanContextModal";
 import { Ionicons } from "@expo/vector-icons";
@@ -84,7 +87,7 @@ import {
 import { showAppDialog } from "../../src/ui/appDialog";
 import { getUserData } from "../../src/userData";
 import {
-  getSleepProfile,
+  parseSleepProfile,
   hasHealthSleepPermission,
 } from "../../src/sleep/sleep";
 import {
@@ -144,10 +147,6 @@ type NutritionSnapshot = {
   todayCalories: number | null;
 };
 
-type SleepSnapshot = {
-  averageSleepHours: number | null;
-  nightsCaptured: number;
-};
 type WeightUnit = "kg" | "lbs";
 type EnergyUnit = "kcal" | "kJ";
 
@@ -273,11 +272,7 @@ function Home() {
   });
   const [nutritionCalorieHistory, setNutritionCalorieHistory] = useState<ChartPoint[]>([]);
   const [nutritionAdherenceHistory, setNutritionAdherenceHistory] = useState<ChartPoint[]>([]);
-  const [sleepSnapshot, setSleepSnapshot] = useState<SleepSnapshot>({
-    averageSleepHours: null,
-    nightsCaptured: 0,
-  });
-  const [sleepHistory, setSleepHistory] = useState<ChartPoint[]>([]);
+  const [recentSleep, setRecentSleep] = useState<SleepNightlySummary[]>([]);
   const [trainingPhaseStartedAt, setTrainingPhaseStartedAt] = useState<Timestamp | null>(null);
   const [dietPhaseStartedAt, setDietPhaseStartedAt] = useState<Timestamp | null>(null);
   const [weightUnit, setWeightUnit] = useState<WeightUnit>("kg");
@@ -298,6 +293,13 @@ function Home() {
   const pathname = usePathname();
   useStartupReady(Boolean(authReady && uid && profileDataLoaded && homeContextLoaded && healthSyncStatusLoaded), 8000, focused && pathname === "/home");
   const nowMs = useNow(60_000);
+  const today = toDateKey(new Date(nowMs));
+  const { latest: latestSleep, history: sleepHistory, readinessAverage } = useMemo(
+    () => homeSleepSummary(recentSleep, today), [recentSleep, today]
+  );
+  const [currentSleepWeek, previousSleepWeek] = useMemo(
+    () => recentDailyPeriods(sleepHistory, parseSleepDate(today), true), [sleepHistory, today]
+  );
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
@@ -306,6 +308,7 @@ function Home() {
       setShowDayModal(false);
       workoutRevision.current += 1;
       setProfileDataLoaded(false);
+      setRecentSleep([]);
       setUserNickname(null);
       setProfilePhotoUri(null);
       setProfileDescription(null);
@@ -361,8 +364,10 @@ function Home() {
     const unsubscribe = onSnapshot(
       doc(db, "users", uid),
       (snap) => {
+        if (auth.currentUser?.uid !== uid) return;
         const data: any = snap.data();
         if (!data) return; // An empty offline cache is not a loaded generic account.
+        setRecentSleep(parseSleepProfile(data[USER_SLEEP_PROFILE_FIELD]).recentNightlyHours);
         setProfileDataLoaded(true);
         setRawDailyContext(data?.todayPlanContext ?? null);
         const checkIn = readRecoveryCheckIn(data?.recoveryCheckIn);
@@ -590,10 +595,9 @@ function Home() {
         }
 
         try {
-          const [profile, userData, sleepProfile, todayMeals] = await Promise.all([
+          const [profile, userData, todayMeals] = await Promise.all([
             getNutritionProfile(uid),
             getUserData(uid),
-            getSleepProfile(uid),
             getMealsForDate(uid),
           ]);
           const userDietPhase =
@@ -649,44 +653,6 @@ function Home() {
             }));
           setNutritionCalorieHistory(calorieHistory);
           setNutritionAdherenceHistory(adherenceHistory);
-          const recentSleep = sleepProfile.recentNightlyHours ?? [];
-          const last7Sleep = recentSleep.slice(0, 7);
-          const sleepValues = last7Sleep
-            .map((entry) => entry.sleepHours)
-            .filter(
-              (value): value is number => typeof value === "number" && Number.isFinite(value)
-            );
-          const sleepByDate = new Map(
-            recentSleep.map((entry) => [entry.dateKey, entry.sleepHours])
-          );
-          const nextSleepHistory: ChartPoint[] = [];
-          const sleepStart = new Date();
-          sleepStart.setDate(sleepStart.getDate() - 29);
-          sleepStart.setHours(12, 0, 0, 0);
-          const sleepEnd = new Date();
-          sleepEnd.setHours(12, 0, 0, 0);
-          const sleepCursor = new Date(sleepStart);
-          while (sleepCursor.getTime() <= sleepEnd.getTime()) {
-            const key = toDateKey(sleepCursor);
-            nextSleepHistory.push({
-              key,
-              label: `${sleepCursor.getMonth() + 1}/${sleepCursor.getDate()}`,
-              value: sleepByDate.get(key) ?? 0,
-            });
-            sleepCursor.setDate(sleepCursor.getDate() + 1);
-          }
-          setSleepHistory(nextSleepHistory);
-          const avgSleep =
-            sleepValues.length > 0
-              ? Math.round(
-                  (sleepValues.reduce((sum, value) => sum + value, 0) / sleepValues.length) * 10
-                ) / 10
-              : null;
-          setSleepSnapshot({
-            averageSleepHours: avgSleep,
-            nightsCaptured: sleepValues.length,
-          });
-
         } catch (contextError) {
           if (!isExpectedOfflineError(contextError)) {
             console.log("Failed to load nutrition/sleep insight context", contextError);
@@ -821,8 +787,8 @@ function Home() {
 
   const recoveryReadiness = useMemo(() => {
     const sleepRatio =
-      sleepSnapshot.averageSleepHours != null && sleepTargetHours > 0
-        ? Math.max(0, Math.min(1, sleepSnapshot.averageSleepHours / sleepTargetHours))
+      readinessAverage != null && sleepTargetHours > 0
+        ? Math.max(0, Math.min(1, readinessAverage / sleepTargetHours))
         : 0.5;
     const sorenessScore = Math.max(0, Math.min(1, 1 - soreness / 10));
     const fatigueScore = Math.max(0, Math.min(1, 1 - fatigue / 10));
@@ -832,7 +798,8 @@ function Home() {
     );
     const label = score >= 75 ? "Ready" : score >= 50 ? "Neutral" : "Recover";
     return { score, label, sleepRatio, sorenessScore, fatigueScore, motivationScore };
-  }, [sleepSnapshot.averageSleepHours, sleepTargetHours, soreness, fatigue, motivation]);
+  }, [readinessAverage, sleepTargetHours, soreness, fatigue, motivation]);
+  const hasReadinessScore = hasRecoveryCheckIn && readinessAverage != null;
 
   const workoutsWeeklyHistory = useMemo<ChartPoint[]>(() => {
     const weekStartKey = (date: Date) => {
@@ -974,22 +941,24 @@ function Home() {
     return { text: "-", tone: "neutral" as const };
   }, []);
 
-  const formatAbsolutePercentDelta = useCallback((current: number, previous: number) => {
+  const formatAbsolutePercentDelta = useCallback((current: number, previous: number, unit = "") => {
     if (!Number.isFinite(current) || !Number.isFinite(previous)) {
       return { text: "0 (0%)", tone: "neutral" as const };
     }
     const delta = current - previous;
     const roundedDelta = Math.round(delta);
     const signedDelta = roundedDelta > 0 ? `+${roundedDelta}` : `${roundedDelta}`;
+    const amount = unit ? `${signedDelta} ${unit}` : signedDelta;
+    const unchanged = unit ? `0 ${unit} (0%)` : "0 (0%)";
     if (previous === 0) {
-      if (current === 0) return { text: "0 (0%)", tone: "neutral" as const };
-      return { text: `${signedDelta} (n/a)`, tone: roundedDelta > 0 ? ("up" as const) : ("down" as const) };
+      if (current === 0) return { text: unchanged, tone: "neutral" as const };
+      return { text: `${amount} (n/a)`, tone: roundedDelta > 0 ? ("up" as const) : ("down" as const) };
     }
     const pct = Math.round((delta / previous) * 100);
     const signedPct = pct > 0 ? `+${pct}` : `${pct}`;
-    if (roundedDelta > 0) return { text: `${signedDelta} (${signedPct}%)`, tone: "up" as const };
-    if (roundedDelta < 0) return { text: `${signedDelta} (${signedPct}%)`, tone: "down" as const };
-    return { text: "0 (0%)", tone: "neutral" as const };
+    if (roundedDelta > 0) return { text: `${amount} (${signedPct}%)`, tone: "up" as const };
+    if (roundedDelta < 0) return { text: `${amount} (${signedPct}%)`, tone: "down" as const };
+    return { text: unchanged, tone: "neutral" as const };
   }, []);
 
   const weeklyDeltas = useMemo(() => {
@@ -1005,10 +974,6 @@ function Home() {
     const caloriesCurrent = averageFromTailWindow(calorieValues, 0, 7);
     const caloriesPrev = averageFromTailWindow(calorieValues, 7, 7);
 
-    const sleepValues = sleepHistory.map((p) => p.value);
-    const sleepCurrent = averageFromTailWindow(sleepValues, 0, 7);
-    const sleepPrev = averageFromTailWindow(sleepValues, 7, 7);
-
     return {
       workouts: formatWorkoutsDelta(weeklyMetrics.workoutsThisWeek, weeklyMetrics.workoutsLastWeek),
       volume: formatAbsolutePercentDelta(
@@ -1016,9 +981,11 @@ function Home() {
         convertKgToUnit(weeklyMetrics.avgVolumeLastWeek, weightUnit)
       ),
       calories: formatAbsolutePercentDelta(caloriesCurrent, caloriesPrev),
-      sleep: formatAbsolutePercentDelta(sleepCurrent, sleepPrev),
+      sleep: currentSleepWeek.average == null || previousSleepWeek.average == null
+        ? "Not enough data to compare"
+        : formatAbsolutePercentDelta(currentSleepWeek.average * 60, previousSleepWeek.average * 60, "min").text,
     };
-  }, [nutritionCalorieHistory, sleepHistory, weeklyMetrics, formatAbsolutePercentDelta, weightUnit, formatWorkoutsDelta]);
+  }, [nutritionCalorieHistory, weeklyMetrics, formatAbsolutePercentDelta, weightUnit, formatWorkoutsDelta, currentSleepWeek.average, previousSleepWeek.average]);
 
   const seedSampleMonth = async () => {
     if (!uid || seedLoading) return;
@@ -1299,22 +1266,22 @@ function Home() {
               <NotebookInfoButton label="About recovery readiness" onPress={() =>
                   showAppAlert(
                     "Recovery readiness",
-                    "Score weights:\n- Sleep: 30%\n- Soreness: 30%\n- Fatigue: 30%\n- Motivation: 10%\n\nNotes:\n- Soreness/Fatigue are inverted (lower is better).\n\nLabels:\n- Ready: >= 75\n- Neutral: 50-74\n- Recover: < 50"
+                    "This score summarizes your recovery. For workout guidance, see Today's Plan.\n\nThe sleep tile shows the latest recorded day. The score uses your average sleep over up to seven recorded days.\n\nScore weights:\n- Sleep: 30%\n- Soreness: 30%\n- Fatigue: 30%\n- Motivation: 10%\n\nNotes:\n- Soreness/Fatigue are inverted (lower is better).\n\nLabels:\n- Ready: >= 75\n- Neutral: 50-74\n- Recover: < 50"
                   )
                 } />
             </View>
-            <Text style={styles.metricValue}>{hasRecoveryCheckIn && sleepSnapshot.averageSleepHours != null ? `${recoveryReadiness.score}%` : "Not enough information yet"}</Text>
-            <Text style={styles.metricSub}>{hasRecoveryCheckIn && sleepSnapshot.averageSleepHours != null ? `${recoveryReadiness.label}. A recovery summary, not a workout prescription.` : "Recorded sleep and a recovery check-in help complete this summary."}</Text>
+            <Text style={styles.metricValue}>{hasReadinessScore ? `${recoveryReadiness.score}%` : "Not enough information yet"}</Text>
+            <Text style={styles.metricSub}>{hasReadinessScore ? recoveryReadiness.label : "Recorded sleep and a recovery check-in help complete this summary."}</Text>
             <TouchableOpacity style={styles.todayPlanLinkButton} onPress={() => setShowAdjustInputsModal(true)}><Text style={styles.todayPlanLinkText}>Edit recovery check-in</Text></TouchableOpacity>
             <View style={[styles.metricRow, styles.metricRowWrap, largeText && { flexDirection: "column" }]}>
               <TouchableOpacity
                 style={[styles.metricChip, styles.metricChipCompact, styles.metricChipQuarter]}
+                accessibilityRole="button"
                 onPress={() => trendsRef.current?.open("recovery_sleep")}
               >
-                <Text style={styles.metricLabel}>Sleep</Text>
-                <Text style={styles.metricValueSmall}>
-                  {sleepSnapshot.averageSleepHours == null ? "-" : `${sleepSnapshot.averageSleepHours}h`}
-                </Text>
+                <Text style={styles.metricLabel}>Latest sleep</Text>
+                <Text style={styles.metricValueSmall}>{sleepDurationText(latestSleep?.sleepHours ?? null)}</Text>
+                {latestSleep ? <Text style={styles.noticeSub}>{parseSleepDate(latestSleep.dateKey).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</Text> : null}
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.metricChip, styles.metricChipCompact, styles.metricChipQuarter]}
@@ -1351,7 +1318,7 @@ function Home() {
               { key: "workouts" as const, label: "Workouts", value: String(weeklyMetrics.workoutsThisWeek), detail: weeklyDeltas.workouts.text },
               { key: "volume" as const, label: "Avg. session volume", value: weeklyMetrics.workoutsThisWeek ? `${Math.round(convertKgToUnit(weeklyMetrics.avgVolumeThisWeek, weightUnit))} ${weightUnit}` : "Not recorded", detail: weeklyDeltas.volume.text },
               { key: "calories" as const, label: "Avg. logged calories", value: nutritionSnapshot.averageCalories == null ? "Not recorded" : `${Math.round(convertKcalToUnit(nutritionSnapshot.averageCalories, energyUnit))} ${energyUnit}`, detail: weeklyDeltas.calories.text },
-              { key: "sleep" as const, label: "Avg. recorded sleep", value: sleepSnapshot.averageSleepHours == null ? "Not recorded" : `${sleepSnapshot.averageSleepHours} h`, detail: weeklyDeltas.sleep.text },
+              { key: "sleep" as const, label: "Avg. recorded sleep", value: sleepDurationText(currentSleepWeek.average), detail: weeklyDeltas.sleep },
             ].map((row) => <TouchableOpacity key={row.key} style={[styles.weeklyRow, largeText && { flexDirection: "column", alignItems: "stretch" }]} accessibilityRole="button" onPress={() => trendsRef.current?.open(row.key)}><View style={{ flex: 1 }}><Text style={styles.weeklyLabel}>{row.label}</Text><Text style={styles.noticeSub}>Last 7 days / {row.detail}</Text></View><Text style={styles.weeklyValue}>{row.value}</Text><Ionicons name="chevron-forward" size={16} color={colors.muted} /></TouchableOpacity>)}
             {workoutsLoading ? <Text style={styles.cardText}>Refreshing snapshot...</Text> : null}
             {insightsError ? <Text style={styles.noticeSub}>{insightsError}</Text> : null}
@@ -1672,11 +1639,10 @@ const HomeTrendOverlay = React.forwardRef<HomeTrendHandle, HomeTrendProps>(funct
       case "calories":
         return `Calories (${energyUnit})`;
       case "sleep":
-        return "Sleep (hours)";
+      case "recovery_sleep":
+        return "Daily sleep (h:mm)";
       case "recovery":
         return "Recovery Readiness";
-      case "recovery_sleep":
-        return "Recovery - Sleep";
       case "recovery_soreness":
         return "Recovery - Soreness";
       case "recovery_fatigue":
@@ -1735,7 +1701,6 @@ const HomeTrendOverlay = React.forwardRef<HomeTrendHandle, HomeTrendProps>(funct
           ? nutritionCalorieHistory.filter((point) => point.value > 0)
           : nutritionCalorieHistory;
       case "sleep":
-        return hideZeroDaysInSleep ? sleepHistory.filter((point) => point.value > 0) : sleepHistory;
       case "recovery_sleep":
         return sleepHistory;
       case "recovery_soreness":
@@ -1814,7 +1779,7 @@ const HomeTrendOverlay = React.forwardRef<HomeTrendHandle, HomeTrendProps>(funct
                   {truncateZeroDaysInCalories ? "Show zero days" : "Hide zero days"}
                 </Text>
               </TouchableOpacity>
-            ) : activeDashboardMetric === "sleep" || activeDashboardMetric === "recovery_sleep" || activeDashboardMetric === "recovery_soreness" || activeDashboardMetric === "recovery_fatigue" || activeDashboardMetric === "recovery_motivation" ? (
+            ) : activeDashboardMetric === "recovery_soreness" || activeDashboardMetric === "recovery_fatigue" || activeDashboardMetric === "recovery_motivation" ? (
               <TouchableOpacity
                 style={styles.chartToggleButton}
                 onPress={() => setHideZeroDaysInSleep((prev) => !prev)}
@@ -1925,6 +1890,9 @@ const HomeTrendOverlay = React.forwardRef<HomeTrendHandle, HomeTrendProps>(funct
                 key={activeDashboardMetric}
                 points={dashboardGraphDataScoped}
                 unit={dashboardGraphUnit}
+                formatValue={activeDashboardMetric === "sleep" || activeDashboardMetric === "recovery_sleep"
+                  ? (hours) => sleepDurationText(hours, "clock")
+                  : undefined}
               />
             )}
             {activeDashboardMetric === "workouts" || activeDashboardMetric === "volume" ? <HomeWorkoutComparison workouts={workouts} nowMs={nowMs} weightUnit={weightUnit} showVolume={activeDashboardMetric === "volume"} /> : null}

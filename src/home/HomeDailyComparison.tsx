@@ -3,14 +3,15 @@ import { Text, View, useWindowDimensions } from "react-native";
 import { notebookSheet, useNotebookStyles } from "../ui/notebook/Notebook";
 import type { NotebookColors } from "../ui/notebook/tokens";
 import { recentDailyPeriods } from "./notebookPresentation";
+import { sleepDurationText } from "../sleep/sleepSessionModel";
 
 export function HomeDailyComparison({ points, nowMs, unit }: {
   points: { key: string; value: number }[]; nowMs: number; unit: "kcal" | "kJ" | "h";
 }) {
   const styles = useNotebookStyles(createStyles);
   const { fontScale } = useWindowDimensions();
-  const periods = useMemo(() => recentDailyPeriods(points, new Date(nowMs)), [points, nowMs]);
-  const format = (value: number) => `${unit === "h" ? Math.round(value * 10) / 10 : Math.round(value).toLocaleString()} ${unit}`;
+  const periods = useMemo(() => recentDailyPeriods(points, new Date(nowMs), unit === "h"), [points, nowMs, unit]);
+  const format = (value: number) => unit === "h" ? sleepDurationText(value) : `${Math.round(value).toLocaleString()} ${unit}`;
   return <View style={styles.wrap}>
     <Text style={styles.note}>Averages use days with recorded amounts; blank days are not counted as zero.</Text>
     <View style={[styles.periods, fontScale >= 1.5 && { flexDirection: "column" }]}>
