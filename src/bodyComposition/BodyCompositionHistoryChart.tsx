@@ -41,7 +41,7 @@ export const BodyCompositionHistoryChart = memo(function BodyCompositionHistoryC
   const { fontScale } = useWindowDimensions();
   const graphScale = fontsLoaded ? Math.min(2, Math.max(1, fontScale)) : 1;
   const [viewportWidth, setViewportWidth] = useState(WIDTH);
-  const [scrollX, setScrollX] = useState(0);
+  const [scrollFromLatest, setScrollFromLatest] = useState(0);
   const [metric, setMetric] = useState<BodyCompositionMetric>(initialMetric);
   const [period, setPeriod] = useState<BodyChartPeriod>("day");
   const daily = useMemo(() => getBodyCompositionHistoryPoints(history, metric), [history, metric]);
@@ -71,10 +71,12 @@ export const BodyCompositionHistoryChart = memo(function BodyCompositionHistoryC
     return points.map((point, index) => ({ ...point, x: layout.positions[index], y: (PAD_TOP + (1 - (point.value - min) / range) * (HEIGHT - PAD_TOP - PAD_BOTTOM)) * graphScale }));
   }, [points, layout, graphScale, isPercent]);
   const maxScroll = Math.max(0, layout.width - viewportWidth);
+  // The native starting edge is the newest end. Convert offsets back to the chart's chronological coordinates.
+  const scrollX = maxScroll - Math.min(maxScroll, Math.max(0, scrollFromLatest));
   const scrollTo = (x: number, animated = true) => {
-    const bounded = Math.min(maxScroll, Math.max(0, x));
-    setScrollX(bounded);
-    chartScrollRef.current?.scrollTo({ x: bounded, animated });
+    const fromLatest = maxScroll - Math.min(maxScroll, Math.max(0, x));
+    setScrollFromLatest(fromLatest);
+    chartScrollRef.current?.scrollTo({ x: fromLatest, animated });
   };
   const moveSelection = (delta: number) => {
     const index = Math.max(0, Math.min(nodes.length - 1, nodes.findIndex(node => node.key === selected?.key) + delta));
@@ -98,8 +100,16 @@ export const BodyCompositionHistoryChart = memo(function BodyCompositionHistoryC
     : selected?.originLabel ?? "Health data";
   return <View style={!standalone && styles.wrap}>
     {!standalone ? <Text style={styles.heading}>Progress</Text> : null}
-    <View style={styles.metricRow}>{METRICS.map(option => <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected: metric === option.key }} style={[styles.metricChip, metric === option.key && styles.metricChipActive]} onPress={() => setMetric(option.key)}><Text style={[styles.metricChipText, metric === option.key && styles.metricChipTextActive]}>{option.label}</Text></Pressable>)}</View>
-    <View style={styles.periodRow}>{PERIODS.map(option => <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={`${option.label} chart`} accessibilityState={{ selected: period === option.key }} style={[styles.periodChip, fontScale >= 1.5 && { flex: 0, width: "48%" }]} onPress={() => setPeriod(option.key)}><Text style={[styles.periodCaption, period === option.key && styles.periodCaptionActive]}>{option.label}</Text></Pressable>)}</View>
+    <View style={styles.metricRow}>{METRICS.map(option => <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected: metric === option.key }} style={[styles.metricChip, metric === option.key && styles.metricChipActive]} onPress={() => {
+      if (metric === option.key) return;
+      setMetric(option.key);
+      setScrollFromLatest(0);
+    }}><Text style={[styles.metricChipText, metric === option.key && styles.metricChipTextActive]}>{option.label}</Text></Pressable>)}</View>
+    <View style={styles.periodRow}>{PERIODS.map(option => <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={`${option.label} chart`} accessibilityState={{ selected: period === option.key }} style={[styles.periodChip, fontScale >= 1.5 && { flex: 0, width: "48%" }]} onPress={() => {
+      if (period === option.key) return;
+      setPeriod(option.key);
+      setScrollFromLatest(0);
+    }}><Text style={[styles.periodCaption, period === option.key && styles.periodCaptionActive]}>{option.label}</Text></Pressable>)}</View>
     {selected ? <>
       <View style={styles.periodNavigation}>
         <Pressable accessibilityRole="button" accessibilityLabel="Earlier measurements" accessibilityState={{ disabled: scrollX <= 1 }} disabled={scrollX <= 1} onPress={() => scrollTo(scrollX - viewportWidth)} style={[styles.pageButton, scrollX <= 1 && { opacity: 0.35 }]}><ChevronLeft size={20} color={colors.muted} /></Pressable>
@@ -113,11 +123,11 @@ export const BodyCompositionHistoryChart = memo(function BodyCompositionHistoryC
         {period !== "day" ? <Text style={styles.selectedMeta}>{selected.recordedDays} recorded {selected.recordedDays === 1 ? "day" : "days"}{" \u00b7 Missing days excluded"}</Text> : null}
       </View>
       <View style={styles.chartWrap}>
-        <ScrollView key={`${metric}-${period}`} ref={chartScrollRef} horizontal onLayout={event => setViewportWidth(event.nativeEvent.layout.width)} showsHorizontalScrollIndicator={false} scrollEventThrottle={32} onScroll={event => setScrollX(event.nativeEvent.contentOffset.x)} contentContainerStyle={styles.chartScrollContent} onContentSizeChange={() => {
+        <ScrollView key={`${metric}-${period}`} ref={chartScrollRef} horizontal style={styles.reversedScrollViewport} onLayout={event => setViewportWidth(event.nativeEvent.layout.width)} showsHorizontalScrollIndicator={false} scrollEventThrottle={32} onScroll={event => setScrollFromLatest(event.nativeEvent.contentOffset.x)} contentContainerStyle={styles.chartScrollContent} onContentSizeChange={() => {
           const index = points.findIndex(point => period === "day" && point.recordedAtMs === initialRecordedAtMs);
-          scrollTo(index >= 0 ? nodes[index].x - viewportWidth / 2 : maxScroll, false);
+          if (index >= 0) scrollTo(nodes[index].x - viewportWidth / 2, false);
         }}>
-          <Pressable style={{ width: layout.width, height: chartHeight }} accessibilityRole="adjustable" accessibilityLabel={`${METRICS.find(option => option.key === metric)?.label} ${period} chart`} accessibilityValue={{ text: `${bodyChartPeriodLabel(selected, period)}, ${period === "day" ? "" : "average "}${displayValue(selected.value)}` }} accessibilityActions={[{ name: "increment", label: "Next point" }, { name: "decrement", label: "Previous point" }]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "increment") moveSelection(1); else if (event.nativeEvent.actionName === "decrement") moveSelection(-1); }} onPress={event => {
+          <Pressable style={[styles.chronologicalPlot, { width: layout.width, height: chartHeight }]} accessibilityRole="adjustable" accessibilityLabel={`${METRICS.find(option => option.key === metric)?.label} ${period} chart`} accessibilityValue={{ text: `${bodyChartPeriodLabel(selected, period)}, ${period === "day" ? "" : "average "}${displayValue(selected.value)}` }} accessibilityActions={[{ name: "increment", label: "Next point" }, { name: "decrement", label: "Previous point" }]} onAccessibilityAction={event => { if (event.nativeEvent.actionName === "increment") moveSelection(1); else if (event.nativeEvent.actionName === "decrement") moveSelection(-1); }} onPress={event => {
             const x = event.nativeEvent.locationX;
             const nearest = (visibleNodes.length ? visibleNodes : nodes).reduce((best, node) => Math.abs(node.x - x) < Math.abs(best.x - x) ? node : best);
             setSelectedKey(nearest.key);
@@ -164,6 +174,8 @@ const legacyStyles = StyleSheet.create({
   selectedValue: { color: "#fff", fontSize: 26, fontWeight: "900" },
   selectedMeta: { color: "#9aa1c3", fontSize: 11, marginTop: 3 },
   chartWrap: { marginTop: 4 },
+  reversedScrollViewport: { direction: "ltr", transform: [{ scaleX: -1 }] },
+  chronologicalPlot: { transform: [{ scaleX: -1 }] },
   chartScrollContent: { minWidth: "100%" },
   chart: { height: HEIGHT },
   hint: { color: "#7f859d", fontSize: 10, lineHeight: 14, marginTop: 12 },
