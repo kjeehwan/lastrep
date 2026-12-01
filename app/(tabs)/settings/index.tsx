@@ -35,6 +35,7 @@ import { isDevBillingBuild } from "../../../src/billing/revenuecat";
 import { NEW_PURCHASES_ENABLED, BETA_ACCESS_TITLE, BETA_ACCESS_DESCRIPTION, BETA_PRICING_DESCRIPTION } from "../../../src/billing/accessPolicy";
 import { usePurchaseRestore } from "../../../src/billing/usePurchaseRestore";
 import { returnFromSettingsToHome } from "../../../src/navigation/settingsNavigation";
+import termsOfUse from "../../../src/settings/termsOfUse.json";
 
 const FUNCTIONS_REGION = "asia-northeast3";
 
@@ -46,6 +47,7 @@ function SettingsContent() {
   const { colors } = useNotebook();
   const appearance = useAppTheme();
   const [showAppearance, setShowAppearance] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
   const { isOffline, ready: networkReady } = useOfflineStatus();
   const nativeMetadata = requireOptionalNativeModule<{ nativeApplicationVersion?: string; nativeBuildVersion?: string }>("ExpoApplication");
   const installedVersion = formatInstalledVersion(nativeMetadata?.nativeApplicationVersion, nativeMetadata?.nativeBuildVersion);
@@ -287,6 +289,7 @@ function SettingsContent() {
       </SettingsSection>
       <SettingsSection title="Legal">
         <SettingsRow icon={<FileText size={20} strokeWidth={1.5} color={colors.ink} />} label="Privacy policy" onPress={() => void openPrivacyPolicy()} />
+        <SettingsRow icon={<FileText size={20} strokeWidth={1.5} color={colors.ink} />} label={termsOfUse.title} onPress={() => setShowTerms(true)} />
       </SettingsSection>
       {!NEW_PURCHASES_ENABLED ? <SettingsSection title="Beta access">
         <SettingsRow icon={<FlaskConical size={20} strokeWidth={1.5} color={colors.ink} />} label={BETA_ACCESS_TITLE}>
@@ -338,6 +341,22 @@ function SettingsContent() {
         <SettingsRow icon={<Bug size={20} strokeWidth={1.5} color={colors.ink} />} label="RevenueCat debug" disabled={busy} onPress={() => router.push("/settings/revenuecat-dev" as Href)} />
       </SettingsSection> : null}
     </ScrollView>
+    <NotebookModal visible={showTerms} transparent animationType="fade" onRequestClose={() => setShowTerms(false)}>
+      <PopupBackdrop onClose={() => setShowTerms(false)} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: colors.overlay }}>
+        <AdaptiveModalCard contentSized style={{ width: "100%", maxWidth: 560, padding: 20, backgroundColor: colors.surface, borderRadius: 16 }} contentContainerStyle={{ gap: 16 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Text accessibilityRole="header" style={{ flex: 1, color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 24 }}>{termsOfUse.title}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close terms of use" onPress={() => setShowTerms(false)} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><X size={20} strokeWidth={1.5} color={colors.muted} /></Pressable>
+          </View>
+          <SettingsText>Updated {termsOfUse.updated}</SettingsText>
+          {termsOfUse.sections.map(section => <View key={section.title} style={{ gap: 4 }}>
+            <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: notebookFonts.semibold, fontSize: 18 }}>{section.title}</Text>
+            <SettingsText>{section.text}</SettingsText>
+          </View>)}
+          <SettingsText>Questions? Contact {SUPPORT_EMAIL}.</SettingsText>
+        </AdaptiveModalCard>
+      </PopupBackdrop>
+    </NotebookModal>
     <NotebookModal visible={showAppearance} transparent animationType="fade" onRequestClose={() => setShowAppearance(false)}>
       <PopupBackdrop onClose={() => setShowAppearance(false)} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: colors.overlay }}>
         <AdaptiveModalCard contentSized style={{ width: "100%", maxWidth: 560, padding: 20, gap: 16, backgroundColor: colors.surface, borderRadius: 16 }}>

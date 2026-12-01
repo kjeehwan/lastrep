@@ -1,0 +1,30 @@
+{
+  "title": "Terms of use",
+  "updated": "December 1, 2026",
+  "sections": [
+    {
+      "title": "Using Lastrep",
+      "text": "These terms cover your use of Lastrep. You can use the app to log workouts, plan training, and track nutrition, sleep, and body composition."
+    },
+    {
+      "title": "Your account",
+      "text": "Keep your sign-in details secure and use an account you are authorized to access. Use Lastrep lawfully and respect other users. Do not access someone else’s account, interfere with the service, or send unwanted or abusive messages."
+    },
+    {
+      "title": "Training and health guidance",
+      "text": "Lastrep is a fitness planning and tracking tool. Its estimates and recommendations are for general fitness and wellness information. They may be incomplete or inaccurate and are not medical advice. Use your judgment when choosing how to train and seek advice from a qualified professional for health concerns."
+    },
+    {
+      "title": "Your records and sharing",
+      "text": "You retain ownership of the content you enter. You allow Lastrep to store, display, and process it as needed to provide the features you use. If you share a workout or program, recipients can view and may save a copy. Share only content you have permission to share."
+    },
+    {
+      "title": "Beta access",
+      "text": "Current features are available at no charge during the beta. Features may change as we improve Lastrep. Any paid offer will display its price and terms before you choose to purchase."
+    },
+    {
+      "title": "Privacy and account deletion",
+      "text": "The Privacy policy in Settings explains how Lastrep handles your information and your choices. You can request account deletion under Settings → Delete account."
+    }
+  ]
+}
