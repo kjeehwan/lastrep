@@ -5,7 +5,7 @@ import { providerSleepEntry, readAllSleepPages, type ProviderSleepRecord } from 
 import { Linking, Platform } from "react-native";
 import { applicationId } from "expo-application";
 import { collection, doc, getDoc, Timestamp } from "firebase/firestore";
-import { db } from "../config/firebaseConfig";
+import { auth, db } from "../config/firebaseConfig";
 import {
   SdkAvailabilityStatus,
   SLEEP_PROFILE_FIELDS,
@@ -16,7 +16,7 @@ import {
   type SleepSource,
 } from "../contracts";
 import type { Permission } from "react-native-health-connect";
-import { hasHealthSyncConsent } from "../health/healthSyncConsent";
+import { isHealthSyncEnabled } from "../health/healthSyncConsent";
 import { confirmAppDialog } from "../ui/appDialog";
 
 const DEFAULT_SLEEP_SOURCE: SleepSource = "manual";
@@ -242,6 +242,9 @@ export const openHealthConnectSettingsScreen = async (): Promise<boolean | null>
 };
 
 const syncInFlight = new Map<string, Promise<SleepSyncResult>>();
+const canImportSleep = async (uid: string) =>
+  auth.currentUser?.uid === uid && await isHealthSyncEnabled(uid, "sleep") && auth.currentUser?.uid === uid;
+
 export const syncSleepFromHealthConnect = (uid: string, now = new Date()): Promise<SleepSyncResult> => {
   const pending = syncInFlight.get(uid);
   if (pending) return pending;
@@ -252,7 +255,7 @@ export const syncSleepFromHealthConnect = (uid: string, now = new Date()): Promi
 async function importHealthSleep(uid: string, now: Date): Promise<SleepSyncResult> {
   if (Platform.OS !== "android") return { status: "unsupported" };
   try {
-    if (!(await hasHealthSyncConsent(uid))) return { status: "permission_denied" };
+    if (!await canImportSleep(uid)) return { status: "permission_denied" };
     const availability = await getHealthConnectAvailability();
     if (availability === "provider_update_required") return { status: "provider_update_required" };
     if (availability !== "available") return { status: "unavailable" };
@@ -265,12 +268,17 @@ async function importHealthSleep(uid: string, now: Date): Promise<SleepSyncResul
     const tokenKey = "sleep-changes-v1:" + uid + ":" + device;
     let token = await AsyncStorage.getItem(tokenKey);
     const authorize = async () => {
-      if (!(await hasHealthSyncConsent(uid)) || !(await hasHealthSleepPermission())) throw Error("Sleep access was removed. No data was imported.");
+      if (!(await hasHealthSleepPermission()) || !await canImportSleep(uid)) throw Error("Sleep access was removed. No data was imported.");
     };
     // Establish a change cursor BEFORE the full read; replay is idempotent by provider identity.
+    await authorize();
     let changes = await health.getChanges(token ? { changesToken: token } : { recordTypes: ["SleepSession"] });
     const fullRead = !token || changes.changesTokenExpired;
-    if (changes.changesTokenExpired) { changes = await health.getChanges({ recordTypes: ["SleepSession"] }); token = null; }
+    if (changes.changesTokenExpired) {
+      await authorize();
+      changes = await health.getChanges({ recordTypes: ["SleepSession"] });
+      token = null;
+    }
     const start = new Date(now); start.setDate(start.getDate() - SLEEP_HISTORY_DAYS); start.setHours(0, 0, 0, 0);
     const records: ProviderSleepRecord[] = [];
     if (fullRead) records.push(...await readAllSleepPages(async (pageToken) => {
@@ -315,7 +323,7 @@ export const autoSyncSleepFromHealthConnectIfEligible = async (
   if (Platform.OS !== "android") return "skipped";
 
   try {
-    if (!(await hasHealthSyncConsent(uid))) return "skipped";
+    if (!await canImportSleep(uid)) return "skipped";
 
     const availability = await getHealthConnectAvailability();
     if (availability !== "available") return "skipped";

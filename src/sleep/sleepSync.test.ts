@@ -12,8 +12,8 @@ vi.mock("../ui/appDialog", () => ({ confirmAppDialog: (...args: unknown[]) => fa
 vi.mock("react-native", () => ({ Platform: fake.platform, Linking: { sendIntent: fake.sendIntent } }));
 vi.mock("expo-application", () => ({ get applicationId() { return fake.applicationId; } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async (key: string) => fake.storage.get(key) ?? null, setItem: async (key: string, value: string) => { fake.storage.set(key, value); } } }));
-vi.mock("../config/firebaseConfig", () => ({ db: {} }));
-vi.mock("../health/healthSyncConsent", () => ({ hasHealthSyncConsent: async () => fake.consent }));
+vi.mock("../config/firebaseConfig", () => ({ auth: { currentUser: { uid: "alice" } }, db: {} }));
+vi.mock("../health/healthSyncConsent", () => ({ isHealthSyncEnabled: async (_uid: string, type: string) => type === "sleep" && fake.consent }));
 vi.mock("./sleepJournal", () => ({ executeSleepCommand: (...args: unknown[]) => fake.mutate(...args) }));
 vi.mock("firebase/firestore", async (importOriginal) => ({
   ...await importOriginal<typeof import("firebase/firestore")>(),

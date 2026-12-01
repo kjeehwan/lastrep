@@ -3,7 +3,7 @@ import { AppState, Platform } from "react-native";
 import { doc, getDocFromCache, setDoc } from "firebase/firestore";
 import { auth, db } from "../config/firebaseConfig";
 import { getHealthConnectAvailability } from "../sleep/sleep";
-import { hasHealthSyncConsent, hasStepsSyncConsent } from "./healthSyncConsent";
+import { isHealthSyncEnabled } from "./healthSyncConsent";
 import { isCurrentSteps, localStepsWindow, parseDailySteps, type DailyStepsSnapshot } from "./dailyStepsModel";
 
 export type StepsStatus = "loading" | "ready" | "permission" | "disconnected" | "unavailable" | "offline" | "error";
@@ -38,7 +38,7 @@ export async function hasStepsPermission() {
   return (await hc.getGrantedPermissions()).some(p => p.accessType === "read" && p.recordType === "Steps");
 }
 async function authorized(uid: string) {
-  return !deletedAccounts.has(uid) && auth.currentUser?.uid === uid && await hasHealthSyncConsent(uid) && await hasStepsSyncConsent(uid) && auth.currentUser?.uid === uid && !deletedAccounts.has(uid);
+  return !deletedAccounts.has(uid) && auth.currentUser?.uid === uid && await isHealthSyncEnabled(uid, "steps") && auth.currentUser?.uid === uid && !deletedAccounts.has(uid);
 }
 async function run(uid: string, online: boolean, force: boolean): Promise<DailyStepsState> {
   if (deletedAccounts.has(uid) || auth.currentUser?.uid !== uid) return empty;
@@ -68,6 +68,7 @@ async function run(uid: string, online: boolean, force: boolean): Promise<DailyS
     // never sum raw records, which would double-count overlapping sources.
     steps = count;
     if (count === 0 && !aggregate.dataOrigins.length) {
+      if (!await authorized(uid)) return publish(uid, { status: "disconnected" });
       const result = await hc.readRecords("Steps", { ...request, pageSize: 1 });
       if (!result.records.length) steps = null;
     }

@@ -1,9 +1,19 @@
 import { expect, it, vi } from "vitest";
-import { manageHealthReadPermissions } from "./healthPermissionFlow";
+import { getEnabledHealthReadPermissions, manageHealthReadPermissions } from "./healthPermissionFlow";
 
 const sleep = { accessType: "read", recordType: "SleepSession" };
 const steps = { accessType: "read", recordType: "Steps" };
 const body = ["Weight", "BodyFat", "LeanBodyMass"].map((recordType) => ({ accessType: "read", recordType }));
+
+it("requests permissions only for the selected sync types", async () => {
+  const client = {
+    getGrantedPermissions: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([steps]),
+    requestPermission: vi.fn().mockResolvedValue([steps]),
+  };
+  const requested = getEnabledHealthReadPermissions({ sleep: false, bodyComposition: false, steps: true });
+  expect(await manageHealthReadPermissions(client, vi.fn(), requested)).toBe("granted");
+  expect(client.requestPermission).toHaveBeenCalledWith([steps]);
+});
 
 it("requests just missing reads when sleep access is already granted", async () => {
   const client = {

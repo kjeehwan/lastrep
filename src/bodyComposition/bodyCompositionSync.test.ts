@@ -6,15 +6,15 @@ const fake = vi.hoisted(() => ({
   body: {} as Record<string, unknown>, storage: new Map<string, string>(),
   records: {} as Record<string, Record<string, unknown>[]>,
   samsung: null as Record<string, unknown> | null,
-  read: vi.fn(), write: vi.fn(), samsungRead: vi.fn(),
+  enabled: true, read: vi.fn(), write: vi.fn(), samsungRead: vi.fn(),
 }));
 vi.mock("react-native", () => ({ Platform: { OS: "android", Version: 34 } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
   getItem: async (key: string) => fake.storage.get(key) ?? null,
   setItem: async (key: string, value: string) => { fake.storage.set(key, value); },
 } }));
-vi.mock("../config/firebaseConfig", () => ({ db: {} }));
-vi.mock("../health/healthSyncConsent", () => ({ hasHealthSyncConsent: async () => true }));
+vi.mock("../config/firebaseConfig", () => ({ auth: { currentUser: { uid: "user" } }, db: {} }));
+vi.mock("../health/healthSyncConsent", () => ({ isHealthSyncEnabled: async (_uid: string, type: string) => type === "bodyComposition" && fake.enabled }));
 vi.mock("../sleep/sleep", () => ({ getHealthConnectAvailability: async () => "available", openHealthConnectAppPermissionsScreen: vi.fn(), openHealthConnectDataManagementScreen: vi.fn() }));
 vi.mock("firebase/firestore", async (original) => ({
   ...await original<typeof import("firebase/firestore")>(),
@@ -43,7 +43,7 @@ const recorded = "2026-10-21T10:00:00.000Z";
 const first = new Date("2026-10-22T10:00:00Z");
 const second = new Date("2026-10-22T10:01:00Z");
 beforeEach(() => {
-  vi.clearAllMocks(); fake.body = {}; fake.storage.clear();
+  vi.clearAllMocks(); fake.body = {}; fake.storage.clear(); fake.enabled = true;
   const metadata = { dataOrigin: "com.sec.android.app.shealth" };
   fake.records = {
     Weight: [{ time: recorded, weight: { inKilograms: 80 }, metadata }],
@@ -53,6 +53,17 @@ beforeEach(() => {
   fake.samsung = { recordedAtMs: Date.parse(recorded), weightKg: 80, bodyFatPercent: 20, fatFreeMassKg: 64 };
   fake.read.mockImplementation(async (type: string) => ({ records: fake.records[type] }));
   fake.samsungRead.mockImplementation(async () => fake.samsung);
+});
+
+it("blocks manual and automatic imports from both providers with body sync off", async () => {
+  fake.enabled = false;
+  expect(await autoSyncBodyCompositionFromHealthConnectIfEligible("user")).toBe("skipped");
+  expect(await autoSyncBodyCompositionFromSamsungHealthIfEligible("user")).toBe("skipped");
+  expect((await syncBodyCompositionFromHealthConnect("user", first)).status).toBe("permission_denied");
+  expect((await syncBodyCompositionFromSamsungHealth("user", first)).status).toBe("permission_denied");
+  expect(fake.read).not.toHaveBeenCalled();
+  expect(fake.samsungRead).not.toHaveBeenCalled();
+  expect(fake.write).not.toHaveBeenCalled();
   fake.write.mockImplementation(async (_ref: unknown, data: { bodyCompositionProfile: Record<string, unknown> }) => {
     fake.body = { ...fake.body, ...data.bodyCompositionProfile };
   });

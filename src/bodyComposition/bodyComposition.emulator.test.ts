@@ -8,7 +8,11 @@ import {
 } from "./bodyComposition";
 
 const harness = vi.hoisted(() => ({ db: null as any }));
-vi.mock("../config/firebaseConfig", () => ({ get db() { return harness.db; } }));
+vi.mock("../config/firebaseConfig", () => ({
+  auth: { currentUser: { uid: "body-owner" } },
+  get db() { return harness.db; },
+}));
+vi.mock("../health/healthSyncConsent", () => ({ isHealthSyncEnabled: async () => true }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { setItem: async () => {} } }));
 vi.mock("../sleep/sleep", () => ({
