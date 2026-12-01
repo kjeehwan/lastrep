@@ -71,7 +71,7 @@ import {
 import { auth, db } from "../../src/config/firebaseConfig";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEntitlement } from "../../src/hooks/useEntitlement";
-import { hasHealthSyncConsent } from "../../src/health/healthSyncConsent";
+import { getHealthSyncPreferences } from "../../src/health/healthSyncConsent";
 import {
   getCalorieTargetForDietPhase,
   getMealsForDate,
@@ -730,12 +730,12 @@ function Home() {
       let active = true;
       const task = scheduleAfterInteractions(async () => {
         try {
-          const [consentAccepted, sleepPermissionGranted] = await Promise.all([
-            hasHealthSyncConsent(uid),
+          const [preferences, sleepPermissionGranted] = await Promise.all([
+            getHealthSyncPreferences(uid),
             hasHealthSleepPermission(),
           ]);
           if (!active) return;
-          setHealthSyncNeedsAttention(!consentAccepted || !sleepPermissionGranted);
+          setHealthSyncNeedsAttention(preferences === null || (preferences.sleep && !sleepPermissionGranted));
         } catch (error) {
           if (!active) return;
           console.log("Failed to check health sync status", error);

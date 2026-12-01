@@ -10,7 +10,7 @@ const fake = vi.hoisted(() => ({
 vi.mock("react-native", () => ({ Platform: { OS: "android" }, AppState: fake.app }));
 vi.mock("../config/firebaseConfig", () => ({ auth: fake.auth, db: {} }));
 vi.mock("../sleep/sleep", () => ({ getHealthConnectAvailability: async () => fake.available }));
-vi.mock("./healthSyncConsent", () => ({ hasHealthSyncConsent: async () => fake.consent, hasStepsSyncConsent: async () => fake.stepsConsent }));
+vi.mock("./healthSyncConsent", () => ({ isHealthSyncEnabled: async (_uid: string, type: string) => type === "steps" && fake.consent && fake.stepsConsent }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
   getItem: async (key: string) => fake.storage.get(key) ?? null,
   setItem: async (key: string, value: string) => { fake.storage.set(key, value); },

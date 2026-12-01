@@ -4,8 +4,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { doc, getDoc, runTransaction, Timestamp } from "firebase/firestore";
 import { deleteMeasurementHistory, editMeasurementHistory, snapshotAfterMeasurementDeletion } from "./measurementEditing";
 import type { Permission } from "react-native-health-connect";
-import { db } from "../config/firebaseConfig";
-import { hasHealthSyncConsent } from "../health/healthSyncConsent";
+import { auth, db } from "../config/firebaseConfig";
+import { isHealthSyncEnabled } from "../health/healthSyncConsent";
 import {
   BODY_COMPOSITION_FIELDS,
   BODY_COMPOSITION_SOURCES,
@@ -432,6 +432,9 @@ const readLatestMetric = async (
 type BodyProvider = "health-connect" | "samsung-health";
 const bodyCheckKey = (uid: string, provider: BodyProvider) => `body-last-check:${provider}:${uid}`;
 
+const canImportBody = async (uid: string) =>
+  auth.currentUser?.uid === uid && await isHealthSyncEnabled(uid, "bodyComposition") && auth.currentUser?.uid === uid;
+
 // A successful check is separate from importing a changed measurement.
 const recordBodyCheck = async (
   uid: string, provider: BodyProvider, now: Date, read: () => Promise<BodyCompositionSyncResult>
@@ -466,6 +469,7 @@ const saveBodyCompositionImport = async (
 ): Promise<boolean> => runTransaction(db, async (transaction) => {
   const ref = doc(db, USERS_COLLECTION, uid);
   const profile = bodyCompositionProfileFromData((await transaction.get(ref)).data()?.[USER_BODY_COMPOSITION_FIELD]);
+  if (!await canImportBody(uid)) throw Error("Body composition sync was turned off.");
   if (profile.importFingerprint === fingerprint) return false;
   if (profile.importFingerprint == null && unchangedBodySnapshot(profile, next, origin, hasProviderTime)) {
     transaction.set(ref, { [USER_BODY_COMPOSITION_FIELD]: {
@@ -495,13 +499,14 @@ const importBodyFromHealthConnect = async (
 ): Promise<BodyCompositionSyncResult> => {
   if (Platform.OS !== "android") return { status: "unsupported" };
   try {
+    if (!await canImportBody(uid)) return { status: "permission_denied" };
     const availability = await getHealthConnectAvailability();
     if (availability === "provider_update_required") return { status: "provider_update_required" };
     if (availability !== "available") return { status: "unavailable" };
     const healthConnect = await loadHealthConnect();
     await healthConnect.initialize();
     const hasPermission = await hasHealthBodyCompositionPermission();
-    if (!hasPermission) return { status: "permission_denied" };
+    if (!hasPermission || !await canImportBody(uid)) return { status: "permission_denied" };
 
     const [weight, bodyFat, leanBodyMass] = await Promise.all([
       readLatestMetric(healthConnect, "Weight", (record) =>
@@ -570,11 +575,12 @@ const importBodyFromSamsungHealth = async (
 ): Promise<BodyCompositionSyncResult> => {
   if (Platform.OS !== "android") return { status: "unsupported" };
   try {
+    if (!await canImportBody(uid)) return { status: "permission_denied" };
     const available = await isSamsungHealthBodyCompositionAvailable();
     if (!available) return { status: "unavailable" };
 
     const hasPermission = await hasSamsungHealthBodyCompositionPermission();
-    if (!hasPermission) return { status: "permission_denied" };
+    if (!hasPermission || !await canImportBody(uid)) return { status: "permission_denied" };
 
     const latest = await readLatestSamsungHealthBodyComposition();
     if (!latest) return { status: "no_data" };
@@ -650,7 +656,7 @@ export const autoSyncBodyCompositionFromHealthConnectIfEligible = async (
   if (Platform.OS !== "android") return "skipped";
 
   try {
-    if (!(await hasHealthSyncConsent(uid))) return "skipped";
+    if (!await canImportBody(uid)) return "skipped";
 
     const availability = await getHealthConnectAvailability();
     if (availability !== "available") return "skipped";
@@ -681,7 +687,7 @@ export const autoSyncBodyCompositionFromSamsungHealthIfEligible = async (
   if (Platform.OS !== "android") return "skipped";
 
   try {
-    if (!(await hasHealthSyncConsent(uid))) return "skipped";
+    if (!await canImportBody(uid)) return "skipped";
 
     const available = await isSamsungHealthBodyCompositionAvailable();
     if (!available) return "skipped";

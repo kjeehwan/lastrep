@@ -30,7 +30,9 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  AppState,
   StyleSheet,
+  Switch,
   Text,
   useWindowDimensions,
   View,
@@ -42,19 +44,20 @@ import { currentPhaseWeek, phaseWeekFromDate, phaseName, saveUserPhases, type Ph
 import { useNow } from "../../../src/hooks/useNow";
 import { useOfflineStatus } from "../../../src/hooks/useOfflineStatus";
 import {
-  acceptHealthSyncConsent,
-  hasStepsSyncConsent,
-  acceptStepsSyncConsent,
   clearHealthSyncConsent,
-  hasHealthSyncConsent,
+  getHealthSyncPreferences,
+  healthSyncLabels,
+  healthSyncOff,
+  saveHealthSyncPreferences,
+  type HealthSyncPreferences,
+  type HealthSyncType,
 } from "../../../src/health/healthSyncConsent";
 import { showAppAlert, showAppDialog } from "../../../src/ui/appDialog";
-import { manageHealthReadPermissions, healthReadPermissions } from "../../../src/health/healthPermissionFlow";
+import { getEnabledHealthReadPermissions, manageHealthReadPermissions } from "../../../src/health/healthPermissionFlow";
 import { HEALTH_APP_CONNECTION_HELP, HEALTH_SYNC_HELP } from "../../../src/health/healthSyncHelp";
 import {
   autoSyncBodyCompositionFromHealthConnectIfEligible,
   autoSyncBodyCompositionFromSamsungHealthIfEligible,
-  getSamsungHealthAccessIssueMessage,
   getBodyCompositionProfile,
   getEffectiveBodyCompositionSnapshot,
   hasHealthBodyCompositionPermission,
@@ -81,7 +84,6 @@ import {
   getSleepProfile,
   hasHealthSleepPermission,
   openHealthConnectAppPermissionsScreen,
-  openHealthConnectDataManagementScreen,
   syncSleepFromHealthConnect,
   type HealthConnectAvailability,
 } from "../../../src/sleep/sleep";
@@ -194,7 +196,7 @@ function ProfileContent() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [editor, setEditor] = useState<{ section: ProfileEditor; before: string; focus?: string } | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
-  const [help, setHelp] = useState<{ title: string; message: string } | null>(null);
+  const [help, setHelp] = useState<{ title: string; message: string; showSyncTimestamps?: boolean } | null>(null);
   const [historyVisible, setHistoryVisible] = useState(false);
   const router = useRouter();
   const navigation = useNavigation();
@@ -241,10 +243,13 @@ function ProfileContent() {
   const dailySteps = useDailySteps(uid);
   const refreshSteps = dailySteps.refresh;
   const [stepsPermissionGranted, setStepsPermissionGranted] = useState(false);
-  const [stepsConsentAccepted, setStepsConsentAccepted] = useState(false);
-  const [healthConsentAccepted, setHealthConsentAccepted] = useState(false);
-  const [healthConsentLoaded, setHealthConsentLoaded] = useState(false);
-  const [healthConsentVisible, setHealthConsentVisible] = useState(false);
+  const healthAccountUidRef = useRef<string | null>(null);
+  const [healthAccess, setHealthAccess] = useState<{ uid: string; preferences: HealthSyncPreferences | null } | null>(null);
+  const healthConsentLoaded = healthAccess !== null && healthAccess.uid === uid;
+  const healthPreferences = healthConsentLoaded ? healthAccess.preferences : null;
+  const [pendingHealthType, setPendingHealthType] = useState<HealthSyncType | null>(null);
+  const [healthChoiceSaving, setHealthChoiceSaving] = useState(false);
+  const healthChoiceSavingRef = useRef(false);
   const openedHealthFromRouteRef = useRef<string | null>(null);
   const profileScrollRef = useRef<ScrollView>(null);
   const pendingHealthFeedbackRef = useRef(false);
@@ -275,8 +280,8 @@ function ProfileContent() {
   const openedTrainingFromRouteRef = useRef<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [redirectTo, setRedirectTo] = useState<Href | null>(null);
-  const [lastSleepSyncLabel, setLastSleepSyncLabel] = useState<string>("Not synced yet");
-  const [savedSleepDataLabel, setSavedSleepDataLabel] = useState<string>("No saved data");
+  const [lastSleepSyncAt, setLastSleepSyncAt] = useState<Timestamp | null>(null);
+  const [savedSleepRecordedAt, setSavedSleepRecordedAt] = useState<Timestamp | null>(null);
   const [photoActionMenuVisible, setPhotoActionMenuVisible] = useState(false);
   const [bodyHistoryExpanded, setBodyHistoryExpanded] = useState(false);
 
@@ -549,15 +554,13 @@ function ProfileContent() {
     setHealthLoading(true);
     try {
       const availability = await getHealthConnectAvailability();
-      const [samsungBodyGranted, stepsAccepted, stepsGranted, sleepGranted, bodyGranted] = await Promise.all([
+      const [samsungBodyGranted, stepsGranted, sleepGranted, bodyGranted] = await Promise.all([
         hasSamsungHealthBodyCompositionPermission().catch(() => false),
-        userId ? hasStepsSyncConsent(userId).catch(() => false) : Promise.resolve(false),
         availability === "available" ? hasStepsPermission().catch(() => false) : Promise.resolve(false),
         availability === "available" ? hasHealthSleepPermission() : Promise.resolve(false),
         availability === "available" ? hasHealthBodyCompositionPermission() : Promise.resolve(false),
       ]);
       if (auth.currentUser?.uid !== userId) return;
-      setStepsConsentAccepted(stepsAccepted);
       setStepsPermissionGranted(stepsGranted);
       setHealthAvailability(availability);
       setBodyHealthPermissionGranted(samsungBodyGranted);
@@ -595,18 +598,23 @@ function ProfileContent() {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         loadedProfileUidRef.current = null;
+        healthAccountUidRef.current = null;
+        setHealthAccess(null);
+        setUid(null);
         setRedirectTo("/auth/sign-in");
         return;
+      }
+      if (healthAccountUidRef.current !== user.uid) {
+        healthAccountUidRef.current = user.uid;
+        setPendingHealthType(null);
+        setReviewHealthAccessInSettings(false);
+        setStepsPermissionGranted(false);
+        setUid(user.uid);
       }
       // Connectivity retries only an unfinished initial load, never an existing draft.
       if (loadedProfileUidRef.current === user.uid) return;
       initialSnapshotRef.current = null;
       setInitialSnapshot(null);
-      setHealthConsentLoaded(false);
-      setHealthConsentAccepted(false);
-      setStepsConsentAccepted(false);
-      setStepsPermissionGranted(false);
-      setUid(user.uid);
       if (!networkReady || isOffline) {
         setProfileLoadFailed(true);
         setLoading(false);
@@ -624,16 +632,8 @@ function ProfileContent() {
         if (!data) throw new Error("Profile data could not be loaded.");
         setPhaseData(data);
         setTrainingPhaseEdit(""); setDietPhaseEdit("");
-        setLastSleepSyncLabel(
-          sleepProfile.lastSyncedAt
-            ? sleepProfile.lastSyncedAt.toDate().toLocaleString()
-            : "Not synced yet"
-        );
-        setSavedSleepDataLabel(
-          sleepProfile.sampleRecordedAt
-            ? sleepProfile.sampleRecordedAt.toDate().toLocaleString()
-            : "No saved data"
-        );
+        setLastSleepSyncAt(sleepProfile.lastSyncedAt);
+        setSavedSleepRecordedAt(sleepProfile.sampleRecordedAt);
         if (data?.goal) setGoal(data.goal);
         if (data?.nickname) setNickname(data.nickname);
         if (typeof data?.description === "string") setProfileDescription(data.description);
@@ -715,22 +715,29 @@ function ProfileContent() {
     let cancelled = false;
     void (async () => {
       try {
-        const accepted = await hasHealthSyncConsent(uid);
-        if (!cancelled) {
-          setHealthConsentAccepted(accepted);
+        const preferences = await getHealthSyncPreferences(uid);
+        if (!cancelled && auth.currentUser?.uid === uid) {
+          setHealthAccess({ uid, preferences });
         }
       } catch (error) {
         console.log("Failed to load health sync consent state", error);
-      } finally {
-        if (!cancelled) {
-          setHealthConsentLoaded(true);
-        }
+        if (!cancelled) setHealthFeedback("Couldn't load sync choices. Reopen Profile to try again.");
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [uid]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!uid) return;
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state === "active") void refreshHealthConnectStatus();
+      });
+      return () => subscription.remove();
+    }, [uid, refreshHealthConnectStatus])
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -753,16 +760,8 @@ function ProfileContent() {
             await refreshBodyComposition(uid, weightUnit, true);
           }
           const sleepProfile = await getSleepProfile(uid);
-          setLastSleepSyncLabel(
-            sleepProfile.lastSyncedAt
-              ? sleepProfile.lastSyncedAt.toDate().toLocaleString()
-              : "Not synced yet"
-          );
-          setSavedSleepDataLabel(
-            sleepProfile.sampleRecordedAt
-              ? sleepProfile.sampleRecordedAt.toDate().toLocaleString()
-              : "No saved data"
-          );
+          setLastSleepSyncAt(sleepProfile.lastSyncedAt);
+          setSavedSleepRecordedAt(sleepProfile.sampleRecordedAt);
           lastProfileHealthRefreshAtRef.current = Date.now();
         }, (error) => console.log("Could not refresh Profile health data", error)));
       }
@@ -800,89 +799,35 @@ function ProfileContent() {
     await Linking.openURL(url);
   };
 
-  const handleConnectHealthPermission = async () => {
-    if (isOffline) {
-      setHealthFeedback("You're offline. Reconnect to continue.");
-      return;
-    }
-    setHealthLoading(true);
+  const updateHealthChoice = async (type: HealthSyncType, enabled: boolean) => {
+    if (!uid || auth.currentUser?.uid !== uid || !healthConsentLoaded || healthChoiceSavingRef.current) return;
+    const previous = healthAccess;
+    const next = { ...(healthPreferences ?? healthSyncOff), [type]: enabled };
+    healthChoiceSavingRef.current = true;
+    setHealthChoiceSaving(true);
     setHealthFeedback(null);
+    setHealthAccess({ uid, preferences: next });
     try {
-      let sleepGranted = false;
-      let samsungBodyGranted = false;
-      let healthConnectBodyGranted = false;
-      let samsungIssue: string | null = null;
-
-      if (healthAvailability === "provider_update_required") {
-        const opened = await openHealthConnectDataManagementScreen();
-        if (!opened) {
-          setHealthFeedback("Unable to open Health Connect settings on this device.");
-        }
-        return;
-      } else if (healthAvailability !== "available") {
-        setHealthFeedback("Health Connect is unavailable on this device.");
-        return;
-      } else {
-        const healthConnect = await import("react-native-health-connect");
-        await healthConnect.initialize();
-        await healthConnect.requestPermission(healthReadPermissions);
-        sleepGranted = await hasHealthSleepPermission();
-        healthConnectBodyGranted = await hasHealthBodyCompositionPermission();
-      }
-
-      try {
-        samsungBodyGranted = await requestSamsungHealthBodyCompositionPermission();
-      } catch (error) {
-        console.log("Failed to request Samsung Health body composition permissions", error);
-        samsungIssue = getSamsungHealthAccessIssueMessage(error);
-      }
-
-      await refreshHealthConnectStatus();
-
-      if (sleepGranted || samsungBodyGranted || healthConnectBodyGranted || await hasStepsPermission()) {
-        setHealthFeedback("Access updated. You can sync the data you allowed.");
-        return;
-      }
-
-      if (samsungIssue && !healthConnectBodyGranted) {
-        setHealthFeedback(
-          "Sleep permission can still be managed through Health Connect. Review body composition access in your connected health services."
-        );
-        return;
-      }
-
-      setHealthFeedback("Access is still off. Tap Health Connect permissions to review it when you are ready.");
+      await saveHealthSyncPreferences(uid, next);
+      if (auth.currentUser?.uid !== uid) return;
+      setPendingHealthType(null);
+      setReviewHealthAccessInSettings(false);
+      if (type === "steps" && !enabled) void refreshSteps();
     } catch {
-      setHealthFeedback("Couldn't request access. Tap Health Connect permissions to try again.");
-    } finally {
-      setHealthLoading(false);
-    }
-  };
-
-  const handleOpenHealthConsent = () => {
-    if (healthConsentAccepted && stepsConsentAccepted) {
-      void handleConnectHealthPermission();
-      return;
-    }
-    setHealthConsentVisible(true);
-  };
-
-  const handleAcceptHealthConsent = () => {
-    if (!uid) return;
-    void (async () => {
-      try {
-        await acceptHealthSyncConsent(uid);
-        await acceptStepsSyncConsent(uid);
-        if (auth.currentUser?.uid !== uid) return;
-        setStepsConsentAccepted(true);
-        setHealthConsentAccepted(true);
-        setHealthConsentVisible(false);
-        await handleConnectHealthPermission();
-      } catch (error) {
-        console.log("Failed to persist health sync consent", error);
-        showAppAlert("Couldn't connect", "Your choice could not be saved. Please try again.");
+      if (auth.currentUser?.uid === uid) {
+        setHealthAccess(previous);
+        if (pendingHealthType) showAppAlert("Couldn't save sync choice", "Please try again.");
+        else setHealthFeedback("Couldn't save your sync choice. Please try again.");
       }
-    })();
+    } finally {
+      healthChoiceSavingRef.current = false;
+      setHealthChoiceSaving(false);
+    }
+  };
+
+  const handleHealthToggle = (type: HealthSyncType, enabled: boolean) => {
+    if (enabled && !healthPreferences) setPendingHealthType(type);
+    else void updateHealthChoice(type, enabled);
   };
 
   useEffect(() => {
@@ -901,12 +846,9 @@ function ProfileContent() {
         y: Math.max(0, healthSyncYRef.current - 12),
         animated: true,
       });
-      if (!healthConsentAccepted || (params.openHealth?.startsWith("steps") && !stepsConsentAccepted)) {
-        setHealthConsentVisible(true);
-      }
     });
     return task.cancel;
-  }, [healthConsentAccepted, stepsConsentAccepted, healthConsentLoaded, loading, params.openHealth, params.openTraining, params.guideHealth]);
+  }, [healthConsentLoaded, loading, params.openHealth, params.openTraining, params.guideHealth]);
 
   // Guide selection reveals the real section without requesting access.
   useEffect(() => {
@@ -931,48 +873,73 @@ function ProfileContent() {
   }, [loading, params.openTraining, router, trainingSectionY]);
 
   const clearHealthConsentAccepted = useCallback(async () => {
-    if (!uid) return;
+    if (!uid || auth.currentUser?.uid !== uid || healthChoiceSavingRef.current) return;
+    healthChoiceSavingRef.current = true;
+    setHealthChoiceSaving(true);
     try {
       await clearHealthSyncConsent(uid);
-      setHealthConsentAccepted(false);
-      setStepsConsentAccepted(false);
+      if (auth.currentUser?.uid !== uid) return;
+      setHealthAccess({ uid, preferences: null });
+      setReviewHealthAccessInSettings(false);
       void refreshSteps();
       setHealthFeedback("Disconnected on this device. Previously saved records are kept.");
-    } catch (error) {
-      console.log("Failed to clear health sync consent", error);
-      setHealthFeedback("Could not disconnect. Try again; the connection state is unchanged.");
+    } catch {
+      if (auth.currentUser?.uid === uid) setHealthFeedback("Couldn't disconnect. Please try again.");
+    } finally {
+      healthChoiceSavingRef.current = false;
+      setHealthChoiceSaving(false);
     }
   }, [uid, refreshSteps]);
 
   const handleManageHealthPermissions = useCallback(async () => {
-    if (!stepsConsentAccepted) { setHealthConsentVisible(true); return; }
+    if (!uid || auth.currentUser?.uid !== uid) return;
     setHealthLoading(true);
     setHealthFeedback(null);
+    const report = (message: string) => {
+      if (auth.currentUser?.uid === uid) setHealthFeedback(message);
+    };
     try {
+      const preferences = await getHealthSyncPreferences(uid) ?? healthSyncOff;
+      if (auth.currentUser?.uid !== uid) return;
       let result: Awaited<ReturnType<typeof manageHealthReadPermissions>>;
-      if (reviewHealthAccessInSettings) {
+      if (reviewHealthAccessInSettings || !Object.values(preferences).some(Boolean) || healthAvailability !== "available") {
+        if (healthAvailability !== "available" && preferences.bodyComposition && !bodyHealthPermissionGranted
+          && await requestSamsungHealthBodyCompositionPermission().catch(() => false)) {
+          await refreshHealthConnectStatus();
+          return;
+        }
+        if (auth.currentUser?.uid !== uid) return;
         const opened = await openHealthConnectAppPermissionsScreen();
         result = opened === null ? "canceled" : opened ? "settings_opened" : "unavailable";
       } else {
         const healthConnect = await import("react-native-health-connect");
         await healthConnect.initialize();
-        result = await manageHealthReadPermissions(healthConnect, openHealthConnectAppPermissionsScreen);
+        if (auth.currentUser?.uid !== uid) return;
+        const requested = getEnabledHealthReadPermissions(preferences);
+        result = await manageHealthReadPermissions(healthConnect, openHealthConnectAppPermissionsScreen, requested);
+        if (auth.currentUser?.uid !== uid) return;
+        if (result === "granted" && preferences.bodyComposition && !bodyHealthPermissionGranted) {
+          await requestSamsungHealthBodyCompositionPermission().catch(() => false);
+        }
       }
+      if (auth.currentUser?.uid !== uid) return;
       if (result === "incomplete") {
         setReviewHealthAccessInSettings(true);
-        setHealthFeedback("Some access is still off. You can sync allowed data, or tap Health Connect permissions again to review access.");
+        report("Some permissions are still off. Tap Health Connect permissions again to review them in Android settings.");
       } else if (result === "unavailable") {
         setReviewHealthAccessInSettings(true);
-        setHealthFeedback("Couldn't open Health Connect. Open Android Settings, search for Health Connect, then choose App permissions > Lastrep.");
+        report("Couldn't open Health Connect. In Android Settings, search for Health Connect, then choose App permissions > Lastrep.");
       }
       await refreshHealthConnectStatus();
     } catch {
-      setReviewHealthAccessInSettings(true);
-      setHealthFeedback("Couldn't open the permission chooser. Tap Health Connect permissions again to review access, or search for Health Connect in Android Settings.");
+      if (auth.currentUser?.uid === uid) {
+        setReviewHealthAccessInSettings(true);
+        report("Couldn't open the permission chooser. Tap Health Connect permissions again to review access.");
+      }
     } finally {
-      setHealthLoading(false);
+      if (auth.currentUser?.uid === uid) setHealthLoading(false);
     }
-  }, [refreshHealthConnectStatus, reviewHealthAccessInSettings, stepsConsentAccepted]);
+  }, [bodyHealthPermissionGranted, healthAvailability, refreshHealthConnectStatus, reviewHealthAccessInSettings, uid]);
 
   const handleDisconnectHealth = useCallback(() => {
     showAppDialog({
@@ -1059,14 +1026,16 @@ function ProfileContent() {
     setHealthLoading(true);
     setHealthFeedback(null);
     try {
+      const preferences = await getHealthSyncPreferences(uid) ?? healthSyncOff;
+      if (auth.currentUser?.uid !== uid) return;
       const [sleepGranted, healthConnectBodyGrantedNext, stepsGranted] = await Promise.all([
-        hasHealthSleepPermission(),
-        hasHealthBodyCompositionPermission(),
-        hasStepsPermission(),
+        preferences.sleep ? hasHealthSleepPermission() : false,
+        preferences.bodyComposition ? hasHealthBodyCompositionPermission() : false,
+        preferences.steps ? hasStepsPermission() : false,
       ]);
       let samsungBodyGranted = false;
       try {
-        samsungBodyGranted = await hasSamsungHealthBodyCompositionPermission();
+        samsungBodyGranted = preferences.bodyComposition && await hasSamsungHealthBodyCompositionPermission();
       } catch {
         // Direct Samsung access is optional; Health Connect remains available.
       }
@@ -1079,63 +1048,56 @@ function ProfileContent() {
         return;
       }
 
+      if (auth.currentUser?.uid !== uid) return;
       const [sleepResult, bodyResult, stepsResult] = await Promise.all([
-        sleepGranted ? syncSleepFromHealthConnect(uid) : Promise.resolve({ status: "permission_denied" as const }),
-        samsungBodyGranted
+        !preferences.sleep ? null : sleepGranted ? syncSleepFromHealthConnect(uid) : { status: "permission_denied" as const },
+        !preferences.bodyComposition ? null : samsungBodyGranted
           ? syncBodyCompositionFromSamsungHealth(uid)
           : healthConnectBodyGrantedNext
             ? syncBodyCompositionFromHealthConnect(uid)
             : Promise.resolve({ status: "permission_denied" as const }),
-        refreshSteps(true),
+        preferences.steps ? refreshSteps(true) : null,
       ]);
 
       if (auth.currentUser?.uid !== uid) return;
-      if (sleepResult.status === "success") {
+      if (sleepResult?.status === "success") {
         const sleepProfile = await getSleepProfile(uid);
-        setLastSleepSyncLabel(
-          sleepProfile.lastSyncedAt
-            ? sleepProfile.lastSyncedAt.toDate().toLocaleString()
-            : "Not synced yet"
-        );
-        setSavedSleepDataLabel(
-          sleepProfile.sampleRecordedAt
-            ? sleepProfile.sampleRecordedAt.toDate().toLocaleString()
-            : "No saved data"
-        );
+        setLastSleepSyncAt(sleepProfile.lastSyncedAt);
+        setSavedSleepRecordedAt(sleepProfile.sampleRecordedAt);
       }
-      if (bodyResult.status === "success" || bodyResult.status === "unchanged") {
+      if (bodyResult?.status === "success" || bodyResult?.status === "unchanged") {
         await refreshBodyComposition(uid, weightUnit, true);
       }
 
       const messages: string[] = [];
-      if (sleepResult.status === "success") {
+      if (sleepResult?.status === "success") {
         messages.push("Sleep synced.");
-      } else if (sleepResult.status === "no_data") {
+      } else if (sleepResult?.status === "no_data") {
         messages.push("No new sleep data found.");
-      } else if (sleepResult.status === "permission_denied") {
+      } else if (sleepResult?.status === "permission_denied") {
         messages.push("Sleep permission missing.");
-      } else if (sleepResult.status === "error") {
+      } else if (sleepResult?.status === "error") {
         messages.push(`Sleep sync failed: ${sleepResult.message}`);
       }
 
-      if (bodyResult.status === "success") {
+      if (bodyResult?.status === "success") {
         messages.push(
           samsungBodyGranted
             ? "Body composition synced from Samsung Health."
             : "Body composition synced from Health Connect."
         );
-      } else if (bodyResult.status === "unchanged") {
+      } else if (bodyResult?.status === "unchanged") {
         messages.push("Body composition is up to date.");
-      } else if (bodyResult.status === "no_data") {
+      } else if (bodyResult?.status === "no_data") {
         messages.push("No body composition data found.");
-      } else if (bodyResult.status === "permission_denied") {
+      } else if (bodyResult?.status === "permission_denied") {
         messages.push("Body composition permission missing.");
-      } else if (bodyResult.status === "error") {
+      } else if (bodyResult?.status === "error") {
         messages.push(`Body composition sync failed: ${bodyResult.message}`);
       }
-      if (stepsResult.status === "ready") messages.push(stepsResult.snapshot?.steps == null ? "No step data found today." : "Steps updated.");
-      else if (stepsResult.status === "permission" || stepsResult.status === "disconnected") messages.push("Steps access is off.");
-      else if (stepsResult.status === "error") messages.push("Couldn't sync steps. Try again.");
+      if (stepsResult?.status === "ready") messages.push(stepsResult.snapshot?.steps == null ? "No step data found today." : "Steps updated.");
+      else if (stepsResult?.status === "permission" || stepsResult?.status === "disconnected") messages.push("Steps access is off.");
+      else if (stepsResult?.status === "error") messages.push("Couldn't sync steps. Try again.");
       if (messages.length === 0) {
         messages.push("Nothing was synced.");
       }
@@ -1447,8 +1409,8 @@ function ProfileContent() {
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-        if (healthConsentVisible) {
-          setHealthConsentVisible(false);
+        if (pendingHealthType) {
+          if (!healthChoiceSavingRef.current) setPendingHealthType(null);
           return true;
         }
         if (photoActionMenuVisible) {
@@ -1459,7 +1421,7 @@ function ProfileContent() {
         return true;
       });
       return () => sub.remove();
-    }, [attemptLeave, healthConsentVisible, photoActionMenuVisible])
+    }, [attemptLeave, pendingHealthType, photoActionMenuVisible])
   );
 
   useFocusEffect(
@@ -1527,49 +1489,19 @@ function ProfileContent() {
     }, [navigation, hasUnsavedChanges, save, initialSnapshot, restoreFromSnapshot])
   );
 
-  const hasAnyHealthPermission =
-    healthPermissionState === "granted" ||
-    bodyHealthPermissionGranted ||
-    healthConnectBodyPermissionGranted ||
-    (stepsConsentAccepted && stepsPermissionGranted);
-  const shouldShowConnectAction = !healthConsentAccepted || !hasAnyHealthPermission;
-  const healthConnectionStatus = healthConsentAccepted && hasAnyHealthPermission ? "Connected" : "Not connected";
-  const displayedSleepStatus = healthConsentAccepted
-    ? healthPermissionState === "granted"
-      ? "Ready"
-      : "Needs permission"
-    : "Not connected";
-  const displayedBodyStatus = healthConsentAccepted
-    ? bodyHealthPermissionGranted
-      ? "Ready"
-      : healthConnectBodyPermissionGranted
-        ? "Ready (partial)"
-        : "Needs permission"
-    : "Not connected";
+  const syncChoices = healthPreferences ?? healthSyncOff;
+  const healthSwitchDisabled = !healthConsentLoaded || healthChoiceSaving || healthLoading || Platform.OS !== "android";
+  const healthSyncRows = [
+    { type: "sleep", granted: healthPermissionState === "granted" },
+    { type: "bodyComposition", granted: bodyHealthPermissionGranted || healthConnectBodyPermissionGranted },
+    { type: "steps", granted: stepsPermissionGranted },
+  ] as const;
+  const hasEnabledHealthSync = healthSyncRows.some(({ type }) => syncChoices[type]);
+  const canSyncEnabledType = healthSyncRows.some(({ type, granted }) => syncChoices[type] && granted);
+
   const latestBodyCompositionLabel = formatBodyCompositionTimestamp(
     bodyCompositionEffective.recordedAt
   );
-  const lastBodySyncLabel = bodyCompositionProfile?.lastSyncedAt
-    ? bodyCompositionProfile.lastSyncedAt.toDate().toLocaleString()
-    : "Not synced yet";
-  const showsCurrentSyncDetails = healthConsentAccepted && hasAnyHealthPermission;
-  const savedBodyDataLabel =
-    latestBodyCompositionLabel === "Not recorded" ? "No saved data" : latestBodyCompositionLabel;
-  const sleepSyncRowLabel = showsCurrentSyncDetails ? "Last sleep sync" : "Saved sleep data";
-  const bodySyncRowLabel = showsCurrentSyncDetails ? "Last body sync" : "Saved body data";
-  const displayedLastSleepSyncLabel = showsCurrentSyncDetails
-    ? lastSleepSyncLabel
-    : savedSleepDataLabel;
-  const displayedLastBodySyncLabel = showsCurrentSyncDetails
-    ? lastBodySyncLabel
-    : savedBodyDataLabel;
-  const healthPrimaryButtonLabel = healthLoading
-    ? "Working..."
-    : !healthConsentAccepted
-      ? "Connect"
-      : hasAnyHealthPermission
-        ? "Sync now"
-        : "Reconnect";
   const latestBodyCompositionSource = formatBodyCompositionSource(
     bodyCompositionEffective.source,
     bodyCompositionEffective.originLabel
@@ -1606,13 +1538,14 @@ function ProfileContent() {
   const displayValue = (raw: string, unit: string) => raw.trim() ? `${raw} ${unit}` : "Not recorded";
   const titles: Record<ProfileEditor, string> = { identity: "Profile identity", training: "Training phase", diet: "Diet phase", availability: "Days available", units: "Units and effort", body: "Body composition", tdee: "TDEE calculator", nutrition: "Nutrition targets", sleep: "Sleep target" };
   const metricField = (label: string, value: string, onChangeText: (text: string) => void, unit: string, placeholder: string) => <ProfileField key={label} inline label={label} value={value} onChangeText={onChangeText} unit={unit} placeholder={placeholder} keyboardType="decimal-pad" autoFocus={editor?.focus === label} />;
-  const healthRows = [
-    ["Status", healthConnectionStatus],
-    ["Sleep", displayedSleepStatus], ["Body composition", displayedBodyStatus],
-    ["Daily activity", healthAvailability !== "available" ? "Unavailable" : !healthConsentAccepted || !stepsConsentAccepted ? "Not connected" : stepsPermissionGranted ? "Ready" : "Needs permission"],
-    [sleepSyncRowLabel, displayedLastSleepSyncLabel], [bodySyncRowLabel, displayedLastBodySyncLabel],
-    ["Last activity sync", dailySteps.snapshot ? new Date(dailySteps.snapshot.asOfMs).toLocaleString() : "Not synced yet"],
-  ];
+  const healthTimestamps = [
+    ["Latest saved sleep", savedSleepRecordedAt?.toDate(), "No saved data"],
+    ["Last sleep import", lastSleepSyncAt?.toDate(), "Not synced yet"],
+    ["Latest saved body measurement", bodyCompositionEffective.recordedAt?.toDate(), "No saved data"],
+    ["Last body import", bodyCompositionProfile?.lastSyncedAt?.toDate(), "Not synced yet"],
+    ["Last steps check", dailySteps.snapshot ? new Date(dailySteps.snapshot.asOfMs) : undefined, "Not checked yet"],
+  ] as const;
+
   if (redirectTo) return <Redirect href={redirectTo} />;
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={["top", "left", "right"]}>
     <NotebookHeader title="Profile" onBack={() => { if (!savingProfile) handleGoBack(); }} action={savingProfile ? "Saving..." : hasUnsavedChanges ? "Save" : undefined} onAction={() => void save()} disabled={loading || savingProfile || !hasUnsavedChanges || initialSnapshot == null} />
@@ -1664,21 +1597,52 @@ function ProfileContent() {
       </ProfileSection>
       <ProfileSection title="Sleep target"><ProfileRow label="Daily target" value={`${sleepTargetHours} hours`} onPress={() => openEditor("sleep")} /></ProfileSection>
       <View onLayout={(event) => { healthSyncYRef.current = event.nativeEvent.layout.y; setHealthSectionY(event.nativeEvent.layout.y); }}>
-        <AppGuideTip topic="health" id="health-real" title="Optional health connection">{shouldShowConnectAction ? "Connect Health Connect to import sleep, body measurements and steps. You choose which data to allow." : "Use Sync now to import available sleep, body measurements and steps. Manage access with Health Connect permissions."}</AppGuideTip>
-        <ProfileSection title="Health sync" action={<NotebookInfoButton label="About Health sync permissions" onPress={() => setHelp({ title: "Health sync", message: HEALTH_SYNC_HELP })} />}>
-          {healthRows.map(([label, value]) => <View key={label} style={{ flexDirection: fontScale >= 1.5 ? "column" : "row", gap: 8, paddingVertical: 6 }}><View style={{ flex: 1 }}><ProfileText>{label}</ProfileText></View><View style={{ flex: 1.4 }}><ProfileText muted>{value}</ProfileText></View></View>)}
+        <AppGuideTip topic="health" id="health-real" title="Optional health connection">Turn on the data you want to import. Use Health Connect permissions to allow access.</AppGuideTip>
+        <ProfileSection title="Health sync" action={<NotebookInfoButton label="About Health sync" onPress={() => setHelp({ title: "Health sync", message: HEALTH_SYNC_HELP, showSyncTimestamps: true })} />}>
+          <ProfileText muted>Choose what Lastrep imports on this device.</ProfileText>
+          {healthSyncRows.map(({ type, granted }, index) => {
+            const enabled = syncChoices[type];
+            const permissionNeeded = enabled && !granted;
+            const accessibilityLabel = `Sync ${healthSyncLabels[type].toLowerCase()}`;
+            const toggle = <Switch
+              accessibilityLabel={accessibilityLabel}
+              accessibilityHint={permissionNeeded ? "Permission needed" : undefined}
+              disabled={healthSwitchDisabled}
+              value={enabled}
+              trackColor={{ false: colors.rule, true: colors.accent }}
+              thumbColor={enabled ? colors.onPrimary : colors.muted}
+              onValueChange={(value) => handleHealthToggle(type, value)}
+            />;
+            return <View key={type} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 6, borderBottomWidth: index < healthSyncRows.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: colors.rule }}>
+              <View style={{ flex: 1 }}>
+                <ProfileText>{healthSyncLabels[type]}</ProfileText>
+                {permissionNeeded ? <ProfileText muted>Permission needed</ProfileText> : null}
+              </View>
+              {healthPreferences ? toggle : (
+                // Open first-time consent without moving the native switch.
+                <Pressable
+                  accessibilityLabel={accessibilityLabel}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: false, disabled: healthSwitchDisabled }}
+                  disabled={healthSwitchDisabled}
+                  onPress={() => handleHealthToggle(type, true)}
+                >
+                  <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                    {toggle}
+                  </View>
+                </Pressable>
+              )}
+            </View>;
+          })}
           {healthConnectMessage() ? <ProfileText muted>{healthConnectMessage()}</ProfileText> : null}
-          <ProfileText muted>{healthConsentAccepted ? "Tap Health Connect permissions and allow the data you want to sync." : "Tap Connect to choose the data you want to sync."}</ProfileText>
+          {hasEnabledHealthSync ? <ProfileAction label={healthLoading ? "Working..." : "Sync now"} primary disabled={healthLoading || healthChoiceSaving || !canSyncEnabledType || isOffline} onPress={handleSyncHealthConnectData} /> : null}
+          {healthPreferences && Platform.OS === "android" ? <ProfileAction label="Health Connect permissions" disabled={healthLoading || healthChoiceSaving} onPress={handleManageHealthPermissions} /> : null}
+          {healthPreferences ? <ProfileAction label="Disconnect" disabled={healthLoading || healthChoiceSaving} onPress={handleDisconnectHealth} /> : null}
+          {healthAvailability === "provider_update_required" || healthAvailability === "unavailable" ? <ProfileAction label="Set up Health Connect" disabled={healthLoading} onPress={handleOpenPlayStore} /> : null}
+          {healthFeedback ? <View accessibilityLiveRegion="polite" onLayout={revealHealthFeedback}><ProfileText muted>{healthFeedback}</ProfileText></View> : null}
           <Pressable accessibilityRole="button" onPress={() => setHelp({ title: "Connect another health app", message: HEALTH_APP_CONNECTION_HELP })} style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
             <Text style={{ color: colors.accent, fontFamily: notebookFonts.semibold, fontSize: 14, textDecorationLine: "underline" }}>Connect another health app</Text>
           </Pressable>
-          <ProfileAction label={healthPrimaryButtonLabel} primary disabled={healthLoading} onPress={shouldShowConnectAction ? handleOpenHealthConsent : handleSyncHealthConnectData} />
-          {healthConsentAccepted ? <>
-            <ProfileAction label="Health Connect permissions" disabled={healthLoading} onPress={handleManageHealthPermissions} />
-            <ProfileAction label="Disconnect" disabled={healthLoading} onPress={handleDisconnectHealth} />
-          </> : null}
-          {healthAvailability === "provider_update_required" || healthAvailability === "unavailable" ? <ProfileAction label="Set up Health Connect" disabled={healthLoading} onPress={handleOpenPlayStore} /> : null}
-          {healthFeedback ? <View accessibilityLiveRegion="polite" onLayout={revealHealthFeedback}><ProfileText muted>{healthFeedback}</ProfileText></View> : null}
         </ProfileSection>
       </View>
     </ScrollView>}
@@ -1735,16 +1699,26 @@ function ProfileContent() {
       {editorError ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontSize: 16, fontFamily: notebookFonts.body }}>{editorError}</Text> : null}
     </ProfileSheet> : null}
     {photoActionMenuVisible ? <ProfileSheet title="Profile photo" onClose={() => setPhotoActionMenuVisible(false)} footer={<ProfileAction label="Cancel" onPress={() => setPhotoActionMenuVisible(false)} />}><ProfileAction label={profilePhotoUri ? "Choose another photo" : "Choose photo"} onPress={handlePickProfilePhoto} />{profilePhotoUri ? <ProfileAction label="Remove photo" onPress={handleRemoveProfilePhoto} /> : null}</ProfileSheet> : null}
-    {help ? <ProfileSheet title={help.title} onClose={() => setHelp(null)} footer={<ProfileAction label="Close" onPress={() => setHelp(null)} />}><ProfileText>{help.message}</ProfileText></ProfileSheet> : null}
+    {help ? <ProfileSheet title={help.title} onClose={() => setHelp(null)} footer={<ProfileAction label="Close" onPress={() => setHelp(null)} />}>
+      <ProfileText>{help.message}</ProfileText>
+      {help.showSyncTimestamps ? <ProfileSection title="Sync timestamps">
+        {healthTimestamps.map(([label, date, fallback]) => <View key={label} style={{ flexDirection: fontScale >= 1.5 ? "column" : "row", gap: 8 }}>
+          <View style={fontScale < 1.5 ? { flex: 1 } : undefined}><ProfileText>{label}</ProfileText></View>
+          <View style={fontScale < 1.5 ? { flex: 1 } : undefined}>
+            <ProfileText muted>{date ? `${date.toLocaleDateString()}\n${date.toLocaleTimeString()}` : fallback}</ProfileText>
+          </View>
+        </View>)}
+      </ProfileSection> : null}
+    </ProfileSheet> : null}
     {historyVisible ? <ProfileSheet title="Body composition history" onClose={() => setHistoryVisible(false)} footer={<ProfileAction label="Close" onPress={() => setHistoryVisible(false)} />}>
       {visibleBodyCompositionHistory.length ? visibleBodyCompositionHistory.map((entry, index) => <View key={`${entry.source}-${entry.recordedAt?.toMillis() ?? index}-${index}`} style={{ gap: 8, paddingVertical: 12, borderBottomWidth: index < visibleBodyCompositionHistory.length - 1 ? 1 : 0, borderBottomColor: colors.rule }}><ProfileText>{formatBodyCompositionTimestamp(entry.recordedAt)}</ProfileText><ProfileText muted>{formatBodyCompositionSource(entry.source, entry.originLabel)}</ProfileText><ProfileText>{`Weight ${formatWeightForUnit(entry.weightKg, weightUnit) || "-"} ${weightUnit} / Body fat ${formatPercent(entry.bodyFatPercent) || "-"}%`}</ProfileText><ProfileText>{`Lean mass ${formatWeightForUnit(entry.leanBodyMassKg, weightUnit) || "-"} ${weightUnit} / Skeletal muscle ${formatWeightForUnit(entry.skeletalMuscleMassKg, weightUnit) || "-"} ${weightUnit}`}</ProfileText></View>) : <ProfileText muted>No body composition records yet.</ProfileText>}
       {bodyCompositionHistory.length > 3 ? <ProfileAction label={bodyHistoryExpanded ? "Show less" : "Show more"} onPress={() => setBodyHistoryExpanded((value) => !value)} /> : null}
     </ProfileSheet> : null}
-    {healthConsentVisible ? <ProfileSheet title="Connect health data" onClose={() => setHealthConsentVisible(false)} footer={<><ProfileAction label="Continue" primary onPress={handleAcceptHealthConsent} /><ProfileAction label="Not now" onPress={() => setHealthConsentVisible(false)} /></>}>
-      <ProfileText>On supported Android devices, Lastrep can read the steps, sleep, weight, body-fat and lean-body-mass records that you permit.</ProfileText>
+    {pendingHealthType ? <ProfileSheet title={`Sync ${healthSyncLabels[pendingHealthType].toLowerCase()}`} onClose={() => { if (!healthChoiceSaving) setPendingHealthType(null); }} footer={<><ProfileAction label="Turn on sync" primary disabled={healthChoiceSaving} onPress={() => void updateHealthChoice(pendingHealthType, true)} /><ProfileAction label="Not now" disabled={healthChoiceSaving} onPress={() => setPendingHealthType(null)} /></>}>
+      <ProfileText>Lastrep imports the data you turn on here and allow through Android health permissions.</ProfileText>
       <ProfileText>Steps appear in Home Daily movement and do not change nutrition targets. Other health data supports recovery, sleep and body-composition trends. Relevant summaries may also support AI-assisted training recommendations.</ProfileText>
       <ProfileText>Imported summaries are stored in your Lastrep account. Before the first AI-assisted plan, Lastrep separately explains what is sent to OpenAI and asks you to continue.</ProfileText>
-      <ProfileText>This is optional. You can disconnect in Profile or revoke access in your connected health service at any time.</ProfileText>
+      <ProfileText>Turn off a switch any time to pause new imports and keep your saved history.</ProfileText>
     </ProfileSheet> : null}
   </SafeAreaView>;
 }

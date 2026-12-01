@@ -10,11 +10,19 @@ it("uses notebook surfaces and focused section drafts rather than legacy goal/me
   expect(source).toContain('disabled={loading || savingProfile || !hasUnsavedChanges || initialSnapshot == null}');
 });
 it("preserves native save/leave, consent, cloud-photo and live target contracts", () => {
-  for (const contract of ["setProfileLeaveGuard", "stageProfilePhoto", "commitProfilePhoto", "discardProfilePhotoUpload", "reconcileSleepTargetDraft", "handleManageHealthPermissions", "handleAcceptHealthConsent", "saveUserPhases", "saveManualBodyCompositionEntry"]) expect(source).toContain(contract);
+  for (const contract of ["setProfileLeaveGuard", "stageProfilePhoto", "commitProfilePhoto", "discardProfilePhotoUpload", "reconcileSleepTargetDraft", "saveUserPhases", "saveManualBodyCompositionEntry"]) expect(source).toContain(contract);
   expect(source).toContain('buttonLayout: "vertical"');
   expect(source).toContain('text: "Save and leave"');
   expect(source).toContain('text: "Discard and leave"');
   expect(source).toContain('text: "Keep editing"');
+});
+
+it("asks for first-time consent before saving the selected health sync type", () => {
+  const toggle = source.slice(source.indexOf("const handleHealthToggle ="), source.indexOf("  useEffect(", source.indexOf("const handleHealthToggle =")));
+  expect(toggle).toContain("if (enabled && !healthPreferences) setPendingHealthType(type)");
+  expect(toggle).toContain("else void updateHealthChoice(type, enabled)");
+  expect(source).toContain('label="Turn on sync" primary disabled={healthChoiceSaving} onPress={() => void updateHealthChoice(pendingHealthType, true)}');
+  expect(source).toContain('label="Not now" disabled={healthChoiceSaving} onPress={() => setPendingHealthType(null)}');
 });
 
 it("keeps Sync now in Profile when permissions are missing", () => {
@@ -29,13 +37,16 @@ it("keeps Sync now in Profile when permissions are missing", () => {
 });
 
 it("uses one permissions action for requests and settings recovery without automatic navigation after cancellation", () => {
+  expect(source.match(/label="Health Connect permissions"/g)).toHaveLength(1);
   expect(source).not.toContain('label="Open Health Connect settings"');
   const handler = source.slice(source.indexOf("const handleManageHealthPermissions ="), source.indexOf("const handleDisconnectHealth ="));
-  expect(handler).toContain("if (reviewHealthAccessInSettings)");
+  expect(handler).toContain("if (reviewHealthAccessInSettings ||");
   expect(handler).toContain("await openHealthConnectAppPermissionsScreen()");
-  expect(handler).toContain('if (result === "incomplete")');
-  expect(handler).toContain("setReviewHealthAccessInSettings(true)");
-  expect(handler).toContain("tap Health Connect permissions again to review access");
+  expect(handler).toContain("getEnabledHealthReadPermissions(preferences)");
+  const incomplete = handler.slice(handler.indexOf('if (result === "incomplete")'), handler.indexOf('else if (result === "unavailable")'));
+  expect(incomplete).toContain("setReviewHealthAccessInSettings(true)");
+  expect(incomplete).toContain("Tap Health Connect permissions again");
+  expect(incomplete).not.toContain("openHealthConnectAppPermissionsScreen");
 });
 
 it("uses one connectivity-driven offline save notice without leaving stale save feedback", () => {

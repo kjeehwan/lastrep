@@ -5,7 +5,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { useFocusEffect } from "expo-router";
 import { auth, db } from "../config/firebaseConfig";
-import { hasHealthSyncConsent } from "../health/healthSyncConsent";
+import { isHealthSyncEnabled } from "../health/healthSyncConsent";
 import { getSleepJournalWindow, sleepJournalProfileKey, type SleepJournalWindow } from "./sleepJournalWindow";
 import { containsSleepRange, type SleepDateRange } from "./sleepWindowScope";
 import { getHealthConnectAvailability, hasHealthSleepPermission, autoSyncSleepFromHealthConnectIfEligible, type HealthConnectAvailability } from "./sleep";
@@ -74,7 +74,7 @@ export function useSleepJournal() {
   const refreshAccess = useCallback(async () => {
     if (!account) return;
     try {
-      const [accepted, available, checked] = await Promise.all([hasHealthSyncConsent(account.uid), getHealthConnectAvailability(), AsyncStorage.getItem(`sleep-last-check:${account.uid}`)]);
+      const [accepted, available, checked] = await Promise.all([isHealthSyncEnabled(account.uid, "sleep"), getHealthConnectAvailability(), AsyncStorage.getItem(`sleep-last-check:${account.uid}`)]);
       const granted = available === "available" && await hasHealthSleepPermission();
       if (account.uid !== uidRef.current) return;
       setConsent(accepted); setAvailability(available); setPermitted(granted); setLastChecked(checked);
