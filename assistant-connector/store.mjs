@@ -33,14 +33,17 @@ export function createStore(db, { requirePilotOpen = false } = {}) {
     await db.runTransaction(async tx => {
       const { uid, routineId } = selection;
       const ref = code(hash(authorizationCode));
-      const [permission, profile, snapshot, link, existing] = await tx.getAll(
-        permit(uid), user(uid), routine(uid, routineId), connection(uid), ref,
+      const [permission, profile, link, existing] = await tx.getAll(
+        permit(uid), user(uid), connection(uid), ref,
       );
-      if (!linkingEnabled(permission) || !activeProfile(profile) || !snapshot.exists || existing.exists || !await pilotOpen(tx, uid)) throw new InvalidFlow();
-      try {
-        routinePlan(snapshot.data(), profile.get("effortScale"));
-      } catch {
-        throw new InvalidFlow("This routine isn't ready to share. Select another routine.");
+      if (!linkingEnabled(permission) || !activeProfile(profile) || existing.exists || !await pilotOpen(tx, uid)) throw new InvalidFlow();
+      if (routineId !== null) {
+        const snapshot = await tx.get(routine(uid, routineId));
+        try {
+          routinePlan(snapshot.data(), profile.get("effortScale"));
+        } catch {
+          throw new InvalidFlow("This routine isn't ready to share. Select another routine.");
+        }
       }
       tx.create(ref, {
         ...selection, ...query, generation: link.get("generation") ?? 0, expiresAt: expires(60), browserExpires,
@@ -68,9 +71,10 @@ export function createStore(db, { requirePilotOpen = false } = {}) {
       if (!active(grant) || grant.challenge !== challenge || grant.clientId !== clientId ||
           grant.redirect !== redirect || grant.resource !== resource) throw new InvalidFlow();
       const { uid, routineId } = grant;
-      const [permission, profile, previous, selected] = await tx.getAll(permit(uid), user(uid), connection(uid), routine(uid, routineId));
+      const [permission, profile, previous] = await tx.getAll(permit(uid), user(uid), connection(uid));
       const generation = previous.get("generation") ?? 0;
-      if (!linkingEnabled(permission) || !activeProfile(profile) || !selected.exists || grant.generation !== generation || !await pilotOpen(tx, uid)) throw new InvalidFlow();
+      if (!linkingEnabled(permission) || !activeProfile(profile) || grant.generation !== generation || !await pilotOpen(tx, uid)) throw new InvalidFlow();
+      if (routineId !== null && !(await tx.get(routine(uid, routineId))).exists) throw new InvalidFlow();
       const expiresAt = expires(grantSeconds);
       const priorKey = previous.get("tokenKey");
       if (priorKey) tx.delete(lookup(priorKey));
@@ -92,14 +96,30 @@ export function createStore(db, { requirePilotOpen = false } = {}) {
 
   function forGrant(tokenKey, uid) {
     const loadSource = async (tx, profile, routineId) => {
+      if (routineId === null) throw new RoutineAccessError("This connection starts a new routine. Use create_routine_draft first.");
       const snapshot = await tx.get(routine(uid, routineId));
       if (!snapshot.exists) throw new RoutineAccessError("The selected routine is unavailable.");
       try {
-        return routinePlan(snapshot.data(), profile.get("effortScale"));
+        const { seconds, nanoseconds } = snapshot.updateTime;
+        return { plan: routinePlan(snapshot.data(), profile.get("effortScale")), version: `${seconds}.${nanoseconds}` };
       } catch {
         throw new RoutineAccessError("The selected routine can't be shared in its current form.");
       }
     };
+    const writeDraft = (input, creating) => withGrant(tokenKey, uid, async (tx, profile, routineId) => {
+      if (creating && routineId !== null) {
+        throw new RoutineAccessError("Choose Start a new routine draft when linking to create a routine from scratch.");
+      }
+      const source = creating || input.draftId ? undefined : await loadSource(tx, profile, routineId);
+      let update;
+      try {
+        update = updateDraft(input, profile.get(draftField), source, tokenKey);
+      } catch (error) {
+        throw new RoutineAccessError(error.message);
+      }
+      if (update.write) tx.update(profile.ref, { [draftField]: update.draft });
+      return update.draft;
+    });
     return {
       readRoutine: () => withGrant(tokenKey, uid, loadSource),
       readDraft: id => withGrant(tokenKey, uid, (_tx, profile) => {
@@ -107,17 +127,8 @@ export function createStore(db, { requirePilotOpen = false } = {}) {
         if (draft?.draftId !== id || draft.connectionId !== tokenKey) throw new RoutineAccessError("This draft is unavailable.");
         return draft;
       }),
-      reviseDraft: input => withGrant(tokenKey, uid, async (tx, profile, routineId) => {
-        const source = input.draftId ? undefined : await loadSource(tx, profile, routineId);
-        let update;
-        try {
-          update = updateDraft(input, profile.get(draftField), source, tokenKey);
-        } catch (error) {
-          throw new RoutineAccessError(error.message);
-        }
-        if (update.write) tx.update(profile.ref, { [draftField]: update.draft });
-        return update.draft;
-      }),
+      createDraft: input => writeDraft(input, true),
+      reviseDraft: input => writeDraft(input, false),
     };
   }
 

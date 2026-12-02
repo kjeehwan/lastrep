@@ -76,24 +76,43 @@ export function useAssistantDraftAvailability(uid: string | null | undefined): b
   return sameAccount ? result.available : undefined;
 }
 
-export function assistantDraftRoutineName(title: string) {
-  return `${title} (assistant draft)`;
+export function assistantDraftRoutineName(draft: Pick<AssistantRoutineDraft, "original" | "plan">) {
+  return draft.original ? `${draft.plan.title} (assistant draft)` : draft.plan.title;
 }
 
 export function assistantDraftChanges({ original, plan, exerciseIds }: AssistantRoutineDraft) {
-  return original.exercises.flatMap((exercise, index) => {
-    const next = exerciseIds
-      ? plan.exercises[exerciseIds.indexOf(`exercise-${index + 1}`)]
-      : plan.exercises.find(item => item.name === exercise.name);
-    if (!next) return [{ index, label: exercise.name.replace(/ \(custom\)$/, ""), detail: "Removed from draft" }];
-    if (next.restSec === exercise.restSec) return [];
-    const formatRest = (seconds: number) => {
-      const minutes = Math.floor(seconds / 60);
-      const remainder = seconds % 60;
-      return [minutes ? `${minutes} min` : "", remainder || !minutes ? `${remainder} sec` : ""].filter(Boolean).join(" ");
-    };
-    return [{ index, label: `${exercise.name} rest`, detail: `${formatRest(exercise.restSec)} → ${formatRest(next.restSec)}` }];
+  if (!original) return [];
+  const formatRest = (seconds: number) => {
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    return [minutes ? `${minutes} min` : "", remainder || !minutes ? `${remainder} sec` : ""].filter(Boolean).join(" ");
+  };
+  const originalIds = original.exercises.map((_, index) => `exercise-${index + 1}`);
+  const matches = original.exercises.map((exercise, index) => exerciseIds
+    ? exerciseIds.indexOf(originalIds[index])
+    : plan.exercises.findIndex(item => item.name === exercise.name));
+  const changes = original.exercises.flatMap((exercise, index) => {
+    const next = plan.exercises[matches[index]];
+    const label = exercise.name.replace(/ \(custom\)$/, "");
+    const key = `original-${index}`;
+    if (!next) return [{ index: key, label, detail: "Removed from draft" }];
+    if (next.name !== exercise.name) return [{ index: key, label, detail: `Replaced with ${next.name.replace(/ \(custom\)$/, "")}` }];
+    const { restSec: previousRest, ...previousSettings } = exercise;
+    const { restSec: nextRest, ...nextSettings } = next;
+    const details = [];
+    if (previousRest !== nextRest) details.push(`Rest ${formatRest(previousRest)} → ${formatRest(nextRest)}`);
+    if (JSON.stringify(previousSettings) !== JSON.stringify(nextSettings)) details.push("Sets or settings updated");
+    return details.length ? [{ index: key, label, detail: details.join(" · ") }] : [];
   });
+  plan.exercises.forEach((exercise, index) => {
+    if (!matches.includes(index)) changes.push({ index: `added-${index}`, label: exercise.name.replace(/ \(custom\)$/, ""), detail: "Added to draft" });
+  });
+  const retained = matches.filter(index => index >= 0);
+  if (retained.some((index, order) => order > 0 && retained[order - 1] > index)) {
+    changes.unshift({ index: "order", label: "Exercise order", detail: "Reordered" });
+  }
+  if (original.title !== plan.title) changes.unshift({ index: "title", label: "Routine name", detail: `${original.title} → ${plan.title}` });
+  return changes;
 }
 
 // Use the same routine fields as shared-workout imports. Effort stays canonical RPE.
@@ -166,7 +185,7 @@ function readDraft(value: unknown): AssistantRoutineDraft | null {
     draftId: draft.draftId,
     revision: draft.revision,
     status: draft.status,
-    original: parseSharedWorkoutPlan(draft.original),
+    original: draft.original === null ? null : parseSharedWorkoutPlan(draft.original),
     plan: parseSharedWorkoutPlan(draft.plan),
     ...(Array.isArray(draft.exerciseIds) && draft.exerciseIds.every(id => typeof id === "string")
       ? { exerciseIds: draft.exerciseIds } : {}),
@@ -206,7 +225,7 @@ export async function finishAssistantDraftReview(
     if (current.status !== "pending") return current;
     if (status === "saved") {
       transaction.set(routineRef, {
-        name: assistantDraftRoutineName(current.plan.title),
+        name: assistantDraftRoutineName(current),
         exercises: assistantDraftRoutineExercises(current.plan),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

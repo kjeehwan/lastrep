@@ -128,6 +128,32 @@ The browser posts email/password directly to Firebase.
 
 ## Before using tester data
 
+The routine drafting update adds two connection choices. **Start a new routine
+draft** grants access to drafts created through that connection. **Share
+selected routine** grants read access to one saved routine and lets the
+assistant propose edits. New draft mode requires no saved routines. Selection
+mode uses the selected routine version for broader edits. Both modes allow one
+pending draft per account. Further edits use the draft ID and revision. Lastrep
+can save the result as a separate routine without updating an existing routine
+or any program assignments.
+
+Claude can name a draft, add, remove, replace or reorder exercises, and change
+sets, reps, weights, rest, tempo and set effort. Goals and context are supplied
+by the user in Claude. The connector retains the one-hour grant and revocation
+flow and has no program or nutrition tools. This update is local. The public
+disclosures and hosted connector need the corresponding update before a pilot
+with real routines.
+
+On December 2, Claude Free and the Android dev app used a temporary HTTPS
+connector backed by local Firebase emulators. With **Start a new routine
+draft**, Claude created QA Short Pull with two exercises. Android reviewed
+and saved it under that name. After reconnecting with Upper A selected, Claude
+read its current version and drafted QA Upper B with a replacement, an
+addition, reordered exercises, and changed bench sets. Android showed those
+changes and saved a separate copy. Firestore confirmed both saved routines
+and the unchanged Upper A. The connection was revoked and the temporary
+connector was removed from Claude.
+
 The first pilot uses Claude and invited Lastrep accounts with an email and
 password. The Android app requires `EXPO_PUBLIC_ASSISTANT_PILOT=1` at bundle
 time, the production app ID, and the production Firebase project. In that

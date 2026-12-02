@@ -142,7 +142,7 @@ export function createHandler({ origin, firebaseApiKey, flowSecret, store, auth,
           const client = clients.get(flow.query.clientId);
           if (client?.redirect !== flow.query.redirect) throw new InvalidFlow();
           const selection = pathname === "/link/approve"
-            ? { uid: await authUid(req), routineId: routineIdSchema.parse(body.routineId) }
+            ? { uid: await authUid(req), routineId: routineIdSchema.nullable().parse(body.routineId) }
             : undefined;
           const redirect = new URL(client.redirect);
           redirect.searchParams.set("state", flow.query.state);

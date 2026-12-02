@@ -137,18 +137,18 @@ function DraftReview({ uid }: { uid: string }) {
                 <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>{draft.plan.title}</Text>
                 <SettingsText>Assistant draft · Revision {draft.revision}{assistantDraftConnectionEnabled ? "" : " · Example data"}</SettingsText>
               </View>
-              <View style={[styles.changes, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
+              {draft.original ? <View style={[styles.changes, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
                 <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>What changed</Text>
                 {changes.map(change => <View key={change.index} style={styles.group}>
                   <Text style={[styles.label, { color: colors.ink }]}>{change.label}</Text>
                   <SettingsText>{change.detail}</SettingsText>
                 </View>)}
                 {!changes.length ? <SettingsText>No changes to the original routine.</SettingsText> : null}
-              </View>
+              </View> : <SettingsText>New routine draft. Saving adds it to My routines.</SettingsText>}
               <View style={styles.group}>
                 <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>Draft preview</Text>
                 <SharingPlanPreview plan={draft.plan} showTitle={false} scrollable={false} />
-                {assistantDraftConnectionEnabled ? <SettingsText>Personal exercise notes stay with the original routine.</SettingsText> : null}
+                {assistantDraftConnectionEnabled && draft.original ? <SettingsText>Personal exercise notes stay with the original routine.</SettingsText> : null}
               </View>
               {error ? <SettingsText live>{error}</SettingsText> : null}
               <View style={styles.actions}>
@@ -159,7 +159,7 @@ function DraftReview({ uid }: { uid: string }) {
           ) : draft?.status === "saved" ? (
             <>
               <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>Routine saved</Text>
-              <SettingsText live>{assistantDraftRoutineName(draft.plan.title)} is in My routines.</SettingsText>
+              <SettingsText live>{assistantDraftRoutineName(draft)} is in My routines.</SettingsText>
               <SettingsAction label="View My routines" primary onPress={() => router.navigate({ pathname: "/workout/log", params: { showSharedRoutines: String(Date.now()) } })} />
             </>
           ) : draft?.status === "discarded" ? (
@@ -185,11 +185,11 @@ function DraftReview({ uid }: { uid: string }) {
                 <SettingsText live>{!connection ? "Checking connection..." :
                   !connection.available ? "Assistant linking is available to invited accounts." :
                   connection.connected ? "Connected" :
-                  connection.linkingEnabled ? `Choose a routine when connecting from ${provider}.` : "Linking is off."}</SettingsText>
+                  connection.linkingEnabled ? `Start a new draft or choose a routine when connecting from ${provider}.` : "Linking is off."}</SettingsText>
               )}
               {connection?.available && !connection.linkingEnabled ? (
                 <>
-                  <SettingsText>Choose one routine to share with {provider}. For up to one hour, the assistant can read its name, exercises, sets, reps, weights, cardio targets, rest times, tempo, and effort targets. It can suggest draft changes for you to review in Lastrep.</SettingsText>
+                  <SettingsText>Start a new draft using what you tell {provider}, or choose one saved routine to share for up to one hour. Sharing gives the assistant access to its name, exercises, sets, reps, weights, cardio targets, rest times, tempo, and effort targets. Review drafts in Lastrep before saving them as separate routines.</SettingsText>
                   <SettingsText>Personal exercise notes, workout history, and synced health data stay in Lastrep. Disconnect here at any time. The assistant provider may keep routine data already shared in your chat.</SettingsText>
                   <SettingsAction label={connectionBusy === "enable" ? "Enabling..." : "Enable assistant linking"} primary disabled={connectionBusy !== null} onPress={() => void changeConnection("enable")} />
                 </>
