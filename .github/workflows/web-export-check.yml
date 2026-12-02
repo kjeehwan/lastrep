@@ -84,6 +84,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             functions/package-lock.json
+            assistant-connector/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -95,3 +96,11 @@ jobs:
           npm ci --prefix functions --ignore-scripts
       - name: Run Firebase boundary tests without skipped suites
         run: npx --yes firebase-tools@15.13.0 emulators:exec --project demo-lastrep-ci --config firebase.test.json --only firestore,storage "node scripts/run-firebase-integration-tests.js"
+      - name: Prepare assistant connector tests
+        run: |
+          npm ci --prefix assistant-connector --ignore-scripts
+          npm --prefix functions run build
+      - name: Run assistant connector boundary tests
+        env:
+          ASSISTANT_REQUIRE_EMULATORS: "1"
+        run: npx --yes firebase-tools@15.13.0 emulators:exec --project demo-lastrep-assistant-review --config firebase.assistant-staging.json --only auth,firestore "npm --prefix assistant-connector test"

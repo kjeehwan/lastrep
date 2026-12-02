@@ -2,6 +2,7 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { withBillingAccount } from "./billingAccountLifecycle";
+import { deleteAssistantReferences } from "./assistantAccountDeletion";
 import { deleteProfilePhotosForAccount } from "./profilePhotos";
 import { deleteWorkoutSharingForAccount } from "./workoutSharing";
 export { workoutSharing, syncSharingNickname } from "./workoutSharing";
@@ -1190,6 +1191,7 @@ export const deleteMyAccount = functions
     const userRef = db.doc(`users/${uid}`);
 
     await userRef.set({ profilePhotoDeletionStartedAt: Timestamp.now() }, { merge: true });
+    await deleteAssistantReferences(db, uid);
     await deleteProfilePhotosForAccount(uid);
     await deleteWorkoutSharingForAccount(uid);
     await db.recursiveDelete(userRef);

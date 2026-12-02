@@ -1,0 +1,29 @@
+{
+  "functions": {
+    "source": "assistant-connector",
+    "codebase": "assistant-staging",
+    "ignore": ["node_modules", ".git", "*.test.mjs", "firebase-debug.log"],
+    "predeploy": ["node assistant-connector/check-deploy.mjs staging", "npm --prefix \"$RESOURCE_DIR\" run build"]
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "auth": {"host": "127.0.0.1", "port": 19100},
+    "firestore": {"host": "127.0.0.1", "port": 18081},
+    "ui": {"enabled": false}
+  },
+  "hosting": {
+    "site": "lastrep-assistant-staging",
+    "predeploy": ["node assistant-connector/check-deploy.mjs staging"],
+    "public": "assistant-connector/hosting",
+    "ignore": ["firebase.assistant-staging.json", "**/.*", "**/node_modules/**"],
+    "rewrites": [
+      {
+        "source": "**",
+        "function": { "functionId": "assistantConnector", "region": "asia-northeast3" }
+      }
+    ]
+  }
+}

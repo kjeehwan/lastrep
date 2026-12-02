@@ -12,6 +12,7 @@ import { ProgressionSettingsSheet } from "../../../src/workouts/workoutLog/Progr
 import { useProgressionPreferences } from "../../../src/workouts/workoutLog/useProgressionPreferences";
 import { normalizeProgressionPreferences } from "../../../src/workouts/performanceProgression";
 import { WorkoutProgramPanel } from "../../../src/workouts/WorkoutProgramPanel";
+import { useAssistantDraftAvailability } from "../../../src/workouts/assistantDraftReview";
 import { useWorkoutPrograms } from "../../../src/workouts/useWorkoutPrograms";
 import { programContinueOrdinal, programOccurrence, dateKey as programDateKey, normalizeProgramLink, type ProgramLink, type ProgramRecord } from "../../../src/workouts/programFlow";
 import { saveLinkedWorkout, saveProgram } from "../../../src/workouts/programStore";
@@ -310,6 +311,7 @@ export default function WorkoutLog() {
   }>();
   const auth = getAuth();
   const [activeUid, setActiveUid] = useState<string | null>(auth.currentUser?.uid ?? null);
+  const assistantDraftAvailable = useAssistantDraftAvailability(activeUid);
   const [parkedDraftSnapshot,setParkedDraftSnapshot]=useState<{uid:string;slots:DraftSlots}|null>(null);
   const [showSavedDrafts,setShowSavedDrafts]=useState(false);
   const [savedDraftPicker,setSavedDraftPicker]=useState<{uid:string;slots:DraftSlots|null;error:string|null}|null>(null);
@@ -3179,6 +3181,11 @@ export default function WorkoutLog() {
             scrollEventThrottle={16}
           >
       <WorkoutGuideNotes facts={{ programCompleted: displayedProgramDay?.status === "completed", programRest: displayedProgramDay?.type === "rest", hasCompletedSet: exercises.some(exercise => exercise.sets.some(set => set.done)), hasDraft: Object.keys(savedDrafts).length > 0, hasProgram: Boolean(programs.active), choices: workoutView === "choices", hasExercises: exercises.length > 0, builder: routineBuilderMode, routineLoaded: Boolean(lastAppliedRoutineId), workoutSaved: Boolean(appGuide?.state.events.includes("workout-saved")), routineSaved: Boolean(appGuide?.state.events.includes("routine-saved")), planApplied: guidanceApplied, planReady: Boolean(todayGuidance) && !guidanceStale }} />
+      {assistantDraftAvailable && !routineBuilderMode ? (
+        <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={() => router.push("/workout/assistant-draft")}>
+          <Text style={styles.secondaryText}>Review assistant draft</Text>
+        </TouchableOpacity>
+      ) : null}
       {activeUid ? <WorkoutProgramPanel effortScale={effortScale} key={activeUid} managerRequest={programManagerRequest ?? (routerParams.programAction ? {action:routerParams.programAction === "create" ? "create" : routerParams.programAction === "start" ? "start" : "library",programId:routerParams.sharedProgramId,token:0} : null)} onManagerOpened={() => { setProgramManagerRequest(null); if(routerParams.programAction)router.setParams({programAction:"",sharedProgramId:""}); }} uid={activeUid} data={workoutView === "choices" || programLink?.programId === programs.activeId ? programs : { ...programs, active: null, run: null }} routines={routines} choices={workoutView === "choices"} hasDraft={Object.keys(savedDrafts).length>0}
         onStandaloneRoutine={() => switchWorkoutPath("builder:routine", { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0, routineBuilderMode: true, routineBuilderReturnSlot: routineBuilderReturnSlot ?? (workoutSlot === "builder:routine" ? "single" : workoutSlot), programLink: null })}
         onResume={() => void openSavedDrafts()}

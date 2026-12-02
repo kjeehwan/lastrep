@@ -1,0 +1,20 @@
+{
+  "functions": {
+    "source": "assistant-connector",
+    "codebase": "assistant-pilot",
+    "ignore": ["node_modules", ".git", "*.test.mjs", "firebase-debug.log"],
+    "predeploy": ["node assistant-connector/check-deploy.mjs pilot", "npm --prefix \"$RESOURCE_DIR\" run build"]
+  },
+  "hosting": {
+    "site": "lastrep-assistant-pilot",
+    "public": "assistant-connector/hosting",
+    "predeploy": ["node assistant-connector/check-deploy.mjs pilot"],
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "rewrites": [
+      {
+        "source": "**",
+        "function": { "functionId": "assistantConnector", "region": "asia-northeast3" }
+      }
+    ]
+  }
+}
