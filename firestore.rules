@@ -13,11 +13,26 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(["entitlement", "profilePhotoPath", "profilePhotoUpdatedAt", "profilePhotoDeletionStartedAt"]);
     }
 
+    function canUpdateAssistantDraft() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(["assistantRoutineDraft"])
+        || (resource.data.assistantRoutineDraft.status == "pending"
+          && request.resource.data.assistantRoutineDraft.diff(resource.data.assistantRoutineDraft).affectedKeys().hasOnly(["status"])
+          && request.resource.data.assistantRoutineDraft.status in ["saved", "discarded"]);
+    }
+
+    match /assistantPilot/control {
+      allow get: if request.auth != null
+        && (resource == null || !resource.data.keys().hasAny(["testUid"]) || request.auth.uid == resource.data.testUid);
+    }
+
     match /users/{uid} {
       allow read: if isOwnUser(uid);
-      allow create: if isOwnUser(uid) && entitlementFieldMissingOnCreate();
-      allow update: if isOwnUser(uid) && entitlementFieldUnchanged();
+      allow create: if isOwnUser(uid) && entitlementFieldMissingOnCreate()
+        && !request.resource.data.keys().hasAny(["assistantRoutineDraft"]);
+      allow update: if isOwnUser(uid) && entitlementFieldUnchanged() && canUpdateAssistantDraft();
       allow delete: if false;
+
+      match /assistantPilot/access { allow get: if isOwnUser(uid); }
 
       match /sharing/{document} { allow read: if isOwnUser(uid); allow write: if false; }
       match /sharingInbox/{document} { allow read: if isOwnUser(uid); allow write: if false; }

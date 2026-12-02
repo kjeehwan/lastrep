@@ -27,13 +27,14 @@ function Instructions({ text }: { text: string }) {
   );
 }
 
-export function SharingPlanPreview({ plan, showTitle = true, units }: { plan: SharedWorkoutPlan; showTitle?: boolean; units?: SharingPreviewUnits }) {
+export function SharingPlanPreview({ plan, showTitle = true, units, scrollable = true }: { plan: SharedWorkoutPlan; showTitle?: boolean; units?: SharingPreviewUnits; scrollable?: boolean }) {
   const styles = useNotebookStyles(createStyles);
   const { colors } = useNotebook();
   const { fontScale } = useWindowDimensions();
   const totals = sharingWorkoutTotals(plan, units);
-  return (
-    <ScrollView nestedScrollEnabled style={{ maxHeight: 350 }} contentContainerStyle={{ paddingTop: 8, paddingBottom: 24 }}>
+  const spacing = { paddingTop: 8, paddingBottom: 24 };
+  const content = (
+    <>
       {showTitle && <Text style={[styles.sessionTitle, { marginBottom: 16 }]}>{plan.title}</Text>}
       <View style={{ gap: 4, paddingBottom: 16 }}>
         <Text style={styles.modalText}>{totals.workingSets} working {totals.workingSets === 1 ? "set" : "sets"}</Text>
@@ -87,6 +88,11 @@ export function SharingPlanPreview({ plan, showTitle = true, units }: { plan: Sh
           </View>
         );
       })}
-    </ScrollView>
+    </>
+  );
+  return scrollable ? (
+    <ScrollView nestedScrollEnabled style={{ maxHeight: 350 }} contentContainerStyle={spacing}>{content}</ScrollView>
+  ) : (
+    <View style={spacing}>{content}</View>
   );
 }
