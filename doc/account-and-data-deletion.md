@@ -1,6 +1,6 @@
 # Lastrep Account and Data Deletion
 
-**Effective Date:** October 9, 2026
+**Effective Date:** December 2, 2026
 
 You can request deletion of your Lastrep account and associated data, or delete specific records while keeping your account.
 
@@ -34,6 +34,9 @@ Account deletion removes your Lastrep sign-in account and associated data stored
 - Manual body-composition entries and recovery check-ins.
 - Pain/discomfort details, activity context, and daily notes.
 - Stored training plans, decision history, and account-linked usage records.
+- Connected assistant drafts, links, and account-linked authorization records where assistant linking is available.
+
+Deleting your Lastrep account revokes the assistant’s access. Use the assistant provider’s own data controls to manage any conversation that already contains routine data.
 
 ## 2. Delete Specific Data Without Deleting Your Account
 
