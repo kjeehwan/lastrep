@@ -19,6 +19,8 @@ if (process.env.ASSISTANT_REQUIRE_EMULATORS === "1" && !emulator) {
 const { claude, chatgpt } = assistantClients;
 const selected = { name: "Upper A", exercises: [
   { name: "Dumbbell Row", mode: "resistance", unit: "lbs", restSec: 120, notes: "Private fixture note",
+    targets: { minReps: null, maxReps: null, targetRpe: 7 },
+    groupTargets: { top: { minReps: 4, maxReps: 6, targetRpe: 9 } },
     sets: [{ reps: "8", defaultWeightKg: 25, setType: "top", targetRpe: 8 }] },
   { name: "Dumbbell Row", mode: "resistance", unit: "kg", restSec: 75,
     sets: [{ reps: "15", defaultWeightKg: 15, setType: "normal" }] },
@@ -202,9 +204,12 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
   const cable = { name: "Cable Row", mode: "resistance", unit: "kg", sets: [{ reps: "12" }] };
   const broadEdit = { requestId: "broad-edit", expectedRevision: 0, changes: [
     { type: "rename_routine", title: "Short upper day" },
-    { type: "replace_exercise", exerciseId: "exercise-2", exercise: cable },
-    { type: "set_sets", exerciseId: "exercise-1", sets: [{ reps: "6", weightKg: 30, targetRpe: 8 }] },
-    { type: "add_exercise", exercise: { ...cable, name: "Face Pull" } },
+    { type: "replace_exercise", exerciseId: "exercise-2", exercise: { ...cable, sets: [{ reps: "12–15" }] } },
+    { type: "set_sets", exerciseId: "exercise-1", sets: [
+      { reps: "6 to 8", weightKg: 30, targetRpe: 8, setType: "top" },
+      { reps: "10-12", targetRpe: 8.5, setType: "backoff" },
+    ] },
+    { type: "add_exercise", exercise: { ...cable, name: "Face Pull", sets: [{ reps: "15-20" }] } },
   ] };
   await rejected(first, "revise_routine_draft", broadEdit);
   await rejected(first, "revise_routine_draft", { ...broadEdit, sourceVersion: "stale" });
@@ -212,6 +217,13 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
   assert.equal(altered.plan.title, "Short upper day");
   assert.deepEqual(altered.exercises.map(({ name }) => name), ["Dumbbell Row", "Cable Row", "Face Pull"]);
   assert.equal(altered.plan.exercises[0].sets[0].weightKg, 30);
+  assert.deepEqual(altered.plan.exercises[0].sets.map(set => [set.reps, set.targetRpe]), [["6", 8], ["10", 8.5]]);
+  assert.deepEqual(altered.plan.exercises[0].groupTargets, {
+    top: { minReps: 6, maxReps: 8, targetRpe: 9 }, backoff: { minReps: 10, maxReps: 12, targetRpe: 7 },
+  });
+  assert.deepEqual(altered.plan.exercises.slice(1).map(({ targets }) => targets), [
+    { minReps: 12, maxReps: 15, targetRpe: null }, { minReps: 15, maxReps: 20, targetRpe: null },
+  ]);
   const reorder = { draftId: altered.draftId, expectedRevision: 1, requestId: "order-edit" };
   await rejected(first, "revise_routine_draft", { ...reorder,
     changes: [{ type: "reorder_exercises", exerciseIds: ["exercise-1", "exercise-1", "exercise-2"] }] });
@@ -324,7 +336,10 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     assert.equal((await call(pilotToken, "get_routine")).status, 401);
     assert.equal((await exchange(pendingPilot)).status, 400);
 
-    const newInput = { requestId: "new-routine", title: "Short pull day", exercises: [cable] };
+    const newInput = { requestId: "new-routine", title: "Upper 35", exercises: [
+      { ...cable, name: "Incline Dumbbell Bench Press", sets: [{ reps: "8-12", targetRpe: 8 }, { reps: "8–12", targetRpe: 8.5 }] },
+      cable,
+    ] };
     const selectedAccess = await token(await preparePilot(second));
     await rejected(selectedAccess, "create_routine_draft", newInput);
     await unapproved.user.collection("assistantPilot").doc("access").update({ enabled: true });
@@ -334,14 +349,24 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     assert.deepEqual(emptySelection, { routines: [] });
     const fresh = await token(await preparePilot(unapproved, claude, null));
     await rejected(fresh, "get_routine");
+    for (const sets of [
+      [{ reps: "12-8" }], [{ reps: "8-101" }], [{ reps: "8-12" }, { reps: "10-15" }], [{ reps: "8-12", setType: "warmup" }],
+    ]) {
+      await rejected(fresh, "create_routine_draft", { ...newInput, exercises: [{ ...cable, sets }] });
+    }
+    assert.equal((await unapproved.user.get()).get(draftField), undefined);
     const newDraft = await result(fresh, "create_routine_draft", newInput);
     assert.deepEqual(await result(fresh, "create_routine_draft", newInput), newDraft);
-    assert.equal(newDraft.plan.title, "Short pull day");
+    assert.equal(newDraft.plan.title, "Upper 35");
+    assert.deepEqual(newDraft.plan.exercises[0].targets, { minReps: 8, maxReps: 12, targetRpe: null });
+    assert.deepEqual(newDraft.plan.exercises[0].sets.map(set => [set.reps, set.weightKg, set.targetRpe]), [["8", null, 8], ["8", null, 8.5]]);
+    assert.equal(newDraft.plan.exercises[1].sets[0].reps, "12");
     assert.equal((await unapproved.user.get()).get(draftField).original, null);
     assert.equal((await unapproved.user.collection("routines").get()).size, 0);
     const updated = await result(fresh, "revise_routine_draft", { draftId: newDraft.draftId, requestId: "revise-new", expectedRevision: 1,
       changes: [{ type: "set_rest", exerciseId: "exercise-1", seconds: 60 }] });
     assert.equal(updated.plan.exercises[0].restSec, 60);
+    assert.deepEqual(updated.plan.exercises[0].targets, newDraft.plan.exercises[0].targets);
     assert.equal((await second.user.collection("routines").get()).size, 2);
     await control.delete();
   });

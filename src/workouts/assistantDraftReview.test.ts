@@ -25,6 +25,7 @@ vi.mock("firebase/firestore", () => ({
 const plan: AssistantRoutineDraft["plan"] = {
   version: 1, title: "Short pull day", effortScale: "rpe",
   exercises: [{ name: "Cable Row", mode: "resistance", unit: "kg", restSec: 90, tempo: "", instructions: "",
+    targets: { minReps: 8, maxReps: 12, targetRpe: null },
     sets: [{ reps: "8", weightKg: 25, targetRpe: 8, setType: "normal", distanceKm: null, durationSec: null }] }],
 };
 
@@ -38,7 +39,7 @@ it("saves a new draft under its proposed name and leaves an already-reviewed rev
   mock.current = await finishAssistantDraftReview("owner", { draftId: "draft", revision: 2 }, "saved");
   expect(mock.current.status).toBe("saved");
   expect(mock.set).toHaveBeenCalledExactlyOnceWith("users/owner/routines/generated", expect.objectContaining({
-    name: "Short pull day", exercises: [expect.objectContaining({ name: "Cable Row", restSec: 90,
+    name: "Short pull day", exercises: [expect.objectContaining({ name: "Cable Row", restSec: 90, targets: plan.exercises[0].targets,
       sets: [expect.objectContaining({ reps: "8", defaultWeightKg: 25, targetRpe: 8 })] })],
   }));
   expect(mock.update).toHaveBeenCalledExactlyOnceWith("users/owner", { "assistantRoutineDraft.status": "saved" });

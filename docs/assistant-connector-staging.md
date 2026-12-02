@@ -154,6 +154,23 @@ changes and saved a separate copy. Firestore confirmed both saved routines
 and the unchanged Upper A. The connection was revoked and the temporary
 connector was removed from Claude.
 
+In the owner walkthrough, Claude sent `8-12` as a set rep count in a new
+routine. The shared plan parser originally rejected it. The connector now
+accepts a range when creating a draft, adding or replacing an exercise, or
+editing sets. It stores the range as a Normal, Top or Back-off target and uses
+the lower bound as the starting rep count. Explicit whole counts and effort
+targets carry through. The tool reports conflicting ranges for one group so
+they can be corrected before the draft is saved.
+
+The seven-exercise Upper 35 request was replayed through the local connector
+as a single tool call. Android showed **Target 8–12 reps** with 8 in the set
+rows and saved both the target and the starting counts. Firestore confirmed
+the existing routine was unchanged. In a separate live Claude retry, the
+same user prompt produced 18 sets with rep ranges across seven exercises.
+The connector saved revision 1 with the ranges as targets, no failed draft
+calls, and all weights blank. That test used the temporary connector backed
+by local Firebase emulators.
+
 The first pilot uses Claude and invited Lastrep accounts with an email and
 password. The Android app requires `EXPO_PUBLIC_ASSISTANT_PILOT=1` at bundle
 time, the production app ID, and the production Firebase project. In that
