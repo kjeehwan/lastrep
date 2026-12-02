@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { parseSharedWorkoutPlan, SHARING_LIMITS } from "./generated/sharingContract.ts";
+import { parseExerciseTargets, parseSharedWorkoutPlan, SHARING_LIMITS } from "./generated/sharingContract.ts";
 
 export const scope = "lastrep.routine-draft";
 export const draftField = "assistantRoutineDraft";
@@ -11,7 +11,7 @@ const editId = z.string().regex(/^exercise-[1-9][0-9]*$/);
 const title = z.string().trim().min(1).max(80);
 const rest = z.number().int().min(0).max(3600);
 const sets = z.array(z.strictObject({
-  reps: z.string().max(4).default(""),
+  reps: z.string().max(16).default("").describe("For resistance, use a whole rep count such as '10' or a target range such as '8–12'. Use one range per Normal, Top, or Back-off group. Other set types require a whole count. Omit for cardio."),
   weightKg: z.number().min(0).max(1500).nullable().default(null),
   targetRpe: z.number().min(6).max(10).nullable().default(null).describe("Canonical RPE. Convert RIR to 10 minus RIR."),
   setType: z.enum(["normal", "warmup", "failure", "drop", "top", "backoff"]).default("normal"),
@@ -40,6 +40,43 @@ const edit = z.discriminatedUnion("type", [
 ]);
 const requestIdSchema = z.string().trim().min(1).max(100);
 const withEmptyNotes = item => ({ ...item, instructions: "" });
+
+function withRepTargets(exercise) {
+  if (exercise.mode !== "resistance") return exercise;
+
+  const ranges = new Map();
+  const sets = exercise.sets.map(set => {
+    const range = /^\s*(\d{1,3})\s*(?:[-–—]|to)\s*(\d{1,3})\s*$/i.exec(set.reps);
+    if (!range) return set;
+    const role = set.setType;
+    if (role !== "normal" && role !== "top" && role !== "backoff") {
+      throw new Error(`${exercise.name}: use a whole rep count for ${role} sets.`);
+    }
+    const minReps = Number(range[1]);
+    const maxReps = Number(range[2]);
+    if (minReps < 1 || maxReps > 100 || minReps > maxReps) {
+      throw new Error(`${exercise.name}: use an ascending rep range from 1 to 100.`);
+    }
+    const prior = ranges.get(role);
+    if (prior && (prior.minReps !== minReps || prior.maxReps !== maxReps)) {
+      throw new Error(`${exercise.name}: use one rep range per set group, or give each set a whole rep count.`);
+    }
+    ranges.set(role, { minReps, maxReps });
+    return { ...set, reps: String(minReps) };
+  });
+  if (!ranges.size) return exercise;
+
+  const targets = ranges.has("normal")
+    ? parseExerciseTargets({ ...ranges.get("normal"), targetRpe: exercise.targets?.targetRpe ?? null })
+    : exercise.targets;
+  const groupTargets = { ...exercise.groupTargets };
+  for (const role of ["top", "backoff"]) {
+    if (ranges.has(role)) {
+      groupTargets[role] = parseExerciseTargets({ ...ranges.get(role), targetRpe: (groupTargets[role] ?? exercise.targets)?.targetRpe ?? null });
+    }
+  }
+  return { ...exercise, sets, ...(targets && { targets }), ...(Object.keys(groupTargets).length ? { groupTargets } : {}) };
+}
 
 export function routinePlan(routine, effortScale) {
   return parseSharedWorkoutPlan({
@@ -98,6 +135,7 @@ export function updateDraft(input, current, source, connectionId) {
 
   const original = id ? current.original : newPlan ? null : source.plan;
   const plan = structuredClone(id ? current.plan : newPlan ?? original);
+  if (newPlan) plan.exercises = plan.exercises.map(withRepTargets);
   const ids = id ? [...current.exerciseIds] : exerciseIds(plan);
   let nextExerciseId = current?.nextExerciseId && id ? current.nextExerciseId
     : Math.max(original?.exercises.length ?? 0, ...ids.map(value => Number(value.slice(9)))) + 1;
@@ -105,7 +143,7 @@ export function updateDraft(input, current, source, connectionId) {
     if (change.type === "rename_routine") { plan.title = change.title; continue; }
     if (change.type === "add_exercise") {
       ids.push(`exercise-${nextExerciseId++}`);
-      plan.exercises.push(withEmptyNotes(change.exercise));
+      plan.exercises.push(withRepTargets(withEmptyNotes(change.exercise)));
       continue;
     }
     if (change.type === "reorder_exercises") {
@@ -124,8 +162,8 @@ export function updateDraft(input, current, source, connectionId) {
       ids.splice(index, 1);
       plan.exercises.splice(index, 1);
     } else if (change.type === "set_rest") plan.exercises[index].restSec = change.seconds;
-    else if (change.type === "replace_exercise") plan.exercises[index] = withEmptyNotes(change.exercise);
-    else if (change.type === "set_sets") plan.exercises[index].sets = change.sets;
+    else if (change.type === "replace_exercise") plan.exercises[index] = withRepTargets(withEmptyNotes(change.exercise));
+    else if (change.type === "set_sets") plan.exercises[index] = withRepTargets({ ...plan.exercises[index], sets: change.sets });
     else if (change.type === "set_tempo") plan.exercises[index].tempo = change.tempo;
   }
   const revision = expectedRevision + 1;
