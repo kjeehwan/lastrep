@@ -27,8 +27,9 @@ export function consentPage(id, apiKey, provider, pilot) {
     <button type="submit" disabled>Sign in</button>
   </form>
   <form id="consent" method="post" hidden>
-    <p><label>Routine to share <select name="routine" required></select></label></p>
-    <p>For up to one hour, ${name} can read the selected routine’s name, exercises, sets, reps, weights, cardio targets, rest times, tempo, and effort targets. It can remove exercises or change rest times in a draft. You review the draft and choose whether to save a copy in Lastrep.</p>
+    <p><label>Routine access <select name="routine" required></select></label></p>
+    <p>To start a new routine, ${name} uses what you tell it and can read and revise the draft for up to one hour. Your saved routines stay private.</p>
+    <p>For up to one hour, ${name} can read the selected routine’s name, exercises, sets, reps, weights, cardio targets, rest times, tempo, and effort targets. It can propose changes in a draft. You review the draft and choose whether to save it as a separate routine in Lastrep.</p>
     <p>Your personal exercise notes, workout history, and synced health data stay outside this connection. You can disconnect in Lastrep’s assistant review screen. Data already shared in the conversation is subject to ${name}’s privacy settings and policies.</p>
     <button type="submit">Share selected routine</button>
   </form>

@@ -10,7 +10,7 @@ export type AssistantRoutineDraft = {
   draftId: string;
   revision: number;
   status: AssistantDraftOutcome;
-  original: SharedWorkoutPlan;
+  original: SharedWorkoutPlan | null;
   plan: SharedWorkoutPlan;
   exerciseIds?: string[];
 };

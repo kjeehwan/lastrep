@@ -40,12 +40,9 @@ signIn.addEventListener("submit", async event => {
       headers: { Authorization: `Bearer ${identity}` },
     }, "Open Workout → Review assistant draft in Lastrep and enable assistant linking. If the option is unavailable, check your pilot invitation.");
     signIn.reset();
-    if (!routines.length) {
-      status.textContent = "Create a routine in Lastrep, then try again.";
-      return;
-    }
     const select = consent.querySelector("select");
-    select.replaceChildren(new Option("Select a routine", ""), ...routines.map(r => new Option(r.name, r.id)));
+    select.replaceChildren(new Option("Choose routine access", ""),
+      new Option("Start a new routine draft", "!new"), ...routines.map(r => new Option(r.name, r.id)));
     select.value = "";
     signIn.hidden = true;
     consent.hidden = false;
@@ -58,13 +55,17 @@ signIn.addEventListener("submit", async event => {
   }
 });
 
+consent.querySelector("select").addEventListener("change", event => {
+  consent.querySelector("button").textContent = event.target.value === "!new" ? "Allow new drafts" : "Share selected routine";
+});
+
 consent.addEventListener("submit", async event => {
   event.preventDefault();
   consent.querySelector("button").disabled = true;
   status.textContent = "Connecting…";
   try {
     const routineId = new FormData(consent).get("routine");
-    const callback = await link("/link/approve", { routineId });
+    const callback = await link("/link/approve", { routineId: routineId === "!new" ? null : routineId });
     location.assign(callback.redirect);
   } catch (error) {
     status.textContent = error.message;

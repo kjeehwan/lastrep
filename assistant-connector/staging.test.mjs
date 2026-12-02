@@ -60,15 +60,17 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     headers: { Connection: "close", ...(!(body instanceof URLSearchParams) && { "Content-Type": "application/json" }), ...headers },
   });
 
-  async function seed(name, enabled) {
+  async function seed(name, enabled, withRoutines = true) {
     const email = `fixture-${secret().slice(0, 16).toLowerCase()}@example.test`;
     const password = secret();
     const { uid } = await auth.createUser({ email, password, emailVerified: true });
     const user = db.collection("users").doc(uid);
     await user.set({ effortScale: "rir" });
     await user.collection("assistantPilot").doc("access").set({ enabled });
-    await user.collection("routines").doc("selected").set({ ...selected, name, updatedAt: new Date() });
-    await user.collection("routines").doc("other").set({ ...selected, name: name + " alternative", updatedAt: new Date() });
+    if (withRoutines) {
+      await user.collection("routines").doc("selected").set({ ...selected, name, updatedAt: new Date() });
+      await user.collection("routines").doc("other").set({ ...selected, name: name + " alternative", updatedAt: new Date() });
+    }
     const authResult = await fetch("http://127.0.0.1:19100/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=local", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, returnSecureToken: true }),
     });
@@ -76,7 +78,7 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     return { user, authorization: "Bearer " + (await authResult.json()).idToken };
   }
   const [owner, second, unapproved] = await Promise.all([
-    seed("Upper A", true), seed("Second owner", true), seed("Not allowed", false),
+    seed("Upper A", true), seed("Second owner", true), seed("Initially uninvited", false, false),
   ]);
 
   async function prepare({ authorization }, routineId = "selected", action = "approve", client = claude, pilot = false) {
@@ -196,6 +198,32 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
   assert.equal((await patchDraft("status", { stringValue: "saved" })).status, 200);
   assert.equal((await result(first, "get_routine_draft", { draftId: draft.draftId })).status, "saved");
 
+  const editable = await result(first, "get_routine");
+  const cable = { name: "Cable Row", mode: "resistance", unit: "kg", sets: [{ reps: "12" }] };
+  const broadEdit = { requestId: "broad-edit", expectedRevision: 0, changes: [
+    { type: "rename_routine", title: "Short upper day" },
+    { type: "replace_exercise", exerciseId: "exercise-2", exercise: cable },
+    { type: "set_sets", exerciseId: "exercise-1", sets: [{ reps: "6", weightKg: 30, targetRpe: 8 }] },
+    { type: "add_exercise", exercise: { ...cable, name: "Face Pull" } },
+  ] };
+  await rejected(first, "revise_routine_draft", broadEdit);
+  await rejected(first, "revise_routine_draft", { ...broadEdit, sourceVersion: "stale" });
+  const altered = await result(first, "revise_routine_draft", { ...broadEdit, sourceVersion: editable.sourceVersion });
+  assert.equal(altered.plan.title, "Short upper day");
+  assert.deepEqual(altered.exercises.map(({ name }) => name), ["Dumbbell Row", "Cable Row", "Face Pull"]);
+  assert.equal(altered.plan.exercises[0].sets[0].weightKg, 30);
+  const reorder = { draftId: altered.draftId, expectedRevision: 1, requestId: "order-edit" };
+  await rejected(first, "revise_routine_draft", { ...reorder,
+    changes: [{ type: "reorder_exercises", exerciseIds: ["exercise-1", "exercise-1", "exercise-2"] }] });
+  const reordered = await result(first, "revise_routine_draft", { ...reorder, changes: [
+    { type: "reorder_exercises", exerciseIds: ["exercise-3", "exercise-1", "exercise-2"] },
+    { type: "set_tempo", exerciseId: "exercise-1", tempo: "3-0-1-0" },
+  ] });
+  assert.equal(reordered.plan.exercises[1].tempo, "3-0-1-0");
+  assert.equal(reordered.plan.exercises[0].name, "Face Pull");
+  assert.equal((await result(first, "get_routine")).plan.title, "Upper A");
+  assert.equal((await patchDraft("status", { stringValue: "discarded" })).status, 200);
+
   const pending = await prepare(owner, "other");
   assert.equal((await post("/link/disconnect", {}, { authorization: owner.authorization })).status, 200);
   assert.equal((await call(first, "get_routine")).status, 401);
@@ -246,7 +274,7 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     const invite = second.user.collection("assistantPilot").doc("access");
     const api = "http://127.0.0.1:18081/v1/projects/" + projectId + "/databases/(default)/documents/";
     const closed = { available: false, linkingEnabled: false, connected: false };
-    const preparePilot = (account, client = claude) => prepare(account, "selected", "approve", client, true);
+    const preparePilot = (account, client = claude, routine = "selected") => prepare(account, routine, "approve", client, true);
     server.handle = createHandler({ origin, firebaseApiKey: "local-emulator-key", flowSecret,
       store: createStore(db, { requirePilotOpen: true }), auth, pilot: true });
 
@@ -295,6 +323,26 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     await control.update({ enabled: true });
     assert.equal((await call(pilotToken, "get_routine")).status, 401);
     assert.equal((await exchange(pendingPilot)).status, 400);
+
+    const newInput = { requestId: "new-routine", title: "Short pull day", exercises: [cable] };
+    const selectedAccess = await token(await preparePilot(second));
+    await rejected(selectedAccess, "create_routine_draft", newInput);
+    await unapproved.user.collection("assistantPilot").doc("access").update({ enabled: true });
+    await control.update({ testUid: unapproved.user.id });
+    assert.equal((await enable(unapproved)).status, 200);
+    const emptySelection = await fetch(origin + "/link/routines", { headers: actor(unapproved) }).then(res => res.json());
+    assert.deepEqual(emptySelection, { routines: [] });
+    const fresh = await token(await preparePilot(unapproved, claude, null));
+    await rejected(fresh, "get_routine");
+    const newDraft = await result(fresh, "create_routine_draft", newInput);
+    assert.deepEqual(await result(fresh, "create_routine_draft", newInput), newDraft);
+    assert.equal(newDraft.plan.title, "Short pull day");
+    assert.equal((await unapproved.user.get()).get(draftField).original, null);
+    assert.equal((await unapproved.user.collection("routines").get()).size, 0);
+    const updated = await result(fresh, "revise_routine_draft", { draftId: newDraft.draftId, requestId: "revise-new", expectedRevision: 1,
+      changes: [{ type: "set_rest", exerciseId: "exercise-1", seconds: 60 }] });
+    assert.equal(updated.plan.exercises[0].restSec, 60);
+    assert.equal((await second.user.collection("routines").get()).size, 2);
     await control.delete();
   });
 });
