@@ -140,9 +140,9 @@ or any program assignments.
 Claude can name a draft, add, remove, replace or reorder exercises, and change
 sets, reps, weights, rest, tempo and set effort. Goals and context are supplied
 by the user in Claude. The connector retains the one-hour grant and revocation
-flow and has no program or nutrition tools. This update is local. The public
-disclosures and hosted connector need the corresponding update before a pilot
-with real routines.
+flow and has no program or nutrition tools. The routine tools and rep-range
+fix are merged. Update the hosted connector before using the pilot with real
+routines.
 
 On December 2, Claude Free and the Android dev app used a temporary HTTPS
 connector backed by local Firebase emulators. With **Start a new routine
@@ -239,12 +239,11 @@ grant. Confirming deletion through Settings returned the app to sign-in. The
 Functions emulator removed the account, draft, and OAuth records. The active
 token and pending code failed afterward, and a second account stayed connected.
 
-The disclosure drafts cover optional routine sharing, draft retention and
-provider conversation controls. Update them for the expanded routine tools
-and publish the privacy and deletion pages before enabling the pilot for real
-routine data. Play Console points to `https://lastrep.web.app/privacy/`, and
-both deletion fields point to `https://lastrep.web.app/data-deletion/`. Confirm
-those URLs serve the updated pages after publication.
+The privacy and account-deletion pages were published on December 2 with the
+expanded routine drafting disclosures. The publication replaced the two legal
+pages on `lastrep.web.app`. Play Console points to `https://lastrep.web.app/privacy/`,
+and both deletion fields point to `https://lastrep.web.app/data-deletion/`.
+The production pilot remains off.
 
 Play Console was reviewed on December 2. **Fitness info** was optional,
 collected, and non-ephemeral, with App functionality, Analytics, and
