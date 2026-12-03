@@ -225,6 +225,7 @@ export async function finishAssistantDraftReview(
     if (current.status !== "pending") return current;
     if (status === "saved") {
       transaction.set(routineRef, {
+        assistantDraftId: current.draftId,
         name: assistantDraftRoutineName(current),
         exercises: assistantDraftRoutineExercises(current.plan),
         createdAt: serverTimestamp(),

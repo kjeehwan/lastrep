@@ -27,18 +27,29 @@ function Instructions({ text }: { text: string }) {
   );
 }
 
-export function SharingPlanPreview({ plan, showTitle = true, units, scrollable = true }: { plan: SharedWorkoutPlan; showTitle?: boolean; units?: SharingPreviewUnits; scrollable?: boolean }) {
+export function SharingPlanPreview({ plan, showTitle = true, units, scrollable = true, volumeWeightUnit }: { plan: SharedWorkoutPlan; showTitle?: boolean; units?: SharingPreviewUnits; scrollable?: boolean; volumeWeightUnit?: SharingPreviewUnits["weightUnit"] }) {
   const styles = useNotebookStyles(createStyles);
   const { colors } = useNotebook();
   const { fontScale } = useWindowDimensions();
-  const totals = sharingWorkoutTotals(plan, units);
+  const totals = sharingWorkoutTotals(plan, volumeWeightUnit ? { weightUnit: volumeWeightUnit } : units);
+  const setLabel = totals.workingSets === 1 ? "set" : "sets";
+  const volume = totals.volume == null ? "" : `${totals.volume.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${totals.weightUnit}`;
+  const compactVolume = volume || (totals.workingSets ? "Volume unavailable" : "");
   const spacing = { paddingTop: 8, paddingBottom: 24 };
   const content = (
     <>
       {showTitle && <Text style={[styles.sessionTitle, { marginBottom: 16 }]}>{plan.title}</Text>}
       <View style={{ gap: 4, paddingBottom: 16 }}>
-        <Text style={styles.modalText}>{totals.workingSets} working {totals.workingSets === 1 ? "set" : "sets"}</Text>
-        {totals.missingWeights ? <Text style={styles.muted}>Weights not included</Text> : totals.volume != null && <Text style={styles.muted}>Planned volume {totals.volume.toLocaleString("en-US", { maximumFractionDigits: 2 })} {totals.weightUnit}</Text>}
+        {volumeWeightUnit ? (
+          <Text style={styles.modalText} accessibilityLabel={`${totals.workingSets} working ${setLabel}${volume ? `, planned volume ${volume}` : compactVolume ? ", volume unavailable" : ""}`}>
+            {totals.workingSets} {setLabel}{compactVolume ? ` \u00b7 ${compactVolume}` : ""}
+          </Text>
+        ) : (
+          <>
+            <Text style={styles.modalText}>{totals.workingSets} working {setLabel}</Text>
+            {volume ? <Text style={styles.muted}>Planned volume {volume}</Text> : totals.missingWeights ? <Text style={styles.muted}>Weights not included</Text> : null}
+          </>
+        )}
       </View>
       {plan.exercises.map((exercise, index) => {
         const table = sharingSetTable(exercise, plan.effortScale, units);

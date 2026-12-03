@@ -40,6 +40,7 @@ orderBy,
 query,
 setDoc,
 updateDoc,
+where,
 } from "firebase/firestore";
 import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import {
@@ -136,10 +137,55 @@ import { WorkoutExerciseDemo } from "../../../src/workouts/workoutLog/WorkoutExe
 import { createStyles } from "../../../src/workouts/workoutLog/workoutLogStyles";
 import { WorkoutModalShell } from "../../../src/workouts/workoutLog/WorkoutModalShell";
 import { WorkoutRecommendationSection } from "../../../src/workouts/workoutLog/WorkoutRecommendationSection";
+import { WorkoutRoutinePreview } from "../../../src/workouts/workoutLog/WorkoutRoutinePreview";
 import { WorkoutSessionCard } from "../../../src/workouts/workoutLog/WorkoutSessionCard";
 import { WorkoutTodayPlan } from "../../../src/workouts/workoutLog/WorkoutTodayPlan";
 
 import { DEFAULT_TEMPO_INDICES,DRAFT_KEY_PREFIX,Exercise,ExerciseMode,FAVORITES_KEY,FAVORITES_KEY_PREFIX,FollowedAnswer,HelpfulAnswer,MONTH_LABELS,PastWorkout,RECOMMENDATION_FOCUSES,RECOMMENDATION_LENGTHS,RECOMMENDATION_LENGTH_KEY_PREFIX,REST_PREFS_KEY,REST_PREFS_KEY_PREFIX,RecommendationFocusId,RecommendationLengthId,Routine,SET_TYPE_LABELS,SetEntry,SetType,TEMPO_FORMAT_HINT,TEMPO_TOKENS,Unit,WEEKDAY_LABELS,formatDistanceInput,formatDurationHoursMinutes,formatDurationInput,formatTempoFromIndices,formatWeightInput,imageLookupKey,indexPreviousExerciseSets,isSameDateKey,isValidTempo,normalizeExerciseName,parseTempoToIndices,toLocalDateKey,toSetType } from "../../../src/workouts/workoutLog/workoutLogModel";
+
+function readSavedRoutine(id: string, data: Record<string, any>): Routine {
+  return {
+    id,
+    sharedSnapshotId: typeof data?.sharedSnapshotId === "string" ? data.sharedSnapshotId : undefined,
+    name: typeof data?.name === "string" && data.name.trim() ? data.name.trim() : "Routine",
+    exercises: (data?.exercises || []).map((exercise: any) => ({
+      name: typeof exercise?.name === "string" ? exercise.name : "Exercise",
+      targets: normalizeExerciseTargets(exercise?.targets),
+      groupTargets: normalizeGroupTargets(exercise?.groupTargets),
+      notes: typeof exercise?.notes === "string" ? exercise.notes : "",
+      tempo: typeof exercise?.tempo === "string" ? exercise.tempo : "",
+      zone: typeof exercise?.zone === "string" ? exercise.zone : "",
+      mode: resolveExerciseMode(exercise?.mode, EXERCISE_CATALOG.find(item => normalizeExerciseName(item.name) === normalizeExerciseName(exercise?.name || ""))?.group),
+      unit: ["kg", "lbs", "km", "mi"].includes(exercise?.unit) ? exercise.unit : undefined,
+      restSec: typeof exercise?.restSec === "number" ? exercise.restSec : undefined,
+      cardioSessionType:
+        exercise?.cardioSessionType === "steady" ||
+        exercise?.cardioSessionType === "intervals" ||
+        exercise?.cardioSessionType === "sprint" ||
+        exercise?.cardioSessionType === "recovery"
+          ? exercise.cardioSessionType
+          : undefined,
+      cardioEffortLevel:
+        exercise?.cardioEffortLevel === "easy" ||
+        exercise?.cardioEffortLevel === "moderate" ||
+        exercise?.cardioEffortLevel === "hard" ||
+        exercise?.cardioEffortLevel === "max"
+          ? exercise.cardioEffortLevel
+          : undefined,
+      sets: (exercise?.sets || []).map((set: any) => ({
+        reps: String(set?.reps ?? ""),
+        defaultWeightKg: typeof set?.defaultWeightKg === "number" ? set.defaultWeightKg : null,
+        targetRpe: typeof set?.targetRpe === "number" ? set.targetRpe : null,
+        defaultDistanceKm: typeof set?.defaultDistanceKm === "number" ? set.defaultDistanceKm : null,
+        defaultDurationSec: typeof set?.defaultDurationSec === "number" ? set.defaultDurationSec : null,
+        defaultZone: typeof set?.defaultZone === "string" ? set.defaultZone : "",
+        setType: toSetType(set?.setType),
+      })),
+    })),
+    createdAt: data?.createdAt?.toDate?.() ?? null,
+    updatedAt: data?.updatedAt?.toDate?.() ?? null,
+  };
+}
 
 export default function WorkoutLog() {
   const sharing = useSharing();
@@ -243,6 +289,12 @@ export default function WorkoutLog() {
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [showRepeatPicker, setShowRepeatPicker] = useState(false);
   const [showMyRoutinesModal, setShowMyRoutinesModal] = useState(false);
+  const [routinePreview, setRoutinePreview] = useState<Routine | null>(null);
+  const [routinePreviewMessage, setRoutinePreviewMessage] = useState<string | null>(null);
+  const [routineListInitialOffset, setRoutineListInitialOffset] = useState(0);
+  const [startingRoutine, setStartingRoutine] = useState(false);
+  const routineStartPending = useRef(false);
+  const routineListOffset = useRef(0);
   const [showRoutineNameModal, setShowRoutineNameModal] = useState(false);
   const [showRoutineStartModal, setShowRoutineStartModal] = useState(false);
   const [showRoutineActionsModal, setShowRoutineActionsModal] = useState(false);
@@ -302,6 +354,7 @@ export default function WorkoutLog() {
     guideEntry?: string;
     sharedIntent?: string;
     showSharedRoutines?: string;
+    savedAssistantDraftId?: string;
     trainingPhase?: string;
     programAction?: string;
     sharedProgramId?: string;
@@ -433,6 +486,13 @@ export default function WorkoutLog() {
       setWorkoutView("choices"); setProgramLink(null); setCompletedProgramWorkoutId(null); setDeloadBackup(null); setRoutineBuilderMode(false); setRoutineBuilderReturnSlot(null); setWorkoutSlot("single");
       setWorkoutSaveId(null); workoutSaveIdRef.current = null; setProgramRoutineAssignment(null);
       setDisplayChoice(null);
+      setPhaseData({});
+      setRoutines([]);
+      setRoutinePreview(null);
+      setRoutinePreviewMessage(null);
+      setShowMyRoutinesModal(false);
+      setRoutineListInitialOffset(0);
+      routineListOffset.current = 0;
       setEffortScale("rpe"); setDistanceUnit("km");
       setSessionPhase("Hypertrophy");
       setLastAppliedRoutineId(null); setLastAppliedRoutineName(null);
@@ -841,52 +901,7 @@ export default function WorkoutLog() {
       const routinesRef = collection(db, "users", user.uid, "routines");
       const snap = await getDocs(query(routinesRef, orderBy("updatedAt", "desc"), limit(50)));
       if (auth.currentUser?.uid !== user.uid) return;
-      const next: Routine[] = [];
-      snap.forEach((docSnap) => {
-        const data: any = docSnap.data();
-        next.push({
-          id: docSnap.id,
-          sharedSnapshotId: typeof data?.sharedSnapshotId === "string" ? data.sharedSnapshotId : undefined,
-          name: typeof data?.name === "string" && data.name.trim() ? data.name.trim() : "Routine",
-          exercises: (data?.exercises || []).map((exercise: any) => ({
-            name: typeof exercise?.name === "string" ? exercise.name : "Exercise",
-              targets: normalizeExerciseTargets(exercise?.targets),
-              groupTargets: normalizeGroupTargets(exercise?.groupTargets),
-            notes: typeof exercise?.notes === "string" ? exercise.notes : "",
-            tempo: typeof exercise?.tempo === "string" ? exercise.tempo : "",
-            zone: typeof exercise?.zone === "string" ? exercise.zone : "",
-            mode: resolveExerciseMode(exercise?.mode, EXERCISE_CATALOG.find(item => normalizeExerciseName(item.name) === normalizeExerciseName(exercise?.name || ""))?.group),
-            unit: ["kg", "lbs", "km", "mi"].includes(exercise?.unit) ? exercise.unit : undefined,
-            restSec: typeof exercise?.restSec === "number" ? exercise.restSec : undefined,
-            cardioSessionType:
-              exercise?.cardioSessionType === "steady" ||
-              exercise?.cardioSessionType === "intervals" ||
-              exercise?.cardioSessionType === "sprint" ||
-              exercise?.cardioSessionType === "recovery"
-                ? exercise.cardioSessionType
-                : undefined,
-            cardioEffortLevel:
-              exercise?.cardioEffortLevel === "easy" ||
-              exercise?.cardioEffortLevel === "moderate" ||
-              exercise?.cardioEffortLevel === "hard" ||
-              exercise?.cardioEffortLevel === "max"
-                ? exercise.cardioEffortLevel
-                : undefined,
-            sets: (exercise?.sets || []).map((set: any) => ({
-              reps: String(set?.reps ?? ""),
-              defaultWeightKg: typeof set?.defaultWeightKg === "number" ? set.defaultWeightKg : null,
-              targetRpe: typeof set?.targetRpe === "number" ? set.targetRpe : null,
-              defaultDistanceKm: typeof set?.defaultDistanceKm === "number" ? set.defaultDistanceKm : null,
-              defaultDurationSec: typeof set?.defaultDurationSec === "number" ? set.defaultDurationSec : null,
-              defaultZone: typeof set?.defaultZone === "string" ? set.defaultZone : "",
-              setType: toSetType(set?.setType),
-            })),
-          })),
-          createdAt: data?.createdAt?.toDate?.() ?? null,
-          updatedAt: data?.updatedAt?.toDate?.() ?? null,
-        });
-      });
-      setRoutines(next);
+      setRoutines(snap.docs.map(item => readSavedRoutine(item.id, item.data())));
     } catch (error) {
       if (!isExpectedOfflineError(error)) {
         console.log("Failed to load routines", error);
@@ -1205,10 +1220,36 @@ export default function WorkoutLog() {
   );
 
   useEffect(() => {
-    if (!routerParams.showSharedRoutines) return;
-    const task = scheduleAfterInteractions(async () => { await loadRoutines(); setShowMyRoutinesModal(true); });
-    return () => task.cancel();
-  }, [routerParams.showSharedRoutines, loadRoutines]);
+    const uid = activeUid;
+    const draftId = routerParams.savedAssistantDraftId;
+    if (!routerParams.showSharedRoutines || !uid) return;
+    let current = true;
+    const task = scheduleAfterInteractions(async () => {
+      if (!current || auth.currentUser?.uid !== uid) return;
+      const refreshLibrary = loadRoutines();
+      let routine: Routine | null = null;
+      let message: string | null = null;
+      if (draftId) {
+        try {
+          const matches = await getDocs(query(collection(db, "users", uid, "routines"), where("assistantDraftId", "==", draftId), limit(2)));
+          const match = matches.docs[0];
+          if (matches.size === 1 && match) routine = readSavedRoutine(match.id, match.data());
+          else message = "Open your saved routine from the list.";
+        } catch {
+          message = "Couldn't open the saved routine directly. Try opening it from the list.";
+        }
+      }
+      await refreshLibrary;
+      if (!current || auth.currentUser?.uid !== uid) return;
+      setRoutineListInitialOffset(0);
+      routineListOffset.current = 0;
+      setRoutinePreview(routine);
+      setRoutinePreviewMessage(message);
+      setShowMyRoutinesModal(true);
+      router.setParams({ showSharedRoutines: "", savedAssistantDraftId: "" });
+    });
+    return () => { current = false; task.cancel(); };
+  }, [routerParams.showSharedRoutines, routerParams.savedAssistantDraftId, activeUid, auth, loadRoutines, router]);
   useEffect(() => {
     if (!routerParams.sharedProgramId) return;
     const task = scheduleAfterInteractions(() => { void loadRoutines(); });
@@ -3146,6 +3187,47 @@ export default function WorkoutLog() {
     if(auth.currentUser?.uid===uid)setParkedDraftSnapshot({uid,slots});
   }
   });
+  const openRoutineLibrary = () => {
+    setRoutineListInitialOffset(0);
+    routineListOffset.current = 0;
+    setShowMyRoutinesModal(true);
+    void loadRoutines();
+  };
+
+  const closeRoutineLibrary = () => {
+    if (routineStartPending.current) return;
+    setRoutinePreview(null);
+    setRoutinePreviewMessage(null);
+    setShowMyRoutinesModal(false);
+  };
+
+  const backFromRoutinePreview = () => {
+    if (routineStartPending.current) return;
+    setRoutinePreview(null);
+    setRoutinePreviewMessage(null);
+  };
+
+  const startFromRoutinePreview = async () => {
+    const uid = activeUid;
+    if (!uid || auth.currentUser?.uid !== uid || !routinePreview?.exercises.length || routineStartPending.current) return;
+    routineStartPending.current = true;
+    setStartingRoutine(true);
+    setRoutinePreviewMessage(null);
+    try {
+      const id = () => doc(collection(db, "users", uid, "workouts")).id;
+      await switchWorkoutPath(`routine:${id()}`, programRoutineDraft(routinePreview, null, id));
+      if (auth.currentUser?.uid !== uid) return;
+      setRoutinePreview(null);
+      setShowMyRoutinesModal(false);
+      appGuide?.event("routine-loaded");
+    } catch {
+      if (auth.currentUser?.uid === uid) setRoutinePreviewMessage("Couldn't start the workout. Try again.");
+    } finally {
+      routineStartPending.current = false;
+      setStartingRoutine(false);
+    }
+  };
+
   useLayoutEffect(()=>{
     routineBackRef.current=()=>{
       const discard = () => (programRoutineAssignment ? cancelProgramRoutine() : routineBuilderReturnSlot ? returnFromStandaloneRoutine() : Promise.resolve(setRoutineBuilderMode(false))).catch(()=>setUiFeedback("Couldn't restore your workout. Try again."));
@@ -3191,6 +3273,7 @@ export default function WorkoutLog() {
         onResume={() => void openSavedDrafts()}
         onRestDay={() => setWorkoutView("choices")}
         onStandalone={() => switchWorkoutPath("single", { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0, programLink: null })}
+        onRoutines={openRoutineLibrary}
         onWorkout={(routine, link, reviewedDraft) => switchWorkoutPath(programDraftSlot(link.runId,link.ordinal), reviewedDraft??programRoutineDraft(routine, link, () => `${Date.now()}-${Math.random().toString(16).slice(2)}`))}
         onCreateRoutine={async (program, day) => {
           await switchWorkoutPath(`builder:${program.id}:${day}`, { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0,
@@ -3300,7 +3383,7 @@ export default function WorkoutLog() {
 
       {!routineBuilderMode ? <WorkoutActionGrid
         hasWorkout={exercises.length > 0}
-        onRoutines={() => setShowMyRoutinesModal(true)}
+        onRoutines={openRoutineLibrary}
         onCreate={beginCreateRoutine}
         onRepeat={handleRepeatPastWorkoutPress}
         onRecommend={() => setShowSetup(true)}
@@ -3370,51 +3453,83 @@ export default function WorkoutLog() {
         </View>
       </Modal>
 
-      <Modal visible={showMyRoutinesModal} transparent animationType="fade" onRequestClose={() => setShowMyRoutinesModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <AdaptiveModalCard style={styles.modalCard}>
+      <WorkoutModalShell
+        visible={showMyRoutinesModal}
+        onRequestClose={routinePreview ? backFromRoutinePreview : closeRoutineLibrary}
+        backdropStyle={styles.modalBackdrop}
+        cardStyle={styles.modalCard}
+        compactLandscape
+        footer={routinePreview ? (
+          <View style={{ gap: 8 }}>
+            {routinePreviewMessage ? <Text accessibilityRole="alert" style={styles.modalText}>{routinePreviewMessage}</Text> : null}
+            <TouchableOpacity accessibilityRole="button" disabled={startingRoutine || !routinePreview.exercises.length}
+              style={[styles.primaryButton, (startingRoutine || !routinePreview.exercises.length) && styles.disabled]}
+              onPress={() => void startFromRoutinePreview()}>
+              <Text style={styles.primaryText}>{startingRoutine ? "Starting..." : "Start workout"}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" disabled={startingRoutine} style={styles.secondaryButton} onPress={backFromRoutinePreview}>
+              <Text style={styles.secondaryText}>Back to My routines</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={closeRoutineLibrary}>
+            <Text style={styles.secondaryText}>Close</Text>
+          </TouchableOpacity>
+        )}
+      >
+        {routinePreview ? (
+          <View>
+            <Text accessibilityRole="header" style={styles.modalTitle}>{routinePreview.name}</Text>
+            {routinePreview.exercises.length
+              ? <WorkoutRoutinePreview routine={routinePreview} effortScale={effortScale} restPreference={getSavedRestPreference} weightUnit={phaseData.weightUnit === "lbs" ? "lbs" : "kg"} />
+              : <Text style={styles.modalText}>This routine has no exercises.</Text>}
+          </View>
+        ) : (
+          <>
             <Text style={styles.modalTitle}>My routines</Text>
-            <AppGuideTip inDialog topic="routines" id="routine-list" title="Templates for future workouts">Apply a routine to copy its exercises into this session. To make a template instead, close this dialog and use Create routine on the workout page. The three-dot menu contains editing and other actions.</AppGuideTip>
+            <AppGuideTip inDialog topic="routines" id="routine-list" title="Templates for future workouts">Tap a routine to see its exercises and sets. Start a workout from the preview, or use Create routine on the Workout page to build a template.</AppGuideTip>
+            {routinePreviewMessage ? <Text accessibilityRole="alert" style={styles.modalText}>{routinePreviewMessage}</Text> : null}
             {routines.length === 0 ? (
               <Text style={styles.modalText}>No routines saved yet.</Text>
             ) : (
-              <ScrollView style={{ maxHeight: 320 }}>
+              <ScrollView style={{ maxHeight: 320 }} contentOffset={{ x: 0, y: routineListInitialOffset }}
+                onScroll={event => { routineListOffset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={32}>
                 {routines.map((routine) => (
                   <View key={`my-routine-${routine.id}`} style={styles.routineCard}>
                     <View style={styles.routineCardHeader}>
-                      <View style={{ flex: 1 }}>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Preview ${routine.name}`}
+                        style={{ flex: 1, minHeight: 44 }} onPress={() => {
+                          setRoutineListInitialOffset(routineListOffset.current);
+                          setRoutinePreviewMessage(null);
+                          setRoutinePreview(routine);
+                        }}>
                         <Text style={styles.pickerText}>{routine.name}</Text>
                         <Text style={styles.muted}>
                           {routine.exercises.map((exercise) => exercise.name).slice(0, 4).join(" | ")}
                           {routine.exercises.length > 4 ? " | ..." : ""}
                         </Text>
-                      </View>
-                      <TouchableOpacity style={styles.iconButton} onPress={() => openRoutineActions(routine)}>
-                        <Ionicons name="ellipsis-horizontal" size={16} color={colors.muted} />
                       </TouchableOpacity>
+                      {workoutView === "editor" ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Actions for ${routine.name}`}
+                        style={styles.iconButton} onPress={() => openRoutineActions(routine)}>
+                        <Ionicons name="ellipsis-horizontal" size={16} color={colors.muted} />
+                      </TouchableOpacity> : null}
                     </View>
-                    <TouchableOpacity
+                    {workoutView === "editor" ? <TouchableOpacity accessibilityRole="button"
                       style={styles.routineUseButton}
                       onPress={() => {
                         handleApplyRoutine(routine);
-                        setShowMyRoutinesModal(false);
+                        closeRoutineLibrary();
                       }}
                     >
                       <Text style={styles.primaryText}>Apply routine</Text>
-                    </TouchableOpacity>
+                    </TouchableOpacity> : null}
                   </View>
                 ))}
               </ScrollView>
             )}
-            <TouchableOpacity
-              style={[styles.secondaryButton, { marginTop: 10 }]}
-              onPress={() => setShowMyRoutinesModal(false)}
-            >
-              <Text style={styles.secondaryText}>Close</Text>
-            </TouchableOpacity>
-          </AdaptiveModalCard>
-        </View>
-      </Modal>
+          </>
+        )}
+      </WorkoutModalShell>
 
       <Modal visible={showExerciseDemo} transparent animationType="fade" onRequestClose={closeExerciseDemo}>
         <View style={styles.modalBackdrop}>

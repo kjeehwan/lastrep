@@ -39,7 +39,7 @@ it("saves a new draft under its proposed name and leaves an already-reviewed rev
   mock.current = await finishAssistantDraftReview("owner", { draftId: "draft", revision: 2 }, "saved");
   expect(mock.current.status).toBe("saved");
   expect(mock.set).toHaveBeenCalledExactlyOnceWith("users/owner/routines/generated", expect.objectContaining({
-    name: "Short pull day", exercises: [expect.objectContaining({ name: "Cable Row", restSec: 90, targets: plan.exercises[0].targets,
+    assistantDraftId: "draft", name: "Short pull day", exercises: [expect.objectContaining({ name: "Cable Row", restSec: 90, targets: plan.exercises[0].targets,
       sets: [expect.objectContaining({ reps: "8", defaultWeightKg: 25, targetRpe: 8 })] })],
   }));
   expect(mock.update).toHaveBeenCalledExactlyOnceWith("users/owner", { "assistantRoutineDraft.status": "saved" });

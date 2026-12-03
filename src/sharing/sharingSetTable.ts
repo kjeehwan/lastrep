@@ -32,14 +32,15 @@ export function sharingSetTable(exercise: SharedWorkoutExercise, scale: EffortSc
 }
 
 /** Excludes warm-ups and cardio; missing loads never become a zero-volume claim. */
-export function sharingWorkoutTotals(plan: SharedWorkoutPlan, units?: SharingPreviewUnits) {
+export function sharingWorkoutTotals(plan: SharedWorkoutPlan, units?: Partial<SharingPreviewUnits>) {
   const resistance = plan.exercises.filter(exercise => exercise.mode === "resistance");
   const working = resistance.flatMap(exercise => exercise.sets.filter(set => set.setType !== "warmup"));
   const weightUnit = units?.weightUnit ?? (resistance[0]?.unit === "lbs" ? "lbs" : "kg");
   const missingWeights = working.some(set => set.weightKg == null);
+  const incompleteReps = working.some(set => !/^\d+$/.test(set.reps.trim()) || Number(set.reps) <= 0);
   const volumeKg = working.reduce((total, set) => total + (set.weightKg ?? 0) * Number(set.reps), 0);
   return {
     workingSets: working.length, weightUnit, missingWeights,
-    volume: working.length && !missingWeights ? volumeKg * (weightUnit === "lbs" ? 2.2046226218 : 1) : null,
+    volume: working.length && !missingWeights && !incompleteReps && Number.isFinite(volumeKg) ? volumeKg * (weightUnit === "lbs" ? 2.2046226218 : 1) : null,
   };
 }
