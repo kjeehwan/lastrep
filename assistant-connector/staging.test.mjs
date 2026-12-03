@@ -7,7 +7,7 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { assistantClients, createHandler } from "./http.mjs";
-import { draftField, routinePlan, scope } from "./routines.mjs";
+import { draftField, routinePlan, scope, updateDraft } from "./routines.mjs";
 import { createStore, hash, secret } from "./store.mjs";
 
 const projectId = "demo-lastrep-assistant-review";
@@ -33,6 +33,27 @@ test("the connector projects only training fields from a saved routine", () => {
   assert.deepEqual(plan.exercises[0].sets[0], {
     weightKg: 25, reps: "8", setType: "top", targetRpe: 8, durationSec: null, distanceKm: null,
   });
+});
+
+test("drafts default to one display weight unit and honor explicit mixed or uniform preferences", () => {
+  const newPlan = routinePlan(selected, "rir");
+  const input = { requestId: "draft-units", expectedRevision: 0, newPlan };
+  const open = (args, profileUnit = "lbs") => updateDraft(args, undefined, undefined, "connection", profileUnit).draft;
+  const units = draft => draft.plan.exercises.map(exercise => exercise.unit);
+  const consistent = open(input);
+  assert.deepEqual(units(consistent), ["lbs", "lbs"]);
+  assert.deepEqual(consistent.plan.exercises.map(exercise => exercise.sets[0].weightKg), [25, 15]);
+  assert.deepEqual(units(open({ ...input, weightUnit: "kg" })), ["kg", "kg"]);
+  assert.deepEqual(units(open({ ...input, mixedWeightUnits: true })), ["lbs", "kg"]);
+  assert.equal(updateDraft(input, consistent, undefined, "connection", "kg").draft, consistent);
+  assert.deepEqual(newPlan.exercises.map(exercise => exercise.unit), ["lbs", "kg"]);
+
+  const replace = {
+    requestId: "replace", draftId: consistent.draftId, expectedRevision: 1,
+    changes: [{ type: "replace_exercise", exerciseId: "exercise-2", exercise: newPlan.exercises[1] }],
+  };
+  assert.deepEqual(units(updateDraft(replace, consistent, undefined, "connection").draft), ["lbs", "lbs"]);
+  assert.deepEqual(units(updateDraft({ ...replace, mixedWeightUnits: true }, consistent, undefined, "connection").draft), ["lbs", "kg"]);
 });
 
 test("OAuth consent, routine scope, persistence, disconnect, and account deletion", { skip: !emulator, timeout: 30_000 }, async t => {
@@ -349,6 +370,7 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     assert.deepEqual(emptySelection, { routines: [] });
     const fresh = await token(await preparePilot(unapproved, claude, null));
     await rejected(fresh, "get_routine");
+    await unapproved.user.update({ weightUnit: "lbs" });
     for (const sets of [
       [{ reps: "12-8" }], [{ reps: "8-101" }], [{ reps: "8-12" }, { reps: "10-15" }], [{ reps: "8-12", setType: "warmup" }],
     ]) {
@@ -358,6 +380,7 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     const newDraft = await result(fresh, "create_routine_draft", newInput);
     assert.deepEqual(await result(fresh, "create_routine_draft", newInput), newDraft);
     assert.equal(newDraft.plan.title, "Upper 35");
+    assert.deepEqual(newDraft.plan.exercises.map(exercise => exercise.unit), ["lbs", "lbs"]);
     assert.deepEqual(newDraft.plan.exercises[0].targets, { minReps: 8, maxReps: 12, targetRpe: null });
     assert.deepEqual(newDraft.plan.exercises[0].sets.map(set => [set.reps, set.weightKg, set.targetRpe]), [["8", null, 8], ["8", null, 8.5]]);
     assert.equal(newDraft.plan.exercises[1].sets[0].reps, "12");

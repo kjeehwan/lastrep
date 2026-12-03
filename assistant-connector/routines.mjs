@@ -21,7 +21,7 @@ const sets = z.array(z.strictObject({
 const exercise = z.strictObject({
   name: z.string().trim().min(1).max(100),
   mode: z.enum(["resistance", "cardio"]),
-  unit: z.enum(["kg", "lbs", "km", "mi"]),
+  unit: z.enum(["kg", "lbs", "km", "mi"]).describe("Use km or mi for cardio. For resistance, the draft's default weight unit applies unless mixed weights were requested."),
   restSec: rest.default(90),
   tempo: z.string().max(20).default(""),
   cardioSessionType: z.enum(["steady", "intervals", "sprint", "recovery"]).optional(),
@@ -40,6 +40,14 @@ const edit = z.discriminatedUnion("type", [
 ]);
 const requestIdSchema = z.string().trim().min(1).max(100);
 const withEmptyNotes = item => ({ ...item, instructions: "" });
+const allowMixedWeightUnits = z.boolean().optional().describe(
+  "Set true only when the user explicitly asks to use different weight units for different exercises. Preserve each exercise's unit in that case.",
+);
+
+function applyWeightUnit(exercise, weightUnit, mixedUnits) {
+  if (mixedUnits || exercise.mode !== "resistance" || !["kg", "lbs"].includes(exercise.unit)) return exercise;
+  return { ...exercise, unit: weightUnit };
+}
 
 function withRepTargets(exercise) {
   if (exercise.mode !== "resistance") return exercise;
@@ -111,11 +119,11 @@ export function routinePlan(routine, effortScale) {
 const exerciseIds = plan => plan.exercises.map((_, index) => `exercise-${index + 1}`);
 const labels = (plan, ids) => plan.exercises.map((exercise, index) => ({ id: ids[index], name: exercise.name }));
 
-export function updateDraft(input, current, source, connectionId) {
-  const { draftId: id, requestId, expectedRevision, changes, sourceVersion, newPlan } = input;
+export function updateDraft(input, current, source, connectionId, profileWeightUnit = "kg") {
+  const { draftId: id, requestId, expectedRevision, changes, sourceVersion, newPlan, weightUnit, mixedWeightUnits } = input;
   const own = current?.connectionId === connectionId;
   if (id && (!own || id !== current.draftId)) throw new Error("This draft is unavailable.");
-  const payload = JSON.stringify({ draftId: id ?? null, expectedRevision, changes, sourceVersion, newPlan });
+  const payload = JSON.stringify({ draftId: id ?? null, expectedRevision, changes, sourceVersion, newPlan, weightUnit, mixedWeightUnits });
   const request = createHash("sha256").update(payload).digest("base64url");
   const receipts = own ? current.receipts : [];
   const existing = receipts.find(receipt => receipt.id === requestId);
@@ -135,7 +143,11 @@ export function updateDraft(input, current, source, connectionId) {
 
   const original = id ? current.original : newPlan ? null : source.plan;
   const plan = structuredClone(id ? current.plan : newPlan ?? original);
-  if (newPlan) plan.exercises = plan.exercises.map(withRepTargets);
+  const defaultWeightUnit = newPlan ? weightUnit ?? profileWeightUnit
+    : plan.exercises.find(exercise => exercise.mode === "resistance")?.unit ?? profileWeightUnit;
+  if (newPlan) {
+    plan.exercises = plan.exercises.map(exercise => withRepTargets(applyWeightUnit(exercise, defaultWeightUnit, mixedWeightUnits)));
+  }
   const ids = id ? [...current.exerciseIds] : exerciseIds(plan);
   let nextExerciseId = current?.nextExerciseId && id ? current.nextExerciseId
     : Math.max(original?.exercises.length ?? 0, ...ids.map(value => Number(value.slice(9)))) + 1;
@@ -143,7 +155,7 @@ export function updateDraft(input, current, source, connectionId) {
     if (change.type === "rename_routine") { plan.title = change.title; continue; }
     if (change.type === "add_exercise") {
       ids.push(`exercise-${nextExerciseId++}`);
-      plan.exercises.push(withRepTargets(withEmptyNotes(change.exercise)));
+      plan.exercises.push(withRepTargets(withEmptyNotes(applyWeightUnit(change.exercise, defaultWeightUnit, mixedWeightUnits))));
       continue;
     }
     if (change.type === "reorder_exercises") {
@@ -162,7 +174,11 @@ export function updateDraft(input, current, source, connectionId) {
       ids.splice(index, 1);
       plan.exercises.splice(index, 1);
     } else if (change.type === "set_rest") plan.exercises[index].restSec = change.seconds;
-    else if (change.type === "replace_exercise") plan.exercises[index] = withRepTargets(withEmptyNotes(change.exercise));
+    else if (change.type === "replace_exercise") {
+      const previous = plan.exercises[index];
+      const replacementUnit = previous.mode === "resistance" ? previous.unit : defaultWeightUnit;
+      plan.exercises[index] = withRepTargets(withEmptyNotes(applyWeightUnit(change.exercise, replacementUnit, mixedWeightUnits)));
+    }
     else if (change.type === "set_sets") plan.exercises[index] = withRepTargets({ ...plan.exercises[index], sets: change.sets });
     else if (change.type === "set_tempo") plan.exercises[index].tempo = change.tempo;
   }
@@ -199,16 +215,20 @@ export function createRoutineServer(access) {
     });
   register("get_routine_draft", "Read the current revision of the draft in this connection.", { draftId }, false,
     async args => draftResult(await access.readDraft(args.draftId)));
-  register("create_routine_draft", "Create a new routine draft when linked in Start a new routine draft mode. Use the user's goals from this conversation. Saving requires review in Lastrep.", {
+  register("create_routine_draft", "Create a new routine draft when linked in Start a new routine draft mode. Use one weight unit unless the user explicitly requests mixed units. Saving requires review in Lastrep.", {
     requestId: requestIdSchema, title, effortScale: z.enum(["rpe", "rir"]).default("rpe"),
+    weightUnit: z.enum(["kg", "lbs"]).optional().describe("Set only if the user asks for a routine-wide weight unit. Defaults to their Lastrep Profile weight unit. Send loads as weightKg in all cases."),
+    mixedWeightUnits: allowMixedWeightUnits,
     exercises: z.array(exercise).min(1).max(SHARING_LIMITS.exercises),
   }, true, async args => draftResult(await access.createDraft({ requestId: args.requestId, expectedRevision: 0,
+    weightUnit: args.weightUnit, mixedWeightUnits: args.mixedWeightUnits,
     newPlan: { version: 1, title: args.title, effortScale: args.effortScale, exercises: args.exercises.map(withEmptyNotes) } })));
   register("revise_routine_draft",
     "For the first edit from a shared routine, call get_routine and include its sourceVersion with expectedRevision 0. For further edits to any draft, provide its draftId and expectedRevision. Reuse requestId for an identical retry. Users review and save in Lastrep.",
     {
       draftId: draftId.optional(), requestId: requestIdSchema, sourceVersion: z.string().max(40).optional(),
       expectedRevision: z.number().int().min(0), changes: z.array(edit).min(1).max(8),
+      mixedWeightUnits: allowMixedWeightUnits,
     }, true, async args => draftResult(await access.reviseDraft(args)));
   return server;
 }
