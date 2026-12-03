@@ -25,7 +25,7 @@ type Programs = ReturnType<typeof useWorkoutPrograms>;
 type Props = { effortScale?: "rpe" | "rir"; uid: string; data: Programs; routines: Routine[]; choices: boolean; hasDraft: boolean;
   managerRequest?: {programId?:string;action?:"library"|"create"|"start";token:number}|null;
   onManagerOpened?: () => void;
-  onResume: () => void; onStandalone: () => Promise<void>; onStandaloneRoutine: () => Promise<void>;
+  onResume: () => void; onStandalone: () => Promise<void>; onStandaloneRoutine: () => Promise<void>; onRoutines: () => void;
   onRestDay: () => void;
   onWorkout: (routine: Routine, link: ProgramLink, draft?:Record<string,unknown>) => Promise<void>;
   onCreateRoutine: (program: ProgramRecord, day: number) => Promise<void> };
@@ -176,6 +176,7 @@ export function WorkoutProgramPanel(props: Props) {
       {row("Create routine", "Build a reusable exercise template", () => void execute(props.onStandaloneRoutine))}
       {row("Create program", "Assign your routines to workout and rest days", newProgram)}
       {row("Start workout", "Choose a routine or build today's workout", () => void execute(props.onStandalone), !props.hasDraft && !active)}
+      {row("My routines", "View saved routines", props.onRoutines)}
       {row("My programs", props.data.programs.length ? `${props.data.programs.length} saved` : "Your saved programs", () => setPage("library"))}
       {!props.data.loaded && !props.data.error ? <ActivityIndicator color={colors.ink} /> : null}
       {props.data.error ? <><Text style={styles.error}>{props.data.error}</Text>{button("Try again", props.data.retry)}</> : null}

@@ -45,6 +45,17 @@ describe("shared workout totals", () => {
     const exercise=base();exercise.sets.push({...exercise.sets[0],weightKg:null});
     expect(sharingWorkoutTotals({version:1,title:"QA",effortScale:"rpe",exercises:[exercise]})).toMatchObject({workingSets:2,missingWeights:true,volume:null});
   });
+  it("adds mixed-unit loads in one preferred unit and omits totals for incomplete reps", () => {
+    const bench = base();
+    const row = { ...base(), name: "Row", unit: "lbs" as const };
+    row.sets[0] = { ...row.sets[0], weightKg: 20, reps: "10" };
+    const plan = { version: 1 as const, title: "Mixed", effortScale: "rpe" as const, exercises: [bench, row] };
+    expect(sharingWorkoutTotals(plan, { weightUnit: "kg" })).toMatchObject({ volume: 840, weightUnit: "kg" });
+    expect(sharingWorkoutTotals(plan, { weightUnit: "lbs" }).volume).toBeCloseTo(1851.883, 3);
+    expect(sharingSetTable(row, "rpe").unit).toBe("lbs");
+    row.sets[0].reps = "";
+    expect(sharingWorkoutTotals(plan).volume).toBeNull();
+  });
   it("distinguishes an explicit zero load from missing weights and ignores absent warm-up loads",()=>{
     const exercise=base();exercise.sets[0].weightKg=0;exercise.sets.unshift({...exercise.sets[0],setType:"warmup",weightKg:null});
     expect(sharingWorkoutTotals({version:1,title:"QA",effortScale:"rpe",exercises:[exercise]})).toMatchObject({workingSets:1,missingWeights:false,volume:0});

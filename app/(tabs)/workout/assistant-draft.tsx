@@ -160,7 +160,10 @@ function DraftReview({ uid }: { uid: string }) {
             <>
               <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>Routine saved</Text>
               <SettingsText live>{assistantDraftRoutineName(draft)} is in My routines.</SettingsText>
-              <SettingsAction label="View My routines" primary onPress={() => router.navigate({ pathname: "/workout/log", params: { showSharedRoutines: String(Date.now()) } })} />
+              <SettingsAction label="View saved routine" primary onPress={() => router.navigate({
+                pathname: "/workout/log",
+                params: { showSharedRoutines: String(Date.now()), savedAssistantDraftId: draft.draftId },
+              })} />
             </>
           ) : draft?.status === "discarded" ? (
             <>
