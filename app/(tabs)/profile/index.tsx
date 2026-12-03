@@ -240,8 +240,7 @@ function ProfileContent() {
   >("unknown");
   const [bodyHealthPermissionGranted, setBodyHealthPermissionGranted] = useState(false);
   const [healthConnectBodyPermissionGranted, setHealthConnectBodyPermissionGranted] = useState(false);
-  const dailySteps = useDailySteps(uid);
-  const refreshSteps = dailySteps.refresh;
+  const { refresh: refreshSteps } = useDailySteps(uid);
   const [stepsPermissionGranted, setStepsPermissionGranted] = useState(false);
   const healthAccountUidRef = useRef<string | null>(null);
   const [healthAccess, setHealthAccess] = useState<{ uid: string; preferences: HealthSyncPreferences | null } | null>(null);
@@ -281,7 +280,6 @@ function ProfileContent() {
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [redirectTo, setRedirectTo] = useState<Href | null>(null);
   const [lastSleepSyncAt, setLastSleepSyncAt] = useState<Timestamp | null>(null);
-  const [savedSleepRecordedAt, setSavedSleepRecordedAt] = useState<Timestamp | null>(null);
   const [photoActionMenuVisible, setPhotoActionMenuVisible] = useState(false);
   const [bodyHistoryExpanded, setBodyHistoryExpanded] = useState(false);
 
@@ -633,7 +631,6 @@ function ProfileContent() {
         setPhaseData(data);
         setTrainingPhaseEdit(""); setDietPhaseEdit("");
         setLastSleepSyncAt(sleepProfile.lastSyncedAt);
-        setSavedSleepRecordedAt(sleepProfile.sampleRecordedAt);
         if (data?.goal) setGoal(data.goal);
         if (data?.nickname) setNickname(data.nickname);
         if (typeof data?.description === "string") setProfileDescription(data.description);
@@ -761,7 +758,6 @@ function ProfileContent() {
           }
           const sleepProfile = await getSleepProfile(uid);
           setLastSleepSyncAt(sleepProfile.lastSyncedAt);
-          setSavedSleepRecordedAt(sleepProfile.sampleRecordedAt);
           lastProfileHealthRefreshAtRef.current = Date.now();
         }, (error) => console.log("Could not refresh Profile health data", error)));
       }
@@ -1060,10 +1056,10 @@ function ProfileContent() {
       ]);
 
       if (auth.currentUser?.uid !== uid) return;
-      if (sleepResult?.status === "success") {
+      if (sleepResult?.status === "success" || sleepResult?.status === "no_data") {
         const sleepProfile = await getSleepProfile(uid);
+        if (auth.currentUser?.uid !== uid) return;
         setLastSleepSyncAt(sleepProfile.lastSyncedAt);
-        setSavedSleepRecordedAt(sleepProfile.sampleRecordedAt);
       }
       if (bodyResult?.status === "success" || bodyResult?.status === "unchanged") {
         await refreshBodyComposition(uid, weightUnit, true);
@@ -1539,11 +1535,8 @@ function ProfileContent() {
   const titles: Record<ProfileEditor, string> = { identity: "Profile identity", training: "Training phase", diet: "Diet phase", availability: "Days available", units: "Units and effort", body: "Body composition", tdee: "TDEE calculator", nutrition: "Nutrition targets", sleep: "Sleep target" };
   const metricField = (label: string, value: string, onChangeText: (text: string) => void, unit: string, placeholder: string) => <ProfileField key={label} inline label={label} value={value} onChangeText={onChangeText} unit={unit} placeholder={placeholder} keyboardType="decimal-pad" autoFocus={editor?.focus === label} />;
   const healthTimestamps = [
-    ["Latest saved sleep", savedSleepRecordedAt?.toDate(), "No saved data"],
-    ["Last sleep import", lastSleepSyncAt?.toDate(), "Not synced yet"],
-    ["Latest saved body measurement", bodyCompositionEffective.recordedAt?.toDate(), "No saved data"],
-    ["Last body import", bodyCompositionProfile?.lastSyncedAt?.toDate(), "Not synced yet"],
-    ["Last steps check", dailySteps.snapshot ? new Date(dailySteps.snapshot.asOfMs) : undefined, "Not checked yet"],
+    ["Last sleep check", lastSleepSyncAt?.toDate(), "Not checked yet"],
+    ["Last body measurement import", bodyCompositionProfile?.lastSyncedAt?.toDate(), "Not imported yet"],
   ] as const;
 
   if (redirectTo) return <Redirect href={redirectTo} />;
