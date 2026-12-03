@@ -113,7 +113,7 @@ export function createStore(db, { requirePilotOpen = false } = {}) {
       const source = creating || input.draftId ? undefined : await loadSource(tx, profile, routineId);
       let update;
       try {
-        update = updateDraft(input, profile.get(draftField), source, tokenKey);
+        update = updateDraft(input, profile.get(draftField), source, tokenKey, profile.get("weightUnit") === "lbs" ? "lbs" : "kg");
       } catch (error) {
         throw new RoutineAccessError(error.message);
       }
