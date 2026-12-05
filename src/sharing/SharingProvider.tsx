@@ -34,7 +34,7 @@ type SharingContextValue = {
   settings: SharingSettings;
   settingsError: string;
   open: (plan?: SharedPlan) => void;
-  openUsername: () => void;
+  openUsername: (nickname?: string) => void;
   openToken: (token: string) => void;
   resumeLinkAfterSignIn: (token: string) => void;
   toggle: () => Promise<void>;
@@ -59,6 +59,7 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
   const [busy, setBusy] = useState(false),
     [hint, setHint] = useState("");
   const [dialogRevision, setDialogRevision] = useState(0);
+  const [usernameSuggestion, setUsernameSuggestion] = useState("");
   const currentUid = useRef<string | null>(null);
   const pendingLink = useRef<string | null>(null),
     pathname = usePathname();
@@ -92,6 +93,7 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
           setToken("");
           setHint("");
           setSettingsError("");
+          setUsernameSuggestion("");
         }
       }),
     [],
@@ -159,7 +161,8 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
           setPlan(next ?? null);
           setScreen(next ? "send" : "center");
         },
-        openUsername: () => {
+        openUsername: (nickname) => {
+          setUsernameSuggestion(typeof nickname === "string" ? nickname : "");
           setDialogRevision((v) => v + 1);
           setScreen("username");
         },
@@ -176,6 +179,7 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
             initialPlan={plan}
             token={token}
             username={settings.username}
+            usernameSuggestion={usernameSuggestion}
             enabled={settings.enabled}
             unreadCount={settings.unreadCount}
             requestCount={settings.requestCount}
