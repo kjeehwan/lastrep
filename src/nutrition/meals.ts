@@ -1,5 +1,7 @@
 import {
   addDoc,
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -224,6 +226,7 @@ export function parseNutritionProfile(value: unknown): NutritionProfile {
         calorieTargetsByDietPhase?: unknown;
         proteinTargetGrams?: unknown;
         mealSections?: unknown;
+        removedMealSections?: unknown;
         updatedAt?: Timestamp | null;
       }
     | undefined;
@@ -238,12 +241,28 @@ export function parseNutritionProfile(value: unknown): NutritionProfile {
     ? data!.mealSections.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
     : null;
 
-  return buildNutritionProfile(
+  const profile = buildNutritionProfile(
     normalizeCalorieTargets(data?.calorieTargetsByDietPhase),
     proteinTargetGrams,
     mealSections,
     data?.updatedAt ?? null
   );
+  if (Array.isArray(data?.removedMealSections)) {
+    profile.removedMealSections = data.removedMealSections.filter((item): item is string => typeof item === "string" && !!item.trim());
+  }
+  return profile;
+}
+
+export function setMealSectionRemoved(uid: string, section: string, removed: boolean): Promise<void> {
+  return setDoc(doc(db, USERS_COLLECTION, uid), {
+    [USER_NUTRITION_PROFILE_FIELD]: { removedMealSections: removed ? arrayUnion(section) : arrayRemove(section) },
+  }, { merge: true });
+}
+
+export function saveMealSectionOrder(uid: string, sections: string[]): Promise<void> {
+  return setDoc(doc(db, USERS_COLLECTION, uid), {
+    [USER_NUTRITION_PROFILE_FIELD]: { mealSections: sections },
+  }, { merge: true });
 }
 
 export async function saveNutritionProfile(

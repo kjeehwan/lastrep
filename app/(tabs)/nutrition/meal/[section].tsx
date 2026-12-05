@@ -110,7 +110,11 @@ export default function MealSectionScreen() {
   const [configuredSections, setConfiguredSections] = useState<string[]>(DEFAULT_MEAL_IDS);
   useEffect(() => {
     let active = true;
-    if (uid) void getNutritionProfile(uid).then((profile) => { if (active && profile?.mealSections?.length) setConfiguredSections(profile.mealSections); }).catch(() => {});
+    if (uid) void getNutritionProfile(uid).then((profile) => {
+      if (!active) return;
+      const sections = profile.mealSections?.length ? profile.mealSections : DEFAULT_MEAL_IDS;
+      setConfiguredSections(sections.filter((id) => !profile.removedMealSections?.includes(id)));
+    }).catch(() => {});
     return () => { active = false; };
   }, [uid]);
   const [dayMeals, setDayMeals] = useState<NutritionMeal[]>([]);
@@ -474,11 +478,13 @@ export default function MealSectionScreen() {
           ))}
           {deletedFood ? <View style={[styles.quickActionRow, { paddingVertical: 12 }]}><Text style={[styles.subText, { flex: 1 }]}>{deletedFood.name} deleted</Text><TouchableOpacity disabled={foodPending} style={styles.quickActionBtn} onPress={() => void restoreDeletedFood()}><Text style={styles.quickActionText}>{foodPending ? "Restoring..." : "Undo"}</Text></TouchableOpacity><TouchableOpacity accessibilityLabel="Dismiss deletion message" style={styles.iconBtn} onPress={() => setDeletedFood(null)}><Ionicons name="close" size={20} color={colors.muted} /></TouchableOpacity></View> : null}
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Add items"
             style={styles.inlineAddBtn}
             onPress={() => router.push({ pathname: "/nutrition/meal/search", params: { section, date: selectedDateKey } })}
           >
             <Ionicons name="add" size={14} color={colors.ink} />
-            <Text style={styles.inlineAddBtnText}>Add items</Text>
+            <Text style={styles.inlineAddBtnText}>{"Add\u00a0items"}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -698,6 +704,8 @@ const createStyles = (baseColors: NotebookColors) => {
   swipeDeleteButton: { width: 48, minHeight: 48, justifyContent: "center", borderRadius: 10, paddingVertical: 10, alignItems: "center", backgroundColor: colors.danger },
   inlineAddBtn: {
     marginTop: 4,
+    minHeight: 44,
+    alignSelf: "stretch",
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.rule,

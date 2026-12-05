@@ -79,6 +79,7 @@ export type NutritionTargetPhase = (typeof NUTRITION_TARGET_PHASES)[number];
 export type NutritionCalorieTargetsByDietPhase = Record<NutritionTargetPhase, number | null>;
 
 export interface NutritionProfile {
+  removedMealSections?: string[];
   calorieTargetsByDietPhase: NutritionCalorieTargetsByDietPhase;
   proteinTargetGrams?: number | null;
   mealSections?: string[] | null;

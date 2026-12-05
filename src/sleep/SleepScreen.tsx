@@ -25,6 +25,7 @@ import { SleepSheet, SleepButton } from "./components/SleepSheet";
 import { SleepEntryEditor, sleepDisplayDate } from "./components/SleepEntryEditor";
 import { SleepCalendar } from "./components/SleepCalendar";
 import { SleepHistoryChart } from "./components/SleepHistoryChart";
+import { bedtimePlan } from "./bedtimePlan";
 
 function SleepTargetEditor({ uid, target, onClose }: { uid: string; target: number; onClose: () => void }) {
   const { colors } = useNotebook();
@@ -59,6 +60,26 @@ function entryTimeLabel(entry: SleepEntry): string {
   };
   return `${time(entry.startMs, entry.startOffsetMinutes)} - ${time(entry.endMs, entry.endOffsetMinutes)}`;
 }
+
+function BedtimePlanner({ target, onClose }: { target: number; onClose: () => void }) {
+  const { colors } = useNotebook();
+  const [wakeTime, setWakeTime] = useState("");
+  const plan = bedtimePlan(wakeTime, target);
+  const text = { color: colors.ink, fontFamily: notebookFonts.body, fontSize: 16 };
+  return <SleepSheet title="Plan bedtime" onClose={onClose} footer={<SleepButton label="Done" primary onPress={onClose} />}>
+    <Text style={text}>Choose a wake time to plan {sleepDurationText(target)} in bed.</Text>
+    <Text style={text}>Wake time</Text>
+    <NotebookTextInput accessibilityLabel="Wake time in 24-hour HH:MM format" value={wakeTime}
+      onChangeText={(value) => {
+        const digits = value.replace(/\D/g, "").slice(0, 4);
+        setWakeTime(digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits);
+      }} keyboardType="number-pad" placeholder="e.g. 07:00" placeholderTextColor={colors.muted}
+      style={{ ...text, minHeight: 48, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 6 }} />
+    <Text accessibilityLiveRegion="polite" style={{ ...text, fontFamily: notebookFonts.semibold }}>
+      {plan ? `Planned bedtime: ${plan.time}${plan.previousDay ? " the day before" : ""}` : "Enter a 24-hour time to see your bedtime."}
+    </Text>
+  </SleepSheet>;
+}
 export function SleepScreen() {
   const data = useSleepJournal();
   return <SleepJournalView key={data.account?.uid ?? "signed-out"} data={data} />;
@@ -84,7 +105,7 @@ function SleepJournalView({ data }: { data: ReturnType<typeof useSleepJournal> }
   useEffect(() => {
     if (data.initialDate) requestWindow({ start: range.start, end: range.end });
   }, [data.initialDate, requestWindow, range.start, range.end]);
-  const [sheet, setSheet] = useState<"calendar" | "entry" | "target" | "setup" | "sync" | "detail" | "totalHelp" | null>(null);
+  const [sheet, setSheet] = useState<"calendar" | "entry" | "target" | "bedtime" | "setup" | "sync" | "detail" | "totalHelp" | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null), [detailId, setDetailId] = useState<string | null>(null);
   const [excludeConfirm, setExcludeConfirm] = useState(false);
   const [syncing, setSyncing] = useState(false), [saving, setSaving] = useState(false);
@@ -171,6 +192,7 @@ function SleepJournalView({ data }: { data: ReturnType<typeof useSleepJournal> }
           {row.recordedAtMs != null ? <Text style={muted}>{row.source === "health" && !row.mixed ? "Recorded" : "Saved"} {new Date(row.recordedAtMs).toLocaleString()}</Text> : null}
         </View> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Edit sleep target" onPress={() => setSheet("target")} style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}><Text style={{ ...text, color: colors.accent, textDecorationLine: "underline" }}>Your target / {sleepDurationText(data.target)}</Text></Pressable>
+        <SleepButton label="Plan bedtime" onPress={() => setSheet("bedtime")} />
         <View style={{ alignSelf: "flex-start" }}><SleepButton align="left" label={row ? "Add sleep session" : "Record sleep"} primary={!row} disabled={!ready} onPress={() => { setEditingId(null); setSheet("entry"); }} /></View>
       </View>
       {ready && visibleSessions.length ? <View style={section}>
@@ -203,6 +225,7 @@ function SleepJournalView({ data }: { data: ReturnType<typeof useSleepJournal> }
     {sheet === "calendar" ? <SleepSheet title="Sleep date" onClose={() => setSheet(null)}><SleepCalendar selected={selected} onSelect={(date) => { chooseDate(date); setSheet(null); }} /></SleepSheet> : null}
     {sheet === "entry" && data.account ? <SleepEntryEditor uid={data.account.uid} selected={selected} entry={data.entries.find((entry) => entry.id === editingId) ?? null} onClose={() => setSheet(null)} onSaved={(date) => { appGuide?.event(sleepSavedEvent(date)); chooseDate(date); setSheet(null); void data.refresh(); }} /> : null}
     {sheet === "target" && data.account ? <SleepTargetEditor uid={data.account.uid} target={data.target} onClose={() => setSheet(null)} /> : null}
+    {sheet === "bedtime" ? <BedtimePlanner target={data.target} onClose={() => setSheet(null)} /> : null}
     {sheet === "sync" && data.account ? <SleepSheet title="Confirm account for sleep sync" onClose={() => setSheet(null)} footer={<><SleepButton label="Import sleep" primary onPress={() => { void AsyncStorage.setItem(`sleep-sync-confirmed-v1:${data.account!.uid}`, "true").then(performSync).catch(() => setFeedback("Could not save confirmation. Try again.")); }} /><SleepButton label="Cancel" onPress={() => setSheet(null)} /></>}><Text style={text}>Import this device Health Connect sleep into {data.account.label}?</Text><Text style={muted}>Existing manual entries and corrections are kept. Conflicting entries remain available for review.</Text></SleepSheet> : null}
     {sheet === "setup" ? <SleepSheet title="Set up Health Connect" onClose={() => setSheet(null)} footer={<><SleepButton label="Open Health Connect" primary onPress={() => { void (async () => {
       try { if (Platform.OS === "android" && Number(Platform.Version) >= 34) await Linking.sendIntent("android.health.connect.action.HEALTH_HOME_SETTINGS"); else await Linking.openURL("https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata"); }

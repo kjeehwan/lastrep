@@ -7,3 +7,10 @@ it("requires explicit, finite, non-negative whole-portion facts, including zero-
   for (const values of [["", "0", "0", "0"], ["NaN", "0", "0", "0"], ["10", "-1", "0", "0"], ["Infinity", "0", "0", "0"]]) expect(parseManualFood("Meal", values)).toBeNull();
   expect(parseManualFood(" ", ["0", "0", "0", "0"])).toBeNull();
 });
+
+it("accepts both decimal separators without joining grouped or invalid values", () => {
+  expect(parseManualFood("Meal", [" 0,0 ", "0.0", "0,0", "0,58"])).toEqual({ name: "Meal", calories: 0, proteinGrams: 0, carbGrams: 0, fatGrams: 0.58 });
+  for (const input of ["1,234.56", "1.234,56", "1,2,3", "1 234", "-0,58", ","]) {
+    expect(parseManualFood("Meal", ["0", "0", "0", input])).toBeNull();
+  }
+});

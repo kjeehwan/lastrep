@@ -33,6 +33,11 @@ export function mealSectionId(meal: Pick<NutritionMeal, "mealSection">): string 
   return meal.mealSection?.trim() || DEFAULT_MEAL_IDS[0];
 }
 
+export function mealSectionsForDate(configured: readonly string[], removed: readonly string[], meals: readonly Pick<NutritionMeal, "mealSection">[]): string[] {
+  const logged = new Set(meals.map(mealSectionId));
+  return [...new Set([...configured, ...logged])].filter((section) => !removed.includes(section) || logged.has(section));
+}
+
 export function dateMealLabels(defaults: MealLabels, names: unknown): MealLabels {
   const overrides = normalizeMealLabels({ names }).names;
   return { ...defaults, names: { ...defaults.names, ...overrides } };

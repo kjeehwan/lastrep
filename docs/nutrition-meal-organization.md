@@ -10,9 +10,13 @@
 - The six existing section identifiers remain unchanged. Numbered labels map
   those slots to Meal 1 through Meal 6. Reordering does not change slot identity.
 - Extra existing/custom sections remain visible. No food records are migrated.
-- Nutrition's meal overflow menu provides Rename meal, Edit meal time, and
-  available move actions. Names apply across dates and are limited to 24
-  characters. Duplicate visible names are rejected when renaming/adding.
+- Rename meal in the diary writes a name for the selected date only. Existing
+  defaults still supply labels on dates without an override. Names are limited
+  to 24 characters and duplicate visible names are rejected.
+- Swipe left on an empty meal slot or open its options to delete it from the
+  usual list. The account saves the removed slot ID separately from its order,
+  labels, and food. Dates with logged food still show that slot. Undo or Add
+  meal restores it using its original ID.
 - Reset restores base labels for the selected mode, not the original order.
 - The selected date is centered below the meal title and Add to title.
 

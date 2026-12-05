@@ -17,6 +17,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { BackHandler, FlatList, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { auth, db } from "@/src/config/firebaseConfig";
 import type { NutritionMeal } from "@/src/contracts";
 import {
@@ -28,7 +29,8 @@ import {
   getRecentMeals,
   groupMealsByLocalDay,
   parseDateKey,
-  saveNutritionProfile,
+  saveMealSectionOrder,
+  setMealSectionRemoved,
   subscribeToMealsForDate,
 } from "@/src/nutrition/meals";
 import type { NutritionTrendReport } from "@/src/nutrition/mealHelpers";
@@ -38,14 +40,16 @@ import {
 } from "@/src/components/charts/TrendCharts";
 import type { DietPhase } from "@/src/types/decision";
 import { isExpectedOfflineError } from "@/src/utils/networkErrors";
+import { useOfflineStatus } from "@/src/hooks/useOfflineStatus";
 import { nutritionProfileContext } from "@/src/nutrition/profileContext";
 import { scheduleAfterInteractions } from "@/src/utils/scheduleAfterInteractions";
 import { useMealLabels } from "@/src/nutrition/useMealLabels";
-import { DEFAULT_MEAL_IDS, formatMealTime, mealLabel, mealSectionId, sectionMealTime } from "@/src/nutrition/mealOrganization";
+import { DEFAULT_MEAL_IDS, formatMealTime, mealLabel, mealSectionId, mealSectionsForDate, sectionMealTime } from "@/src/nutrition/mealOrganization";
 import { MealOrganizationEditor } from "@/src/nutrition/components/MealOrganizationControls";
 import { showAppDialog } from "@/src/ui/appDialog";
 
 const DEFAULT_SECTIONS = DEFAULT_MEAL_IDS;
+const NO_REMOVED_SLOTS: string[] = [];
 const RECOMMENDED_MACRO_RATIO = { protein: 0.3, carbs: 0.45, fats: 0.25 };
 type EnergyUnit = "kcal" | "kJ";
 const KCAL_TO_KJ = 4.184;
@@ -117,6 +121,12 @@ export default function NutritionIndex() {
   const [calorieTargets, setCalorieTargets] = useState(DEFAULT_CALORIE_TARGETS_BY_DIET_PHASE);
   const [proteinTargetGrams, setProteinTargetGrams] = useState<number | null>(null);
   const [mealSectionsOrder, setMealSectionsOrder] = useState<string[]>(DEFAULT_SECTIONS);
+  const [removedSlots, setRemovedSlots] = useState<{ uid: string; sections: string[] } | null>(null);
+  const [updatingSlotAccounts, setUpdatingSlotAccounts] = useState<string[]>([]);
+  const pendingSlotUpdates = React.useRef(new Set<string>());
+  const slotUpdating = !!uid && updatingSlotAccounts.includes(uid);
+  const { isOffline } = useOfflineStatus();
+  const [undoSlot, setUndoSlot] = useState<{ uid: string; section: string } | null>(null);
   const [addMealVisible, setAddMealVisible] = useState(false);
   const [newMealName, setNewMealName] = useState("");
   const [trendReport, setTrendReport] = useState<NutritionTrendReport | null>(null);
@@ -278,6 +288,7 @@ export default function NutritionIndex() {
     if (!uid) return;
     let previousSignature: string | null = null;
     return onSnapshot(doc(db, "users", uid), (snapshot) => {
+      if (auth.currentUser?.uid !== uid) return;
       const context = nutritionProfileContext(snapshot.data());
       const signature = JSON.stringify(context);
       if (signature === previousSignature) return;
@@ -285,6 +296,7 @@ export default function NutritionIndex() {
       setCalorieTargets(context.calorieTargets);
       setProteinTargetGrams(context.proteinTargetGrams);
       setMealSectionsOrder(context.mealSections?.length ? context.mealSections : DEFAULT_SECTIONS);
+      setRemovedSlots({ uid, sections: context.removedMealSections });
       setCurrentDietPhase(context.dietPhase);
       setEnergyUnit(context.energyUnit);
     }, (error) => {
@@ -294,19 +306,9 @@ export default function NutritionIndex() {
 
   const totals = useMemo(() => computeNutritionTotals(meals), [meals]);
   const mealFoodNames = useMemo(() => foodNamesBySection(meals), [meals]);
-  const sections = useMemo(() => {
-    const fromMeals = new Set<string>();
-    for (const meal of meals) {
-      const section = meal.mealSection?.trim();
-      if (!section) continue;
-      fromMeals.add(section);
-    }
-    const ordered = [...mealSectionsOrder];
-    for (const s of fromMeals) {
-      if (!ordered.includes(s)) ordered.push(s);
-    }
-    return ordered;
-  }, [meals, mealSectionsOrder]);
+  const removed = removedSlots?.uid === uid ? removedSlots?.sections ?? NO_REMOVED_SLOTS : NO_REMOVED_SLOTS;
+  const knownSections = [...new Set([...mealSectionsOrder, ...removed, ...meals.map(mealSectionId)])];
+  const sections = useMemo(() => mealSectionsForDate(mealSectionsOrder, removed, meals), [meals, mealSectionsOrder, removed]);
 
   const sectionStats = useMemo(() => {
     const stats = new Map<
@@ -365,8 +367,8 @@ export default function NutritionIndex() {
     async (nextSections: string[]) => {
       if (!uid) return;
       try {
-        await saveNutritionProfile(uid, calorieTargets, proteinTargetGrams, nextSections);
-        setMealSectionsOrder(nextSections);
+        await saveMealSectionOrder(uid, nextSections);
+        if (auth.currentUser?.uid === uid) setMealSectionsOrder(nextSections);
       } catch (error) {
         if (!isExpectedOfflineError(error)) {
           console.log("Failed to save meal sections", error);
@@ -374,29 +376,60 @@ export default function NutritionIndex() {
         showAppDialog({ title: "Could not save meal sections", message: "Please try again." });
       }
     },
-    [uid, calorieTargets, proteinTargetGrams]
+    [uid]
   );
 
   const moveSection = (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= sections.length) return;
-    const next = [...sections];
-    const [item] = next.splice(index, 1);
-    next.splice(target, 0, item);
+    const next = [...knownSections];
+    const first = next.indexOf(sections[index]);
+    const second = next.indexOf(sections[target]);
+    [next[first], next[second]] = [next[second], next[first]];
     void persistMealSections(next);
   };
 
   const handleAddMealSection = () => {
     const name = newMealName.trim();
     if (!name || name.length > 24) return;
-    if (sections.includes(name) || sections.some((id) => mealLabel(id, labels).toLowerCase() === name.toLowerCase())) {
+    if (knownSections.includes(name) || knownSections.some((id) => mealLabel(id, labels).toLowerCase() === name.toLowerCase())) {
       showAppDialog({ title: "Meal already exists", message: "Choose a different meal name." });
       return;
     }
-    const next = [...sections, name];
+    const next = [...knownSections, name];
     setAddMealVisible(false);
     setNewMealName("");
     void persistMealSections(next);
+  };
+
+  const canDeleteSlot = (section: string) => Boolean(uid && removedSlots?.uid === uid && !loadingMeals && !removed.includes(section) && !sectionStats.get(section)?.count);
+
+  const changeMealSlot = async (section: string, deleted: boolean) => {
+    if (!uid || auth.currentUser?.uid !== uid || pendingSlotUpdates.current.has(uid)) return;
+    if (isOffline) {
+      showAppDialog({ title: "Reconnect to update meal slots", message: "Try again when you’re online." });
+      return;
+    }
+    pendingSlotUpdates.current.add(uid);
+    setUpdatingSlotAccounts([...pendingSlotUpdates.current]);
+    try {
+      await setMealSectionRemoved(uid, section, deleted);
+      if (auth.currentUser?.uid === uid) setUndoSlot(deleted ? { uid, section } : null);
+    } catch {
+      if (auth.currentUser?.uid === uid) showAppDialog({ title: "Could not update meal slots", message: "Please try again." });
+    } finally {
+      pendingSlotUpdates.current.delete(uid);
+      setUpdatingSlotAccounts([...pendingSlotUpdates.current]);
+    }
+  };
+
+  const confirmDeleteSlot = (section: string) => {
+    if (!canDeleteSlot(section)) return;
+    setMealEditor(null);
+    showAppDialog({ title: `Delete ${mealLabel(section, labels)} from your meal list?`, message: "Past logs will stay visible.", buttons: [
+      { text: "Cancel", role: "cancel" },
+      { text: "Delete meal slot", role: "destructive", onPress: () => void changeMealSlot(section, true) },
+    ] });
   };
 
   const todayKey = useMemo(() => {
@@ -634,6 +667,13 @@ export default function NutritionIndex() {
             </TouchableOpacity>
           </View>
           {loadingMeals ? <Text style={styles.subText}>Loading meals...</Text> : null}
+          {undoSlot?.uid === uid ? <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.subText, { flex: 1 }]}>{mealLabel(undoSlot.section, labels)} deleted from meal list.</Text>
+            <TouchableOpacity accessibilityRole="button" disabled={slotUpdating} onPress={() => void changeMealSlot(undoSlot.section, false)} style={styles.addMealBtn}>
+              <Text style={styles.addMealBtnText}>Undo</Text>
+            </TouchableOpacity>
+          </View> : null}
+          {!loadingMeals && !sections.length ? <Text style={styles.subText}>Tap Add meal to start logging.</Text> : null}
           <View>
           {sections.map((section, sectionIndex) => {
             const stats = sectionStats.get(section) ?? {
@@ -648,7 +688,15 @@ export default function NutritionIndex() {
             const expansionScope = `${uid}:${selectedDateKey}`;
             const expanded = expandedMeals.scope === expansionScope && expandedMeals.sections.includes(section);
             return (
-              <View key={section} style={[styles.sectionRow, sectionIndex === sections.length - 1 && { borderBottomWidth: 0 }]}>
+              <ReanimatedSwipeable key={section} enabled={canDeleteSlot(section) && !slotUpdating} overshootRight={false}
+                renderRightActions={canDeleteSlot(section) ? (_progress, _translation, swipeable) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${mealLabel(section, labels)} meal slot`}
+                  onPress={() => {
+                    swipeable.close();
+                    confirmDeleteSlot(section);
+                  }} style={{ width: 48, minHeight: 48, justifyContent: "center", alignItems: "center", backgroundColor: colors.danger, borderRadius: 10 }}>
+                  <Ionicons name="trash-outline" size={20} color={colors.canvas} />
+                </TouchableOpacity> : undefined}>
+              <View style={[styles.sectionRow, sectionIndex === sections.length - 1 && { borderBottomWidth: 0 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <TouchableOpacity disabled={!stats.count} accessibilityLabel={`Edit ${mealLabel(section, labels)} time`} style={[styles.mealTime, largeText && { width: 88, alignItems: "center" }]}
                   onPress={() => setMealEditor({ section, mode: "time" })}>
@@ -687,11 +735,15 @@ export default function NutritionIndex() {
                 </> : null}
                 </View>
                 <View style={{ flexDirection: "column" }}>
+                  {canDeleteSlot(section) ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Options for ${mealLabel(section, labels)}`} style={styles.mealMenu} onPress={() => setMealEditor({ section, mode: "menu" })}>
+                    <Ionicons name="ellipsis-horizontal" size={20} color={colors.ink} />
+                  </TouchableOpacity> : null}
                   <TouchableOpacity accessibilityLabel={`Move ${mealLabel(section, labels)} up`} disabled={sectionIndex === 0} onPress={() => moveSection(sectionIndex, -1)} style={[styles.mealMenu, { opacity: sectionIndex === 0 ? 0.25 : 1 }]}><ChevronUp size={20} color={colors.ink} /></TouchableOpacity>
                   <TouchableOpacity accessibilityLabel={`Move ${mealLabel(section, labels)} down`} disabled={sectionIndex === sections.length - 1} onPress={() => moveSection(sectionIndex, 1)} style={[styles.mealMenu, { opacity: sectionIndex === sections.length - 1 ? 0.25 : 1 }]}><ChevronDown size={20} color={colors.ink} /></TouchableOpacity>
                 </View>
                 </View>
               </View>
+              </ReanimatedSwipeable>
             );
           })}
           </View>
@@ -820,12 +872,20 @@ export default function NutritionIndex() {
                 <Text style={styles.primaryBtnText}>Add</Text>
               </TouchableOpacity>
             </View>
+            {removed.length ? <>
+              <Text style={styles.sectionTitle}>Restore a meal slot</Text>
+              {removed.map((section) => <TouchableOpacity key={section} accessibilityRole="button" disabled={slotUpdating}
+                onPress={() => void changeMealSlot(section, false)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>Restore {mealLabel(section, labels)}</Text>
+              </TouchableOpacity>)}
+            </> : null}
           </AdaptiveModalCard>
         </KeyboardAwareModalFrame>
       </Modal>
       {calendarVisible ? <DiaryCalendar selected={selectedDateKey} onSelect={handlePressTimelineDate} onClose={() => setCalendarVisible(false)} /> : null}
       {mealEditor ? <MealOrganizationEditor key={`${selectedDateKey}:${mealEditor.section}:${mealEditor.mode}`} uid={uid} section={mealEditor.section} sections={sections}
-        meals={meals.filter((meal) => mealSectionId(meal) === mealEditor.section)} dateKey={selectedDateKey} initialMode={mealEditor.mode} onClose={() => setMealEditor(null)} /> : null}
+        meals={meals.filter((meal) => mealSectionId(meal) === mealEditor.section)} dateKey={selectedDateKey} initialMode={mealEditor.mode}
+        onDeleteSlot={canDeleteSlot(mealEditor.section) ? () => confirmDeleteSlot(mealEditor.section) : undefined} onClose={() => setMealEditor(null)} /> : null}
     </SafeAreaView>
   );
 }

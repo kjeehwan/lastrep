@@ -83,6 +83,7 @@ export function SleepEntryEditor({ uid, selected: initialSelected, entry: initia
         }} style={{ flex: fontScale >= 1.5 ? undefined : 1, minHeight: 48, padding: 12, alignItems: "center", justifyContent: "center", backgroundColor: mode === value ? colors.primary : colors.surface, borderWidth: 1, borderColor: mode === value ? colors.primary : colors.border, borderRadius: 6 }}><Text style={{ ...text, color: mode === value ? colors.onPrimary : colors.ink, textAlign: "center" }}>{value === "times" ? "Sleep / wake times" : "Duration only"}</Text></Pressable>)}
       </View>
       {mode === "times" ? <>
+        <Text style={{ ...text, color: colors.muted }}>Drag B for bedtime and W for wake time, or enter the times below.</Text>
         <SleepDial bedtime={bedtime} wakeTime={wakeTime} hours={previewHours} onChange={changeTime} />
         <View style={{ flexDirection: fontScale >= 1.5 ? "column" : "row", gap: 20 }}>
           {(["bedtime", "wakeTime"] as const).map((field) => <View key={field} style={{ flex: 1, gap: 8 }}>
@@ -91,7 +92,7 @@ export function SleepEntryEditor({ uid, selected: initialSelected, entry: initia
             <Pressable accessibilityRole="button" accessibilityLabel={`Change ${field === "bedtime" ? "bedtime" : "wake"} date`} onPress={() => { Keyboard.dismiss(); setDateField(field === "bedtime" ? "bed" : "wake"); }} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={{ ...text, color: colors.accent, flexShrink: 1 }}>{sleepDisplayDate(field === "bedtime" ? bedDate : wakeDate)}</Text><ChevronDown color={colors.accent} size={16} /></Pressable>
           </View>)}
         </View>
-        <Text style={{ ...text, color: colors.muted }}>Drag B for bedtime or W for wake time, or type exact 24-hour times. Times use this device timezone. Calculated duration does not subtract time awake.</Text>
+        <Text style={{ ...text, color: colors.muted }}>Use 24-hour times in your device’s time zone. The duration includes time awake.</Text>
       </> : <View style={{ gap: 12 }}>
         <Text style={{ ...text, fontFamily: notebookFonts.semibold }}>Duration in hours</Text>
         <NotebookTextInput accessibilityLabel="Sleep duration in hours" value={duration} onChangeText={(value) => { setDuration(value); setError(""); }} keyboardType="decimal-pad" selectTextOnFocus disableFullscreenUI placeholder="e.g. 7.5" placeholderTextColor={colors.muted} style={{ ...text, minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 6, padding: 12 }} />
