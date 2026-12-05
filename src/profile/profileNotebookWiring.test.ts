@@ -73,7 +73,8 @@ it("handles offline cold starts without accepting defaults or overwriting an exi
   expect(source).toContain("{ includeMetadataChanges: true }");
   expect(source).toContain("shouldRetryProfileLoad(loadedProfileUidRef.current, uid, initialSnapshotRef.current != null, snap.metadata.fromCache)");
   const home = readFileSync("app/(tabs)/home.tsx", "utf8");
-  expect(home).toContain('profileDataLoaded ? userNickname ?? "Lifter" : "Profile not loaded"');
+  expect(home).toContain('(sharing.uid === uid ? sharing.settings.username : "") || userNickname');
+  expect(home).toContain('profileDataLoaded ? profileDisplayName ?? "Lifter" : "Profile not loaded"');
   expect(home).toContain('if (!data) return; // An empty offline cache');
   expect(home).toContain('{profileDataLoaded ? <View style={[styles.entitlementBadge');
 });
