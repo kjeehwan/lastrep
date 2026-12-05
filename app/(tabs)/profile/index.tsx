@@ -1512,29 +1512,29 @@ function ProfileContent() {
   const openEditor = (section: ProfileEditor, focus?: string) => {
     setEditorError(null);
     setAppliedTdeeEstimate(null);
+    if (section === "tdee") setTdeeHeightImperial(feetAndInchesFromCm(tdeeHeightCm));
     setEditor({ section, focus, before: buildSnapshot() });
   };
-    if (section === "tdee") setTdeeHeightImperial(feetAndInchesFromCm(tdeeHeightCm));
-  const cancelEditor = () => {
-    if (!editor) return;
   const changeTdeeImperialHeight = (field: "feet" | "inches", value: string) => {
     const next = { ...tdeeHeightImperial, [field]: value };
     setTdeeHeightImperial(next);
     setTdeeHeightCm(tdeeHeightCmFromFeetAndInches(next.feet, next.inches));
     setEditorError(null);
   };
+  const cancelEditor = () => {
+    if (!editor) return;
     restoreFromSnapshot(cancelProfileSection(buildSnapshot(), editor.before, editor.section));
     if (editor.section === "tdee") setSaveFeedback(null);
     setEditor(null); setEditorError(null); setPhotoActionMenuVisible(false);
   };
   const acceptEditor = () => {
     if (!editor) return;
-    const error = validateProfileEditor(editor.section, buildSnapshot(), editor.before);
-    if (error) { setEditorError(error); return; }
     if (editor.section === "tdee" && heightUnit === "ft/in" && !tdeeHeightCm && (tdeeHeightImperial.feet.trim() || tdeeHeightImperial.inches.trim())) {
       setEditorError("Enter whole feet and inches from 0 to less than 12.");
       return;
     }
+    const error = validateProfileEditor(editor.section, buildSnapshot(), editor.before);
+    if (error) { setEditorError(error); return; }
     setEditor(null); setEditorError(null);
   };
   const phaseDisplay = (kind: "training" | "diet") => {
