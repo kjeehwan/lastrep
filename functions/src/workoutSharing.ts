@@ -124,8 +124,17 @@ async function saveIdentity(uid: string, input: Record<string, unknown>) {
       ? db().doc(`sharingUsernames/${next.username}`)
       : null;
     const claim = claimRef ? await tx.get(claimRef) : null;
-    if (claim?.exists && claim.data()?.uid !== uid)
+    if (claim?.exists && claim.data()?.uid !== uid) {
+      if (username) {
+        const candidates = Array.from({ length: 4 }, () => `${username.slice(0, 19)}_${randomBytes(2).toString("hex")}`);
+        const alternatives = await tx.getAll(...[...new Set(candidates)].map((candidate) => db().doc(`sharingUsernames/${candidate}`)));
+        const suggestedUsername = alternatives.find((candidate) => !candidate.exists)?.id;
+        if (suggestedUsername) {
+          throw new functions.https.HttpsError("already-exists", "That username is taken. Try another.", { suggestedUsername });
+        }
+      }
       fail("already-exists", "That username is taken. Try another.");
+    }
     if (claimRef) tx.set(claimRef, { uid, updatedAt: Timestamp.now() });
     if (current.username && current.username !== next.username)
       tx.delete(db().doc(`sharingUsernames/${current.username}`));

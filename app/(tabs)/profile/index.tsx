@@ -1509,6 +1509,8 @@ function ProfileContent() {
   const entitlement = useEntitlement(!!uid, uid);
   const openEditor = (section: ProfileEditor, focus?: string) => {
     setEditorError(null);
+  const username = sharing.uid === uid ? sharing.settings.username : "";
+  const displayName = username || nickname.trim();
     setAppliedTdeeEstimate(null);
     setEditor({ section, focus, before: buildSnapshot() });
   };
@@ -1550,10 +1552,10 @@ function ProfileContent() {
       {isOffline ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>Offline. Your edits stay here; reconnect before saving.</Text> : saveFeedback && saveFeedback !== "Changes saved." && !savingProfile ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{saveFeedback}</Text> : null}
       <ProfileSection first title="Identity" action={<ProfileAction label="Edit" onPress={() => openEditor("identity")} />}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 20 }}>
-          <ProfilePhoto fallbackBackgroundColor={colors.subtle} fallbackTextColor={colors.ink} fallbackFontFamily={notebookFonts.semibold} uid={uid} reference={profilePhotoUri} initial={nickname.trim().charAt(0).toUpperCase() || "L"} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.subtle }} contentFit="cover" />
-          <View style={{ flex: 1, gap: 8 }}><Text style={{ fontFamily: notebookFonts.editorial, fontSize: 28, color: colors.ink }}>{nickname.trim() || "Your profile"}</Text><Text style={{ fontFamily: notebookFonts.semibold, fontSize: 13, color: colors.ink, alignSelf: "flex-start", borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4 }}>{entitlement.state === "loading" ? "Checking access" : entitlement.isSubscribed ? "Premium" : "Free"}</Text>{profileDescription ? <ProfileText muted>{profileDescription}</ProfileText> : null}</View>
+          <ProfilePhoto fallbackBackgroundColor={colors.subtle} fallbackTextColor={colors.ink} fallbackFontFamily={notebookFonts.semibold} uid={uid} reference={profilePhotoUri} initial={displayName.charAt(0).toUpperCase() || "L"} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.subtle }} contentFit="cover" />
+          <View style={{ flex: 1, gap: 8 }}><Text style={{ fontFamily: notebookFonts.editorial, fontSize: 28, color: colors.ink }}>{displayName || "Your profile"}</Text><Text style={{ fontFamily: notebookFonts.semibold, fontSize: 13, color: colors.ink, alignSelf: "flex-start", borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4 }}>{entitlement.state === "loading" ? "Checking access" : entitlement.isSubscribed ? "Premium" : "Free"}</Text>{profileDescription ? <ProfileText muted>{profileDescription}</ProfileText> : null}</View>
         </View>
-        <ProfileRow label="Username" value={sharing.settings.username ? `@${sharing.settings.username}` : "Not set"} onPress={sharing.openUsername} />
+        <ProfileRow label="Username" value={username ? `@${username}` : "Choose username"} onPress={() => sharing.openUsername(nickname)} />
       </ProfileSection>
       <View onLayout={(event) => setTrainingSectionY(event.nativeEvent.layout.y)}>
       <ProfileSection title="Training">
@@ -1652,7 +1654,6 @@ function ProfileContent() {
       <ProfileText muted>Changes are staged until you tap Save on Profile.</ProfileText>
       {editor.section === "identity" ? <>
         <View style={{ alignItems: "center", gap: 8 }}><ProfilePhoto fallbackBackgroundColor={colors.subtle} fallbackTextColor={colors.ink} fallbackFontFamily={notebookFonts.semibold} uid={uid} reference={profilePhotoUri} initial={nickname.trim().charAt(0).toUpperCase() || "L"} style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: colors.subtle }} contentFit="cover" /><ProfileAction label={profilePhotoUri ? "Change photo" : "Add photo"} onPress={() => setPhotoActionMenuVisible(true)} /></View>
-        <ProfileField label="Nickname" value={nickname} onChangeText={setNickname} placeholder="Your nickname" />
         <ProfileField label="Description" value={profileDescription} onChangeText={setProfileDescription} placeholder="A few words about you" multiline maxLength={160} />
       </> : null}
       {editor.section === "availability" ? <><ProfileText>{availabilityDays} days / week</ProfileText><Slider accessibilityLabel="Days available per week" accessibilityValue={{ min: 1, max: 7, now: availabilityDays }} value={availabilityDays} minimumValue={1} maximumValue={7} step={1} minimumTrackTintColor={colors.accent} maximumTrackTintColor={colors.rule} thumbTintColor={colors.ink} onValueChange={(value: number) => setAvailabilityDays(Math.round(value))} /></> : null}

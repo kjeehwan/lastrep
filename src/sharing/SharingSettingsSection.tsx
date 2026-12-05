@@ -55,7 +55,7 @@ export function SharingSettingsSection() {
             ? `@${sharing.settings.username}`
             : "Not set"
         }
-        onPress={sharing.openUsername}
+        onPress={() => sharing.openUsername()}
       />
       {!!sharing.hint && <SettingsText live>{sharing.hint}</SettingsText>}
       {!!sharing.settingsError && (

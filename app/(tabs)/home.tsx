@@ -3,7 +3,7 @@ import { AppGuideNavigation, AppGuideTip, useAppGuide } from "../../src/onboardi
 import { useWorkoutPrograms } from "../../src/workouts/useWorkoutPrograms";
 import { programCalendarEntry } from "../../src/workouts/programCalendar";
 import { readRecoveryCheckIn, recoveryComplete } from "../../src/services/decision/recoveryCheckIn";
-import { SharingInboxButton } from "../../src/sharing/SharingProvider";
+import { SharingInboxButton, useSharing } from "../../src/sharing/SharingProvider";
 import { DailyMovement } from "../../src/health/DailyMovement";
 import { EditWorkoutDetailsSheet } from "../../src/home/EditWorkoutDetailsSheet";
 import { recordedDuration, workoutDurationLabel } from "../../src/workouts/workoutDetails";
@@ -221,6 +221,8 @@ function Home() {
   const [bodyHistoryError, setBodyHistoryError] = useState(false);
   const [effortScale, setEffortScale] = useState<EffortScale>("rpe");
   const [userNickname, setUserNickname] = useState<string | null>(null);
+  const sharing = useSharing();
+  const profileDisplayName = (sharing.uid === uid ? sharing.settings.username : "") || userNickname;
   const [profileDataLoaded, setProfileDataLoaded] = useState(false);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
   const [profileDescription, setProfileDescription] = useState<string | null>(null);
@@ -1122,8 +1124,8 @@ function Home() {
           <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel="Open calendar" onPress={() => calendarRef.current?.open()}><NotebookUtilityIcon name="calendar" color={colors.ink} /></TouchableOpacity>
           <SharingInboxButton />
           <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel="Open settings" onPress={() => router.push("/settings" as Href)}><NotebookUtilityIcon name="settings" color={colors.ink} /></TouchableOpacity>
-          <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel={`View profile, ${profileDataLoaded ? userNickname ?? "Lifter" : "not loaded"}`} onPress={() => setShowProfileModal(true)}>
-            {uid && profilePhotoUri ? <ProfilePhoto uid={uid} reference={profilePhotoUri} initial={(userNickname ?? "L").charAt(0).toUpperCase()} style={styles.headerAvatar} contentFit="cover" /> : <View style={[styles.headerAvatar, styles.headerAvatarPlaceholder]}><Text style={styles.headerAvatarInitial}>{(userNickname ?? "L").charAt(0).toUpperCase()}</Text></View>}
+          <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel={`View profile, ${profileDataLoaded ? profileDisplayName ?? "Lifter" : "not loaded"}`} onPress={() => setShowProfileModal(true)}>
+            {uid && profilePhotoUri ? <ProfilePhoto uid={uid} reference={profilePhotoUri} initial={(profileDisplayName ?? "L").charAt(0).toUpperCase()} style={styles.headerAvatar} contentFit="cover" /> : <View style={[styles.headerAvatar, styles.headerAvatarPlaceholder]}><Text style={styles.headerAvatarInitial}>{(profileDisplayName ?? "L").charAt(0).toUpperCase()}</Text></View>}
           </TouchableOpacity>
         </View>
       </View>
@@ -1566,18 +1568,18 @@ function Home() {
                   <ProfilePhoto
                     uid={uid}
                     reference={profilePhotoUri}
-                    initial={(userNickname ?? "L").charAt(0).toUpperCase()}
+                    initial={(profileDisplayName ?? "L").charAt(0).toUpperCase()}
                     style={styles.profileModalAvatar}
                     contentFit="cover"
                   />
                 ) : (
                   <View style={[styles.profileModalAvatar, styles.headerAvatarPlaceholder]}>
                     <Text style={styles.profileModalInitial}>
-                      {(userNickname ?? "L").trim().charAt(0).toUpperCase() || "L"}
+                      {(profileDisplayName ?? "L").trim().charAt(0).toUpperCase() || "L"}
                     </Text>
                   </View>
                 )}
-                <Text style={styles.profileModalName}>{profileDataLoaded ? userNickname ?? "Lifter" : "Profile not loaded"}</Text>
+                <Text style={styles.profileModalName}>{profileDataLoaded ? profileDisplayName ?? "Lifter" : "Profile not loaded"}</Text>
                 {profileDataLoaded ? <View style={[styles.entitlementBadge, { alignSelf: "center" }, entitlement.state === "active" ? styles.entitlementBadgeActive : styles.entitlementBadgeInactive]}><Text style={[styles.entitlementBadgeText, entitlement.state === "active" ? styles.entitlementBadgeTextActive : styles.entitlementBadgeTextMuted]}>{entitlement.state === "active" ? "Premium" : entitlement.state === "inactive" ? "Free" : "Checking"}</Text></View> : null}
                 {profileDescription ? (
                   <Text style={styles.profileModalDescription}>{profileDescription}</Text>

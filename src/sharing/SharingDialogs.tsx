@@ -53,6 +53,7 @@ type Props = {
   initialPlan: SharedPlan | null;
   token: string;
   username: string;
+  usernameSuggestion?: string;
   enabled: boolean;
   unreadCount: number;
   requestCount: number;
@@ -82,6 +83,7 @@ export function SharingDialogs({
   initialPlan,
   token,
   username,
+  usernameSuggestion = "",
   enabled,
   unreadCount,
   requestCount,
@@ -108,7 +110,10 @@ export function SharingDialogs({
       screen === "center" ? "center" : "preview",
     ),
     [tab, setTab] = useState<"Inbox" | "Requests" | "Sent">("Inbox");
-  const [name, setName] = useState(username),
+  const [name, setName] = useState(() => {
+    const suggested = normalizeSharingUsername(usernameSuggestion).replace(/\s+/g, "_").replace(/[^a-z0-9._]/g, "").slice(0, 24);
+    return username || (validSharingUsername(suggested) ? suggested : "");
+  }),
     [plan, setPlan] = useState(initialPlan),
     [snapshot, setSnapshot] = useState<SharingSnapshot | null>(null),
     [selectedItem, setSelectedItem] = useState<Item | null>(null);
@@ -563,7 +568,7 @@ export function SharingDialogs({
           {screen === "username" ? (
             <>
               <Text style={styles.modalText}>
-                People can find your nickname and @username when sharing is on.
+                Use your username as your Lastrep name. People can find it when sharing is on.
               </Text>
               <NotebookTextInput
                 accessibilityLabel="Username"
@@ -589,7 +594,16 @@ export function SharingDialogs({
                         throw Error(
                           "Use 3 to 24 letters, numbers, dots or underscores.",
                         );
-                      await sharingCall("username", { username: value });
+                      try {
+                        await sharingCall("username", { username: value });
+                      } catch (error) {
+                        const suggestion = (error as { details?: { suggestedUsername?: unknown } } | null)?.details?.suggestedUsername;
+                        if (mounted.current && typeof suggestion === "string" && validSharingUsername(suggestion)) {
+                          setName(suggestion);
+                          throw Error("That username is taken. Review the suggestion or enter another username.");
+                        }
+                        throw error;
+                      }
                       if (mounted.current) onUsernameSaved(value);
                     })
                   }

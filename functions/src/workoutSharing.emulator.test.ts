@@ -80,6 +80,14 @@ describe.skipIf(!enabled)("workout sharing Firestore transactions", () => {
       call({ op: "username", username: name }, c),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const loser = results[0].status === "rejected" ? b : c;
+    const taken = results.find((result) => result.status === "rejected");
+    expect(taken?.reason).toMatchObject({ code: "already-exists", details: { suggestedUsername: expect.stringMatching(/^[a-z0-9._]{3,24}$/) } });
+    const suggestion = taken?.reason.details.suggestedUsername;
+    expect((await getFirestore().doc(`sharingUsernames/${suggestion}`).get()).exists).toBe(false);
+    const previous = await call({ op: "settings" }, loser) as { enabled: boolean; username: string };
+    expect(previous.username).not.toBe(suggestion);
+    expect(await call({ op: "username", username: suggestion }, loser)).toMatchObject({ enabled: previous.enabled, username: suggestion });
   });
   it("tracks each recipient independently, including legacy deliveries and repeated reads", async () => {
     const sender = `receipt-s-${suffix}`, one = `receipt-a-${suffix}`, two = `receipt-b-${suffix}`;
