@@ -1,7 +1,7 @@
 import { Timestamp } from "firebase/firestore";
 import { describe, expect, it } from "vitest";
 import type { NutritionMeal } from "../contracts";
-import { dateMealLabels, DEFAULT_MEAL_IDS, formatMealTime, initialMealTime, mealLabel, mealSectionId, normalizeMealLabels, parseMealTime, reconcileMealLabelDraft, sectionMealTime } from "./mealOrganization";
+import { dateMealLabels, DEFAULT_MEAL_IDS, formatMealTime, initialMealTime, mealLabel, mealSectionId, mealSectionsForDate, normalizeMealLabels, parseMealTime, reconcileMealLabelDraft, sectionMealTime } from "./mealOrganization";
 
 function entry(minutes?: number | null, hour = 8): NutritionMeal {
   const timestamp = Timestamp.fromDate(new Date(2026, 9, 15, hour));
@@ -26,6 +26,21 @@ describe("meal labels and stable identities", () => {
     expect(mealLabel(mealSectionId(original), labels)).toBe("Early meal");
     expect(original).toEqual(entry(480));
     expect(mealLabel("Breakfast", { ...labels, names: {} })).toBe("Meal 1");
+  });
+  it("keeps an individual day's name separate from the default used on other dates", () => {
+    const defaults = normalizeMealLabels(null);
+    const renamed = dateMealLabels(defaults, { Breakfast: "Early meal" });
+    expect(mealLabel("Breakfast", renamed)).toBe("Early meal");
+    expect(mealLabel("Breakfast", dateMealLabels(defaults, null))).toBe("Breakfast");
+    const changedDefault = normalizeMealLabels({ names: { Breakfast: "New default" } });
+    expect(mealLabel("Breakfast", dateMealLabels(changedDefault, null))).toBe("New default");
+    expect(mealLabel("Breakfast", dateMealLabels(changedDefault, { Breakfast: "Saved name" }))).toBe("Saved name");
+  });
+  it("keeps removed slots on dates with food and restores their existing order", () => {
+    const order = ["Snack 3", "Breakfast", "Dinner"];
+    expect(mealSectionsForDate(order, ["Snack 3", "Breakfast"], [])).toEqual(["Dinner"]);
+    expect(mealSectionsForDate(order, ["Snack 3", "Breakfast"], [{ mealSection: "Snack 3" }, { mealSection: null }])).toEqual(order);
+    expect(mealSectionsForDate(order, ["Breakfast"], [])).toEqual(["Snack 3", "Dinner"]);
   });
   it("normalizes invalid preferences and trims/limits names", () => {
     expect(normalizeMealLabels({ mode: "bad", names: { a: " ", b: 3, c: " C " } })).toEqual({ mode: "named", names: { c: "C" } });

@@ -22,7 +22,7 @@ export function ManualFoodEditor({ onClose, onSave }: { onClose: () => void; onS
   const save = async () => {
     if (pending) return;
     const food = parseManualFood(name, values);
-    if (!food) { setError("Enter a name and a non-negative number for every nutrition field."); return; }
+    if (!food) { setError("Enter a food name and a number of zero or more in each field. Use 0.5 or 0,5 for decimals."); return; }
     setPending(true); setError("");
     try { await onSave(food); onClose(); }
     catch { setError("Could not save food. Your entries are still here. Check your connection and try again."); }

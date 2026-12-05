@@ -3,7 +3,7 @@ import { useNotebook, notebookSheet } from "../../ui/notebook/Notebook";
 import { NotebookModal } from "../../ui/notebook/NotebookModal";
 import { notebookFonts } from "../../ui/notebook/tokens";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { centeredTimeIndex, wrapTimePart } from "../timeWheel";
 import MealTimeWheel, { nativeMealTimeWheelAvailable } from "../../components/MealTimeWheel";
 import type { MealTimeWheelProps } from "../../components/MealTimeWheel.types";
@@ -37,10 +37,11 @@ export function MealPreferencesCard({ labels, onChange, disabled = false }: {
   </View>;
 }
 
-export function MealOrganizationEditor({ uid, section, sections, meals, dateKey, onClose, initialMode = "menu", onMoveUp, onMoveDown }: {
+export function MealOrganizationEditor({ uid, section, sections, meals, dateKey, onClose, initialMode = "menu", onMoveUp, onMoveDown, onDeleteSlot }: {
   uid: string | null; section: string; sections: string[]; meals: NutritionMeal[]; dateKey: string; onClose: () => void;
   initialMode?: "menu" | "time" | "name";
   onMoveUp?: () => void; onMoveDown?: () => void;
+  onDeleteSlot?: () => void;
 }) {
   const { colors, fontsLoaded } = useNotebook();
   const ModalView = fontsLoaded ? NotebookModal : Modal;
@@ -58,7 +59,6 @@ export function MealOrganizationEditor({ uid, section, sections, meals, dateKey,
   });
   const styles = fontsLoaded ? { ...legacyStyles, ...themed } : legacyStyles;
   const { labels, ready, saveName } = useMealLabels(uid, dateKey);
-  const [useAsDefault, setUseAsDefault] = useState(false);
   const [mode, setMode] = useState<"menu" | "name" | "time">(initialMode);
   const [name, setName] = useState<string | null>(null);
   const clock = formatMealTime(sectionMealTime(meals));
@@ -81,7 +81,7 @@ export function MealOrganizationEditor({ uid, section, sections, meals, dateKey,
     if (!uid) return;
     setPending(true);
     try {
-      if (mode === "name") await saveName(section, clean, useAsDefault);
+      if (mode === "name") await saveName(section, clean);
       else await saveSectionMealTime(uid, meals, minutes!);
       onClose();
     } catch { setError("Could not save changes. Please try again."); }
@@ -98,6 +98,7 @@ export function MealOrganizationEditor({ uid, section, sections, meals, dateKey,
           {!meals.length ? <Text style={styles.description}>Add food before setting a meal time.</Text> : null}
           {onMoveUp ? <Pressable style={styles.button} onPress={onMoveUp}><Text style={styles.text}>Move up</Text></Pressable> : null}
           {onMoveDown ? <Pressable style={styles.button} onPress={onMoveDown}><Text style={styles.text}>Move down</Text></Pressable> : null}
+          {onDeleteSlot ? <Pressable style={styles.button} onPress={onDeleteSlot}><Text style={[styles.text, { color: colors.danger }]}>Delete meal slot</Text></Pressable> : null}
         </> : <>
           <Text style={styles.description}>{mode === "name" ? `Rename for ${dateKey}. Other dates keep their own names or the default.` : `${mealLabel(section, labels)} · ${dateKey} · 24-hour time`}</Text>
           {mode === "name" ? <NotebookTextInput disableFullscreenUI selectTextOnFocus accessibilityLabel="Meal name" style={styles.input}
@@ -115,7 +116,6 @@ export function MealOrganizationEditor({ uid, section, sections, meals, dateKey,
                 editable={!pending} keyboardType="number-pad" placeholder="e.g. 30" placeholderTextColor="#a5acc1" />
             </View>
           </View>}
-          {mode === "name" ? <View style={[styles.row, { alignItems: "center", marginBottom: 12 }]}><Text style={[styles.text, { flex: 1 }]}>Use as default for other dates</Text><View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.subtle, paddingHorizontal: 3 }}><Switch accessibilityLabel="Use as default for other dates" value={useAsDefault} onValueChange={setUseAsDefault} disabled={pending} trackColor={{ false: colors.border, true: colors.ink }} thumbColor={useAsDefault ? colors.surface : colors.ink} /></View></View> : null}
           <Text accessibilityLiveRegion="polite" style={styles.error}>{error || " "}</Text>
           <Pressable disabled={pending || !ready || (mode === "time" && (hourScrolling || minuteScrolling))} style={[styles.button, styles.selected]} onPress={() => void save()}><Text style={styles.text}>{pending ? "Saving..." : "Save"}</Text></Pressable>
         </>}

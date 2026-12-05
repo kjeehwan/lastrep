@@ -173,9 +173,9 @@ export function WorkoutProgramPanel(props: Props) {
     {props.choices ? <View>
       {props.hasDraft ? row("Resume workout", "Open saved workout drafts", props.onResume, true) : null}
       {active ? row("Continue program", `${active.name} · Day ${continueDay?.dayNumber ?? ordinal % active.days.length + 1}${continueDay?.status === "completed" ? " · Completed" : continueDay?.status === "skipped" ? " · Skipped" : ""}`, () => void execute(continueProgram), !props.hasDraft) : null}
-      {row("Create routine", "Build a reusable exercise template", () => void execute(props.onStandaloneRoutine))}
-      {row("Create program", "Assign your routines to workout and rest days", newProgram)}
-      {row("Start workout", "Choose a routine or build today's workout", () => void execute(props.onStandalone), !props.hasDraft && !active)}
+      {row("Start workout", "Log exercises now. A routine is optional.", () => void execute(props.onStandalone), !props.hasDraft && !active)}
+      {row("Create routine", "Save exercises you plan to repeat", () => void execute(props.onStandaloneRoutine))}
+      {row("Create program", "Schedule routines and rest days", newProgram)}
       {row("My routines", "View saved routines", props.onRoutines)}
       {row("My programs", props.data.programs.length ? `${props.data.programs.length} saved` : "Your saved programs", () => setPage("library"))}
       {!props.data.loaded && !props.data.error ? <ActivityIndicator color={colors.ink} /> : null}

@@ -9,6 +9,7 @@ import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
 import { useNotebookStatusBar } from "../../../src/ui/notebook/useNotebookStatusBar";
 import { notebookFonts, type NotebookColors } from "../../../src/ui/notebook/tokens";
 import { cancelProfileSection, profileMeasurementChanged, validateProfileEditor, type ProfileEditor } from "../../../src/profile/profileNotebookDraft";
+import { feetAndInchesFromCm, tdeeHeightCmFromFeetAndInches, tdeeHeightRangeLabel } from "../../../src/profile/tdeeHeight";
 import { ProfileText, ProfileAction, ProfileSection, ProfileRow, ProfileField, ProfileChoices, ProfileSheet } from "../../../src/profile/ProfileNotebookControls";
 import { useEntitlement } from "../../../src/hooks/useEntitlement";
 
@@ -295,6 +296,7 @@ function ProfileContent() {
   const [leanMass, setLeanMass] = useState("");
   const [tdeeAge, setTdeeAge] = useState("");
   const [tdeeHeightCm, setTdeeHeightCm] = useState("");
+  const [tdeeHeightImperial, setTdeeHeightImperial] = useState({ feet: "", inches: "" });
   const [tdeeSex, setTdeeSex] = useState<TdeeSex>("male");
   const [tdeeActivity, setTdeeActivity] = useState<TdeeActivity>("moderate");
   const [appliedTdeeEstimate, setAppliedTdeeEstimate] = useState<number | null>(null);
@@ -464,16 +466,16 @@ function ProfileContent() {
     initialSnapshotRef.current = initialSnapshot;
   }, [initialSnapshot]);
 
+  const displayedTdeeWeight = Number(bodyWeight.trim());
+  const tdeeWeightKg = Number.isFinite(displayedTdeeWeight) && displayedTdeeWeight > 0
+    ? convertWeightUnitToKg(displayedTdeeWeight, weightUnit)
+    : bodyCompositionEffective.weightKg;
   const tdeeEstimateKcal = useMemo(() => {
-    const displayedWeight = Number(bodyWeight.trim());
-    const weightKg = Number.isFinite(displayedWeight) && displayedWeight > 0
-      ? convertWeightUnitToKg(displayedWeight, weightUnit)
-      : bodyCompositionEffective.weightKg;
     const age = Number(tdeeAge.trim());
     const heightCm = Number(tdeeHeightCm.trim());
     if (
-      typeof weightKg !== "number" ||
-      !Number.isFinite(weightKg) ||
+      typeof tdeeWeightKg !== "number" ||
+      !Number.isFinite(tdeeWeightKg) ||
       !Number.isFinite(age) ||
       !Number.isFinite(heightCm) ||
       age < 13 || age > 100 || heightCm < 100 || heightCm > 250
@@ -481,9 +483,9 @@ function ProfileContent() {
       return null;
     }
     const sexOffset = tdeeSex === "male" ? 5 : -161;
-    const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + sexOffset;
+    const bmr = 10 * tdeeWeightKg + 6.25 * heightCm - 5 * age + sexOffset;
     return Math.round(bmr * TDEE_ACTIVITY_MULTIPLIERS[tdeeActivity].multiplier);
-  }, [bodyCompositionEffective.weightKg, bodyWeight, tdeeActivity, tdeeAge, tdeeHeightCm, tdeeSex, weightUnit]);
+  }, [tdeeWeightKg, tdeeActivity, tdeeAge, tdeeHeightCm, tdeeSex]);
 
   const applyTdeeEstimate = () => {
     if (tdeeEstimateKcal == null) return;
@@ -685,7 +687,7 @@ function ProfileContent() {
           setTdeeAge(String(Math.round(data.tdeeProfile.age)));
         }
         if (typeof data?.tdeeProfile?.heightCm === "number" && Number.isFinite(data.tdeeProfile.heightCm)) {
-          setTdeeHeightCm(String(Math.round(data.tdeeProfile.heightCm * 10) / 10));
+          setTdeeHeightCm(String(data.tdeeProfile.heightCm));
         }
         if (data?.tdeeProfile?.sex === "female" || data?.tdeeProfile?.sex === "male") {
           setTdeeSex(data.tdeeProfile.sex);
@@ -1183,7 +1185,7 @@ function ProfileContent() {
       (tdeeAge.trim() || tdeeHeightCm.trim()) &&
       (!Number.isFinite(parsedTdeeAge) || parsedTdeeAge < 13 || parsedTdeeAge > 100 || !Number.isFinite(parsedTdeeHeightCm) || parsedTdeeHeightCm < 100 || parsedTdeeHeightCm > 250)
     ) {
-      showAppAlert("Invalid TDEE inputs", "Enter an age between 13 and 100 and a height between 100 and 250 cm.");
+      showAppAlert("Invalid TDEE inputs", `Enter an age from 13 to 100 and a height from ${tdeeHeightRangeLabel(heightUnit)}.`);
       return false;
     }
 
@@ -1510,7 +1512,14 @@ function ProfileContent() {
   const openEditor = (section: ProfileEditor, focus?: string) => {
     setEditorError(null);
     setAppliedTdeeEstimate(null);
+    if (section === "tdee") setTdeeHeightImperial(feetAndInchesFromCm(tdeeHeightCm));
     setEditor({ section, focus, before: buildSnapshot() });
+  };
+  const changeTdeeImperialHeight = (field: "feet" | "inches", value: string) => {
+    const next = { ...tdeeHeightImperial, [field]: value };
+    setTdeeHeightImperial(next);
+    setTdeeHeightCm(tdeeHeightCmFromFeetAndInches(next.feet, next.inches));
+    setEditorError(null);
   };
   const cancelEditor = () => {
     if (!editor) return;
@@ -1520,6 +1529,10 @@ function ProfileContent() {
   };
   const acceptEditor = () => {
     if (!editor) return;
+    if (editor.section === "tdee" && heightUnit === "ft/in" && !tdeeHeightCm && (tdeeHeightImperial.feet.trim() || tdeeHeightImperial.inches.trim())) {
+      setEditorError("Enter whole feet and inches from 0 to less than 12.");
+      return;
+    }
     const error = validateProfileEditor(editor.section, buildSnapshot(), editor.before);
     if (error) { setEditorError(error); return; }
     setEditor(null); setEditorError(null);
@@ -1647,7 +1660,12 @@ function ProfileContent() {
         else { setDietPhase(edit.phase as DietPhase); setDietPhaseEdit(JSON.stringify(edit)); }
         setEditor(null);
       }} /> : null}
-    {editor && editor.section !== "training" && editor.section !== "diet" ? <ProfileSheet title={titles[editor.section]} onClose={cancelEditor} footer={<><ProfileAction label="Done" primary onPress={acceptEditor} /><ProfileAction label="Cancel" onPress={cancelEditor} /></>}>
+    {editor && editor.section !== "training" && editor.section !== "diet" ? <ProfileSheet title={titles[editor.section]} onClose={cancelEditor} footer={<>
+      {editor.section === "tdee" ? <Text accessibilityLiveRegion="polite" style={[styles.helperText, { color: colors.ink }]}>{tdeeEstimateKcal == null
+        ? (tdeeWeightKg == null ? "Add your weight in Body composition to see the estimate." : "Enter a valid age and height to see the estimate.")
+        : `Estimated maintenance: ${Math.round(convertEnergyValue(tdeeEstimateKcal, "kcal", energyUnit))} ${energyUnit} per day`}</Text> : null}
+      <ProfileAction label="Done" primary onPress={acceptEditor} /><ProfileAction label="Cancel" onPress={cancelEditor} />
+    </>}>
       <AppGuideTip inDialog topic="profile" id={`profile-save-${editor.section}`} title="Keep your changes">Tap Done, then Save on Profile to keep your changes.</AppGuideTip>
       <ProfileText muted>Changes are staged until you tap Save on Profile.</ProfileText>
       {editor.section === "identity" ? <>
@@ -1672,11 +1690,13 @@ function ProfileContent() {
       </> : null}
       {editor.section === "tdee" ? <>
         <ProfileField label="Age" value={tdeeAge} onChangeText={setTdeeAge} placeholder="e.g. 30" keyboardType="number-pad" />
-        <ProfileField label="Height" value={tdeeHeightCm} onChangeText={setTdeeHeightCm} placeholder="e.g. 175" unit="cm" keyboardType="decimal-pad" />
-        <ProfileText muted>Uses your latest weight from Body composition. Height here is entered in cm.</ProfileText>
+        {heightUnit === "ft/in" ? <>
+          <ProfileField label="Height in feet" value={tdeeHeightImperial.feet} onChangeText={(value) => changeTdeeImperialHeight("feet", value)} placeholder="e.g. 5" unit="ft" keyboardType="number-pad" />
+          <ProfileField label="Additional inches" value={tdeeHeightImperial.inches} onChangeText={(value) => changeTdeeImperialHeight("inches", value)} placeholder="e.g. 9" unit="in" keyboardType="decimal-pad" />
+        </> : <ProfileField label="Height" value={tdeeHeightCm} onChangeText={setTdeeHeightCm} placeholder="e.g. 175" unit="cm" keyboardType="decimal-pad" />}
+        <ProfileText muted>Uses your latest weight from Body composition.</ProfileText>
         <ProfileChoices label="Sex used for calculation" values={["female", "male"] as TdeeSex[]} selected={tdeeSex} onChange={setTdeeSex} />
         <View style={{ gap: 8 }}><ProfileText>Activity</ProfileText>{(Object.keys(TDEE_ACTIVITY_MULTIPLIERS) as TdeeActivity[]).map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === tdeeActivity }} onPress={() => setTdeeActivity(value)} style={{ padding: 12, minHeight: 48, borderWidth: 1, borderRadius: 6, borderColor: value === tdeeActivity ? colors.primary : colors.border, backgroundColor: value === tdeeActivity ? colors.primary : colors.surface }}><Text style={{ color: value === tdeeActivity ? colors.onPrimary : colors.ink, fontFamily: notebookFonts.body, fontSize: 16 }}>{TDEE_ACTIVITY_MULTIPLIERS[value].label}</Text></Pressable>)}</View>
-        <ProfileText>{tdeeEstimateKcal == null ? "Enter valid age, height and weight to calculate." : `Estimated maintenance: ${Math.round(convertEnergyValue(tdeeEstimateKcal, "kcal", energyUnit))} ${energyUnit} / day`}</ProfileText>
         <ProfileAction label={appliedTdeeEstimate != null && appliedTdeeEstimate === tdeeEstimateKcal ? "Targets applied to draft" : "Use for nutrition targets"} primary disabled={tdeeEstimateKcal == null} onPress={() => { applyTdeeEstimate(); }} />
         {appliedTdeeEstimate != null ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{appliedTdeeEstimate === tdeeEstimateKcal
           ? `Draft nutrition targets updated: Cut ${cutCalories}, Maintain ${maintainCalories}, Bulk ${bulkCalories} ${energyUnit} / day. Tap Done, then Save on Profile to keep these changes.`

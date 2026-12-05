@@ -10,6 +10,8 @@ export function nutritionProfileContext(data: Record<string, any> | undefined) {
       ? Math.round(profile.proteinTargetGrams) : null,
     mealSections: Array.isArray(profile?.mealSections)
       ? profile.mealSections.filter((section: unknown): section is string => typeof section === "string" && section.trim().length > 0) : null,
+    removedMealSections: Array.isArray(profile?.removedMealSections)
+      ? profile.removedMealSections.filter((section: unknown): section is string => typeof section === "string" && !!section.trim()) : [],
     dietPhase: data?.dietPhase === "Cut" || data?.dietPhase === "Bulk" ? data.dietPhase as "Cut" | "Bulk" : "Maintain" as const,
     energyUnit: data?.energyUnit === "kJ" ? "kJ" as const : "kcal" as const,
   };

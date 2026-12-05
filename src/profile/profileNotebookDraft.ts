@@ -1,3 +1,5 @@
+import { tdeeHeightRangeLabel } from "./tdeeHeight";
+
 export const profileEditorFields = {
   identity: ["nickname", "description", "profilePhotoUri"],
   training: ["trainingPhase", "trainingPhaseEdit"], diet: ["dietPhase", "dietPhaseEdit"], availability: ["availabilityDays"],
@@ -50,7 +52,9 @@ export function validateProfileEditor(section: ProfileEditor, snapshot: string, 
   }
   if (section === "tdee" && (value.tdeeAge.trim() || value.tdeeHeightCm.trim())) {
     const age = Number(value.tdeeAge), height = Number(value.tdeeHeightCm);
-    if (!Number.isFinite(age) || age < 13 || age > 100 || !Number.isFinite(height) || height < 100 || height > 250) return "Enter an age from 13 to 100 and height from 100 to 250 cm.";
+    if (!Number.isFinite(age) || age < 13 || age > 100 || !Number.isFinite(height) || height < 100 || height > 250) {
+      return `Enter an age from 13 to 100 and a height from ${tdeeHeightRangeLabel(value.heightUnit)}.`;
+    }
   }
   return null;
 }

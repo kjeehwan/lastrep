@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Timestamp } from "firebase/firestore";
+import { arrayRemove, arrayUnion, Timestamp } from "firebase/firestore";
 import type { NutritionMeal, NutritionSavedMeal } from "../contracts";
-import { createMeal, saveNutritionProfile, saveSectionMealTime, updateMeal } from "./meals";
+import { createMeal, saveMealSectionOrder, saveNutritionProfile, saveSectionMealTime, setMealSectionRemoved, updateMeal } from "./meals";
 import { addSavedMealToDate, copyPreviousMealToDate } from "./quickLog";
 
 const mocks = vi.hoisted(() => ({
@@ -41,8 +41,15 @@ describe("meal organization persistence", () => {
     expect(mocks.setDoc.mock.calls[0][2]).toEqual({ merge: true });
   });
   it("still saves explicit meal ordering changes from Nutrition", async () => {
-    await saveNutritionProfile("uid", { Cut: 1800, Maintain: 2200, Bulk: 2500 }, 150, ["Lunch", "Breakfast"]);
-    expect(mocks.setDoc.mock.calls[0][1].nutritionProfile.mealSections).toEqual(["Lunch", "Breakfast"]);
+    await saveMealSectionOrder("uid", ["Lunch", "Breakfast"]);
+    expect(mocks.setDoc).toHaveBeenCalledWith({ path: "users/uid" }, { nutritionProfile: { mealSections: ["Lunch", "Breakfast"] } }, { merge: true });
+  });
+  it("deletes and restores a slot by updating only the account preference", async () => {
+    await setMealSectionRemoved("uid", "Snack 3", true);
+    await setMealSectionRemoved("uid", "Snack 3", false);
+    expect(mocks.setDoc).toHaveBeenNthCalledWith(1, { path: "users/uid" }, { nutritionProfile: { removedMealSections: arrayUnion("Snack 3") } }, { merge: true });
+    expect(mocks.setDoc).toHaveBeenNthCalledWith(2, { path: "users/uid" }, { nutritionProfile: { removedMealSections: arrayRemove("Snack 3") } }, { merge: true });
+    expect(mocks.batch.commit).not.toHaveBeenCalled();
   });
   it("gives new items creation metadata and current meal time without altering their date", async () => {
     const { id: _id, ...payload } = meal();
