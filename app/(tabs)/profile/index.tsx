@@ -1507,10 +1507,10 @@ function ProfileContent() {
     ? bodyCompositionHistory.slice(0, 8)
     : bodyCompositionHistory.slice(0, 3);
   const entitlement = useEntitlement(!!uid, uid);
-  const openEditor = (section: ProfileEditor, focus?: string) => {
-    setEditorError(null);
   const username = sharing.uid === uid ? sharing.settings.username : "";
   const displayName = username || nickname.trim();
+  const openEditor = (section: ProfileEditor, focus?: string) => {
+    setEditorError(null);
     setAppliedTdeeEstimate(null);
     setEditor({ section, focus, before: buildSnapshot() });
   };
