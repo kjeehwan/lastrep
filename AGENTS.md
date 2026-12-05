@@ -73,6 +73,9 @@ Use these levels during planning and final PR review:
 - Submit EAS cloud builds without waiting. Save the build ID and verification
   checkpoint, give the user the build link and ask them to report completion.
   Do not repeatedly poll or send queue updates unless explicitly asked to monitor.
+- Use the [local storage workflow](docs/local-production-builds.md#local-storage-workflow)
+  for production AABs and disposable QA sessions. Close completed sessions and
+  verify the release archive before removing generated build files.
 - Keep this file short and durable. Detailed design rules, audit findings,
   backlogs and temporary checkpoints belong in `docs/`; link instead of duplicating.
   Do not add credentials, personal identifiers or transient process details here.

@@ -81,9 +81,10 @@ An actual AAB build remains a separate user-authorized step.
    a dev environment is suitable for production.
 4. Run `npm.cmd run postinstall` to apply the current compatibility patches. Do not run
    clean prebuild over this manually maintained native project.
-5. Verify signing as above, then use `:app:bundleProdRelease` without `--dry-run`
-   only when the build is authorized. Do not restrict architectures merely to
-   speed up a production release.
+5. Verify signing as above. Once the build is authorized, launch it with the
+   [local storage workflow](#local-storage-workflow), which runs
+   `:app:bundleProdRelease` for all configured architectures. Give the user the
+   log path and wait for them to report completion.
 6. Validate the resulting AAB's signature, package, version, non-debuggable
    manifest, SDKs, production configuration and required native patches. Archive
    the AAB with its R8 mapping, source/build details and checksums. Native runtime
@@ -94,3 +95,78 @@ EAS cloud builds retain Expo's credentials injection and remote version handling
 checks during a real local release.
 
 Reference: [Expo local production guide](https://docs.expo.dev/guides/local-app-production/).
+
+## Local storage workflow
+
+Run `npm.cmd run storage -- report` from any Lastrep checkout to see free space,
+large entries under the primary checkout's `.dev-tools`, and managed build or QA
+files awaiting review. Sizes are sums of file lengths, so sparse files and
+hardlinks can make them larger than the space a deletion would recover.
+
+### Build and archive
+
+Reuse a dedicated release Git worktree directly under the primary checkout's
+`.dev-tools`. From that worktree, after the normal production preflight and
+with the production environment still loaded, run these PowerShell commands
+with the intended version code. The first build can use an operator estimate
+with `--estimate-gib`; later builds use the largest recorded increase on the
+same volume. The default extra reserve is 2 GiB and can be changed with
+`--reserve-gib`.
+
+```powershell
+npm.cmd run storage -- preflight
+npm.cmd run storage -- build --version $versionCode
+```
+
+The build command repeats the disk preflight, prints Gradle output, and writes
+a live log at `.dev-tools/local-builds/<version>/build-<attempt>.log` in the
+primary checkout. The user can follow the absolute path printed by the
+launcher with `Get-Content -LiteralPath $logPath -Tail 30 -Wait`. Wait for their
+completion report before reviewing the AAB. The launcher records the largest
+observed drop in free space on the checkout's volume, sampled every five seconds.
+This measures the volume, so other writes or deletions on that volume can
+affect the estimate.
+
+After the build and the packaged-content review in step 6, run the finalizer
+from the same worktree with the same version. Set `$bundletoolJar` to the local
+bundletool JAR path. Add `--dry-run` to see the cleanup targets before committing
+to cleanup.
+
+```powershell
+npm.cmd run storage -- finish --version $versionCode --bundletool $bundletoolJar --verified-content
+```
+
+The finalizer verifies the signature, upload certificate, bundle structure,
+package, version and debug flag. It writes the AAB, R8 mapping, build log,
+source commit, and SHA-256 checksums under `.dev-tools/releases`. For an
+intentionally dirty release worktree, archive the source patch and added files
+as part of the source record. Continue recording the production configuration,
+native patch checks and Play-installed review required by the release procedure.
+
+After checking the archived hashes, the finalizer removes only the release
+worktree's `android/app/build` and `android/app/.cxx`. The main checkout's
+development cache and shared dependencies stay available. The build log and
+failed outputs remain available for inspection after a build failure. Retry a
+failed version with the same command to create a new attempt log. If a machine
+shutdown leaves a build lock, check the PID in the lock and confirm Gradle has
+stopped before clearing it. A normal command failure releases the lock.
+
+### Disposable QA
+
+Create a folder for a QA session before generating test APKs, diagnostics, or
+disposable emulator state. The following commands use a representative name.
+
+```powershell
+npm.cmd run storage -- qa-start --session android-layout-check
+npm.cmd run storage -- qa-close --session android-layout-check
+npm.cmd run storage -- qa-close --session android-layout-check --apply
+```
+
+Put disposable files in the printed session folder's `tmp` directory. Put the
+screenshots, logs, and reusable profile definitions that need to survive the
+session in its `evidence` directory. Close the session's emulator, build and
+capture processes before applying cleanup. The command without `--apply`
+previews the temporary files that would be removed. The command with it
+removes the temporary directory and keeps the evidence. For older files
+outside a managed session, use the report to identify them before reviewing
+whether they are still needed.

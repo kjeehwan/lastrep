@@ -14,6 +14,8 @@
     "verify:android-native": "node scripts/verify-android-native.js",
     "generate:wordmarks": "node scripts/wordmark-assets.js",
     "clean:dev-artifacts": "node scripts/clean-dev-artifacts.js",
+    "storage": "node scripts/local-storage.cjs",
+    "test:storage": "node --test scripts/local-storage-check.cjs",
     "start:dev-client": "node scripts/start-dev-client-android.js",
     "start:dev-client:android": "node scripts/start-dev-client-android.js",
     "start:dev-client:clear": "node scripts/start-dev-client-android.js --clear",
