@@ -3274,6 +3274,7 @@ export default function WorkoutLog() {
         onRestDay={() => setWorkoutView("choices")}
         onStandalone={() => switchWorkoutPath("single", { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0, programLink: null })}
         onRoutines={openRoutineLibrary}
+        onHistory={() => router.navigate({ pathname: "/(tabs)/home", params: { openWorkoutHistory: "1" } })}
         onWorkout={(routine, link, reviewedDraft) => switchWorkoutPath(programDraftSlot(link.runId,link.ordinal), reviewedDraft??programRoutineDraft(routine, link, () => `${Date.now()}-${Math.random().toString(16).slice(2)}`))}
         onCreateRoutine={async (program, day) => {
           await switchWorkoutPath(`builder:${program.id}:${day}`, { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0,
