@@ -38,7 +38,7 @@ import { AdaptiveModalCard } from "../../src/ui/AdaptiveModalCard";
 import { normalizeBodyCompositionHistory } from "../../src/bodyComposition/normalizeBodyCompositionHistory";
 import { USER_BODY_COMPOSITION_FIELD, type BodyCompositionHistoryEntry } from "../../src/contracts/bodyComposition";
 import { formatEffort, resolveEffortScale, type EffortScale } from "../../src/workouts/effortScale";
-import { Href, Redirect, useFocusEffect, useIsFocused, usePathname, useRouter } from "expo-router";
+import { Href, Redirect, useFocusEffect, useIsFocused, useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { onAuthStateChanged } from "firebase/auth";
 import {
   updateDoc,
@@ -212,6 +212,7 @@ function Home() {
   const [info, setInfo] = useState<{ title: string; message?: string } | null>(null);
   const showAppAlert = (title: string, message?: string) => setInfo({ title, message });
   const router = useRouter();
+  const { openWorkoutHistory } = useLocalSearchParams<{ openWorkoutHistory?: string }>();
   const trendsRef = useRef<HomeTrendHandle>(null);
   const [redirectTo, setRedirectTo] = useState<Href | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -293,6 +294,13 @@ function Home() {
   const entitlement = useEntitlement(authReady, uid);
   const focused = useIsFocused();
   const pathname = usePathname();
+  useEffect(() => {
+    if (!focused || pathname !== "/home" || !authReady || !uid || openWorkoutHistory !== "1") return;
+    const calendar = calendarRef.current;
+    if (!calendar) return;
+    calendar.open();
+    router.setParams({ openWorkoutHistory: undefined });
+  }, [authReady, focused, openWorkoutHistory, pathname, router, uid]);
   useStartupReady(Boolean(authReady && uid && profileDataLoaded && homeContextLoaded && healthSyncStatusLoaded), 8000, focused && pathname === "/home");
   const nowMs = useNow(60_000);
   const today = toDateKey(new Date(nowMs));

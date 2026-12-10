@@ -3289,6 +3289,7 @@ export default function WorkoutLog() {
         onRoutines={openRoutineLibrary}
         onAssistantDraft={showAssistantDraftEntry ? () => router.push("/workout/assistant-draft") : undefined}
         assistantDraftPending={assistantDraftStatus.uid === assistantDraftWatchUid && assistantDraftStatus.pending}
+        onHistory={() => router.navigate({ pathname: "/(tabs)/home", params: { openWorkoutHistory: "1" } })}
         onWorkout={(routine, link, reviewedDraft) => switchWorkoutPath(programDraftSlot(link.runId,link.ordinal), reviewedDraft??programRoutineDraft(routine, link, () => `${Date.now()}-${Math.random().toString(16).slice(2)}`))}
         onCreateRoutine={async (program, day) => {
           await switchWorkoutPath(`builder:${program.id}:${day}`, { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0,
