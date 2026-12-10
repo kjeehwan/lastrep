@@ -8,7 +8,7 @@ const script = await readFile(new URL("./consent-client.js", import.meta.url), "
 
 test("an expired consent page sends the user back to the assistant instead of submitting again", async () => {
   const handlers = new Map();
-  const status = {};
+  const status = { scrollIntoView() { this.revealed = true; } };
   const control = { value: "new" };
   const form = {
     querySelector: () => control,
@@ -38,4 +38,5 @@ test("an expired consent page sends the user back to the assistant instead of su
   await handlers.get("submit")({ preventDefault() {} });
   assert.equal(requests, 0);
   assert.match(status.textContent, /expired.*Connect beside Lastrep in Claude/);
+  assert.equal(status.revealed, true);
 });

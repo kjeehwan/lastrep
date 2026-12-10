@@ -33,10 +33,15 @@ function renderActions() {
   cancelButtons.forEach(button => { button.disabled = busy; });
 }
 
+function showError(message) {
+  status.textContent = message;
+  status.scrollIntoView({ block: "nearest" });
+}
+
 function start(message) {
   if (busy) return false;
   if (Date.now() >= sessionExpiresAt) {
-    status.textContent = expiredMessage;
+    showError(expiredMessage);
     return false;
   }
   busy = true;
@@ -96,7 +101,7 @@ signIn.addEventListener("submit", async event => {
     status.textContent = "";
   } catch (error) {
     identity = undefined;
-    status.textContent = error.message;
+    showError(error.message);
   } finally {
     finish();
     if (!consent.hidden) consent.querySelector('input[value="new"]').focus();
@@ -118,7 +123,7 @@ consent.addEventListener("submit", async event => {
     const callback = await link("/link/approve", { routineId });
     location.assign(callback.redirect);
   } catch (error) {
-    status.textContent = error.message;
+    showError(error.message);
     finish();
   }
 });
@@ -129,7 +134,7 @@ async function cancel() {
     const callback = await link("/link/cancel");
     location.assign(callback.redirect);
   } catch (error) {
-    status.textContent = error.message;
+    showError(error.message);
     finish();
   }
 }

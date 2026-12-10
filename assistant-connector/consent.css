@@ -97,7 +97,7 @@ button:disabled { opacity: .6; cursor: default; }
 details { margin-bottom: 1rem; }
 summary { cursor: pointer; padding-block: .35rem; font-weight: 600; }
 details p { margin: .25rem 0 0; }
-#status { margin: .75rem 0; color: var(--ink); overflow-wrap: anywhere; }
+#status { margin: .75rem 0; color: var(--ink); overflow-wrap: anywhere; scroll-margin-block: .5rem; }
 #status:empty { display: none; }
 .actions { display: grid; gap: .625rem; }
 .actions button { min-width: 0; }
