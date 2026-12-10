@@ -1,5 +1,5 @@
 import { applicationId } from "expo-application";
-import { collection, doc, getDocFromServer, onSnapshot, runTransaction, serverTimestamp, type DocumentSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot, runTransaction, serverTimestamp, type DocumentSnapshot } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { auth, db } from "../config/firebaseConfig";
 import { parseSharedWorkoutPlan, type SharedWorkoutPlan } from "../sharing/sharingContract";
@@ -80,18 +80,19 @@ export function assistantDraftRoutineName(draft: Pick<AssistantRoutineDraft, "or
   return draft.original ? `${draft.plan.title} (assistant draft)` : draft.plan.title;
 }
 
-export function assistantDraftChanges({ original, plan, exerciseIds }: AssistantRoutineDraft) {
-  if (!original) return [];
+export function assistantDraftChanges({ original, plan, exerciseIds }: AssistantRoutineDraft, previous?: AssistantRoutineDraft) {
+  const baseline = previous?.plan ?? original;
+  if (!baseline) return [];
   const formatRest = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
     const remainder = seconds % 60;
     return [minutes ? `${minutes} min` : "", remainder || !minutes ? `${remainder} sec` : ""].filter(Boolean).join(" ");
   };
-  const originalIds = original.exercises.map((_, index) => `exercise-${index + 1}`);
-  const matches = original.exercises.map((exercise, index) => exerciseIds
-    ? exerciseIds.indexOf(originalIds[index])
+  const baselineIds = previous ? previous.exerciseIds : baseline.exercises.map((_, index) => `exercise-${index + 1}`);
+  const matches = baseline.exercises.map((exercise, index) => exerciseIds && baselineIds
+    ? exerciseIds.indexOf(baselineIds[index])
     : plan.exercises.findIndex(item => item.name === exercise.name));
-  const changes = original.exercises.flatMap((exercise, index) => {
+  const changes = baseline.exercises.flatMap((exercise, index) => {
     const next = plan.exercises[matches[index]];
     const label = exercise.name.replace(/ \(custom\)$/, "");
     const key = `original-${index}`;
@@ -111,7 +112,7 @@ export function assistantDraftChanges({ original, plan, exerciseIds }: Assistant
   if (retained.some((index, order) => order > 0 && retained[order - 1] > index)) {
     changes.unshift({ index: "order", label: "Exercise order", detail: "Reordered" });
   }
-  if (original.title !== plan.title) changes.unshift({ index: "title", label: "Routine name", detail: `${original.title} → ${plan.title}` });
+  if (baseline.title !== plan.title) changes.unshift({ index: "title", label: "Routine name", detail: `${baseline.title} → ${plan.title}` });
   return changes;
 }
 
@@ -145,7 +146,7 @@ function requireReviewAccount(uid: string) {
   }
 }
 
-export type AssistantConnectionStatus = { available: boolean; linkingEnabled: boolean; connected: boolean };
+export type AssistantConnectionStatus = { available: boolean; linkingEnabled: boolean; connected: boolean; expired?: boolean };
 
 export async function assistantConnection(uid: string, action: "status" | "enable" | "disconnect" = "status"): Promise<AssistantConnectionStatus> {
   const account = auth.currentUser;
@@ -192,12 +193,17 @@ function readDraft(value: unknown): AssistantRoutineDraft | null {
   };
 }
 
-export async function loadAssistantDraft(uid: string): Promise<AssistantRoutineDraft | null> {
+export function watchAssistantDraft(uid: string, onDraft: (draft: AssistantRoutineDraft | null, weightUnit: "kg" | "lbs") => void, onError: () => void) {
   requireReviewAccount(uid);
-  const profile = await getDocFromServer(doc(db, "users", uid));
-  requireReviewAccount(uid);
-  if (!profile.exists() || profile.get("profilePhotoDeletionStartedAt")) throw new Error("The account is unavailable.");
-  return readDraft(profile.get(draftField));
+  return onSnapshot(doc(db, "users", uid), { includeMetadataChanges: true }, profile => {
+    if (auth.currentUser?.uid !== uid || profile.metadata.fromCache || profile.metadata.hasPendingWrites) return;
+    try {
+      if (!profile.exists() || profile.get("profilePhotoDeletionStartedAt")) throw new Error("The account is unavailable.");
+      onDraft(readDraft(profile.get(draftField)), profile.get("weightUnit") === "lbs" ? "lbs" : "kg");
+    } catch {
+      onError();
+    }
+  }, onError);
 }
 
 export class AssistantDraftChangedError extends Error {}

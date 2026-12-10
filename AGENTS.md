@@ -57,6 +57,8 @@ Use these levels during planning and final PR review:
 - Distinguish code inspection, unit tests, emulator checks, phone review,
   deployment and production verification. Report skipped/unverified work and
   remaining uncertainty. Passing CI or user LGTM covers only the reviewed scope.
+- For first-use flows that leave Lastrep, follow the [handoff review in the design guide](docs/training-notebook-design.md#first-use-flows-that-leave-lastrep).
+  Validate the full path from a clean start before calling the flow ready.
 - Changes to data collection, sharing, retention or provider transfers need a
   review of `doc/privacy.md`, hosted policies and relevant Play declarations.
 - Before a new production AAB, follow the fresh Expo Doctor preflight and

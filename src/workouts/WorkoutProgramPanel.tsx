@@ -26,6 +26,7 @@ type Props = { effortScale?: "rpe" | "rir"; uid: string; data: Programs; routine
   managerRequest?: {programId?:string;action?:"library"|"create"|"start";token:number}|null;
   onManagerOpened?: () => void;
   onResume: () => void; onStandalone: () => Promise<void>; onStandaloneRoutine: () => Promise<void>; onRoutines: () => void;
+  onAssistantDraft?: () => void; assistantDraftPending?: boolean;
   onRestDay: () => void;
   onWorkout: (routine: Routine, link: ProgramLink, draft?:Record<string,unknown>) => Promise<void>;
   onCreateRoutine: (program: ProgramRecord, day: number) => Promise<void> };
@@ -175,6 +176,7 @@ export function WorkoutProgramPanel(props: Props) {
       {active ? row("Continue program", `${active.name} · Day ${continueDay?.dayNumber ?? ordinal % active.days.length + 1}${continueDay?.status === "completed" ? " · Completed" : continueDay?.status === "skipped" ? " · Skipped" : ""}`, () => void execute(continueProgram), !props.hasDraft) : null}
       {row("Start workout", "Log exercises now. A routine is optional.", () => void execute(props.onStandalone), !props.hasDraft && !active)}
       {row("Create routine", "Save exercises you plan to repeat", () => void execute(props.onStandaloneRoutine))}
+      {props.onAssistantDraft ? row("Draft with Claude", props.assistantDraftPending ? "Draft ready to review" : "Create or revise a routine with Claude", props.onAssistantDraft) : null}
       {row("Create program", "Schedule routines and rest days", newProgram)}
       {row("My routines", "View saved routines", props.onRoutines)}
       {row("My programs", props.data.programs.length ? `${props.data.programs.length} saved` : "Your saved programs", () => setPage("library"))}

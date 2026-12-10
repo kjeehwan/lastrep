@@ -163,7 +163,8 @@ export function createStore(db, { requirePilotOpen = false } = {}) {
       const [link, profile, permission] = await tx.getAll(connection(uid), user(uid), permit(uid));
       const available = activeProfile(profile) && permission.get("enabled") === true && await pilotOpen(tx, uid);
       const enabled = available && linkingEnabled(permission);
-      return { available, linkingEnabled: enabled, connected: enabled && active(link.data()) };
+      const connected = enabled && active(link.data());
+      return { available, linkingEnabled: enabled, connected, ...(enabled && !connected && link.get("expiresAt") ? { expired: true } : {}) };
     });
   }
 

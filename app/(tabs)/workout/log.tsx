@@ -12,7 +12,7 @@ import { ProgressionSettingsSheet } from "../../../src/workouts/workoutLog/Progr
 import { useProgressionPreferences } from "../../../src/workouts/workoutLog/useProgressionPreferences";
 import { normalizeProgressionPreferences } from "../../../src/workouts/performanceProgression";
 import { WorkoutProgramPanel } from "../../../src/workouts/WorkoutProgramPanel";
-import { useAssistantDraftAvailability } from "../../../src/workouts/assistantDraftReview";
+import { useAssistantDraftAvailability, watchAssistantDraft } from "../../../src/workouts/assistantDraftReview";
 import { useWorkoutPrograms } from "../../../src/workouts/useWorkoutPrograms";
 import { programContinueOrdinal, programOccurrence, dateKey as programDateKey, normalizeProgramLink, type ProgramLink, type ProgramRecord } from "../../../src/workouts/programFlow";
 import { saveLinkedWorkout, saveProgram } from "../../../src/workouts/programStore";
@@ -372,6 +372,24 @@ export default function WorkoutLog() {
   const [programManagerRequest,setProgramManagerRequest] = useState<{programId?:string;action?:"library"|"create"|"start";token:number}|null>(null);
   const [workoutViewState, setWorkoutView] = useState<"choices" | "editor">("choices");
   const workoutView = routerParams.guideEntry ? "choices" : workoutViewState;
+  const showAssistantDraftEntry = assistantDraftAvailable && !routineBuilderMode && workoutView === "choices";
+  const assistantDraftWatchUid = showAssistantDraftEntry && isFocused ? activeUid : null;
+  const [assistantDraftStatus, setAssistantDraftStatus] = useState({ uid: assistantDraftWatchUid, pending: false });
+  if (assistantDraftStatus.uid !== assistantDraftWatchUid) {
+    setAssistantDraftStatus({ uid: assistantDraftWatchUid, pending: false });
+  }
+  useEffect(() => {
+    if (!assistantDraftWatchUid || auth.currentUser?.uid !== assistantDraftWatchUid) return;
+    let current = true;
+    const report = (pending: boolean) => {
+      if (!current) return;
+      setAssistantDraftStatus(status => status.uid === assistantDraftWatchUid && status.pending !== pending
+        ? { ...status, pending }
+        : status);
+    };
+    const stop = watchAssistantDraft(assistantDraftWatchUid, draft => report(draft?.status === "pending"), () => report(false));
+    return () => { current = false; stop(); };
+  }, [assistantDraftWatchUid, auth]);
   useEffect(() => {
     if (!routerParams.guideEntry) return;
     const task = scheduleAfterInteractions(() => {
@@ -3263,17 +3281,14 @@ export default function WorkoutLog() {
             scrollEventThrottle={16}
           >
       <WorkoutGuideNotes facts={{ programCompleted: displayedProgramDay?.status === "completed", programRest: displayedProgramDay?.type === "rest", hasCompletedSet: exercises.some(exercise => exercise.sets.some(set => set.done)), hasDraft: Object.keys(savedDrafts).length > 0, hasProgram: Boolean(programs.active), choices: workoutView === "choices", hasExercises: exercises.length > 0, builder: routineBuilderMode, routineLoaded: Boolean(lastAppliedRoutineId), workoutSaved: Boolean(appGuide?.state.events.includes("workout-saved")), routineSaved: Boolean(appGuide?.state.events.includes("routine-saved")), planApplied: guidanceApplied, planReady: Boolean(todayGuidance) && !guidanceStale }} />
-      {assistantDraftAvailable && !routineBuilderMode ? (
-        <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={() => router.push("/workout/assistant-draft")}>
-          <Text style={styles.secondaryText}>Review assistant draft</Text>
-        </TouchableOpacity>
-      ) : null}
       {activeUid ? <WorkoutProgramPanel effortScale={effortScale} key={activeUid} managerRequest={programManagerRequest ?? (routerParams.programAction ? {action:routerParams.programAction === "create" ? "create" : routerParams.programAction === "start" ? "start" : "library",programId:routerParams.sharedProgramId,token:0} : null)} onManagerOpened={() => { setProgramManagerRequest(null); if(routerParams.programAction)router.setParams({programAction:"",sharedProgramId:""}); }} uid={activeUid} data={workoutView === "choices" || programLink?.programId === programs.activeId ? programs : { ...programs, active: null, run: null }} routines={routines} choices={workoutView === "choices"} hasDraft={Object.keys(savedDrafts).length>0}
         onStandaloneRoutine={() => switchWorkoutPath("builder:routine", { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0, routineBuilderMode: true, routineBuilderReturnSlot: routineBuilderReturnSlot ?? (workoutSlot === "builder:routine" ? "single" : workoutSlot), programLink: null })}
         onResume={() => void openSavedDrafts()}
         onRestDay={() => setWorkoutView("choices")}
         onStandalone={() => switchWorkoutPath("single", { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0, programLink: null })}
         onRoutines={openRoutineLibrary}
+        onAssistantDraft={showAssistantDraftEntry ? () => router.push("/workout/assistant-draft") : undefined}
+        assistantDraftPending={assistantDraftStatus.uid === assistantDraftWatchUid && assistantDraftStatus.pending}
         onWorkout={(routine, link, reviewedDraft) => switchWorkoutPath(programDraftSlot(link.runId,link.ordinal), reviewedDraft??programRoutineDraft(routine, link, () => `${Date.now()}-${Math.random().toString(16).slice(2)}`))}
         onCreateRoutine={async (program, day) => {
           await switchWorkoutPath(`builder:${program.id}:${day}`, { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0,

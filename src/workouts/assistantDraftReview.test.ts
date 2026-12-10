@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { AssistantRoutineDraft } from "./assistantDraftContract";
-import { assistantDraftChanges, finishAssistantDraftReview } from "./assistantDraftReview";
+import { assistantDraftChanges, finishAssistantDraftReview, watchAssistantDraft } from "./assistantDraftReview";
 
 const mock = vi.hoisted(() => {
   vi.stubGlobal("__DEV__", true);
-  return { current: undefined as AssistantRoutineDraft | undefined, set: vi.fn(), update: vi.fn() };
+  return { current: undefined as AssistantRoutineDraft | undefined, set: vi.fn(), update: vi.fn(), watch: vi.fn() };
 });
 vi.mock("expo-application", () => ({ applicationId: "com.kjeehwan.lastrep.dev" }));
 vi.mock("../config/firebaseConfig", () => {
@@ -15,6 +15,7 @@ vi.mock("firebase/firestore", () => ({
   doc: (base: unknown, ...parts: string[]) => parts.length ? parts.join("/") : `${base}/generated`,
   collection: (base: string, name: string) => `${base}/${name}`,
   serverTimestamp: () => "server-time",
+  onSnapshot: mock.watch,
   runTransaction: async (_db: unknown, operation: (transaction: unknown) => Promise<unknown>) => operation({
     get: async () => ({ exists: () => true, get: (field: string) => field === "assistantRoutineDraft" ? mock.current : undefined }),
     set: mock.set,
@@ -33,6 +34,27 @@ beforeEach(() => {
   mock.current = { draftId: "draft", revision: 2, status: "pending", original: null, plan, exerciseIds: ["exercise-1"] };
   mock.set.mockClear();
   mock.update.mockClear();
+  mock.watch.mockClear();
+});
+
+it("shows live draft revisions only after Firestore confirms them", () => {
+  const onDraft = vi.fn();
+  const onError = vi.fn();
+  watchAssistantDraft("owner", onDraft, onError);
+  const receive = mock.watch.mock.calls[0][2];
+  const snapshot = {
+    exists: () => true,
+    get: (field: string) => field === "assistantRoutineDraft" ? mock.current : field === "weightUnit" ? "lbs" : undefined,
+  };
+  receive({ ...snapshot, metadata: { fromCache: true, hasPendingWrites: false } });
+  receive({ ...snapshot, metadata: { fromCache: false, hasPendingWrites: true } });
+  expect(onDraft).not.toHaveBeenCalled();
+  receive({ ...snapshot, metadata: { fromCache: false, hasPendingWrites: false } });
+  expect(onDraft).toHaveBeenCalledWith(mock.current, "lbs");
+  mock.current = { ...mock.current!, revision: 3 };
+  receive({ ...snapshot, metadata: { fromCache: false, hasPendingWrites: false } });
+  expect(onDraft).toHaveBeenLastCalledWith(mock.current, "lbs");
+  expect(onError).not.toHaveBeenCalled();
 });
 
 it("saves a new draft under its proposed name and leaves an already-reviewed revision alone", async () => {

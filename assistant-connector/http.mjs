@@ -1,8 +1,8 @@
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
-import { consentPage, consentScript } from "./consent.mjs";
-import { createFlows } from "./flows.mjs";
+import { consentAssets, consentPage, consentScript, consentStyles } from "./consent.mjs";
+import { consentSessionSeconds, createFlows } from "./flows.mjs";
 import { createRoutineServer, routineIdSchema, scope } from "./routines.mjs";
 import { grantSeconds, hash, InactiveGrant, InvalidFlow, secretPattern } from "./store.mjs";
 
@@ -22,7 +22,7 @@ const verifierPattern = /^[a-zA-Z0-9._~-]{43,128}$/;
 const bearer = req => req.headers.authorization?.match(/^Bearer ([a-zA-Z0-9_.-]+)$/i)?.[1];
 const cookie = req => req.headers.cookie?.split(/;\s*/).find(pair => pair.startsWith("__session="))?.slice(10);
 const sessionCookie = "__session=";
-const csrfCookieOptions = "Path=/; Max-Age=300; HttpOnly; SameSite=Strict";
+const csrfCookieOptions = `Path=/; Max-Age=${consentSessionSeconds}; HttpOnly; SameSite=Strict`;
 
 async function readBody(req, contentType, limit) {
   if (req.headers["content-type"]?.split(";", 1)[0] !== contentType) throw new InvalidFlow();
@@ -125,12 +125,17 @@ export function createHandler({ origin, firebaseApiKey, flowSecret, store, auth,
           res.setHeader("Set-Cookie", `${sessionCookie}${browser}; ${issueCookie}`);
           return res.writeHead(200, {
             "Content-Type": "text/html; charset=utf-8",
-            "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
           }).end(consentPage(id, firebaseApiKey, client.name, pilot));
         }
         if (pathname === "/consent.js") {
           return res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(consentScript);
         }
+        if (pathname === "/consent.css") {
+          return res.writeHead(200, { "Content-Type": "text/css; charset=utf-8" }).end(consentStyles);
+        }
+        const asset = consentAssets.get(pathname);
+        if (asset) return res.writeHead(200, { "Content-Type": asset.type, "Cache-Control": "public, max-age=86400" }).end(asset.body);
         if (pathname === "/link/routines") return json(200, { routines: await store.listRoutines(await authUid(req)) });
         if (pathname === "/link/status") return json(200, await store.connectionStatus(await authUid(req, false)));
       }

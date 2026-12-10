@@ -1,6 +1,6 @@
 # Assistant connector staging
 
-The staging connector lets ChatGPT read one selected Lastrep routine and propose
+The original staging trial let ChatGPT read one selected Lastrep routine and propose
 exercise removals or rest changes in a draft. The user reviews the result in
 Workout → Review assistant draft, then saves it as a separate routine or
 discards it. The staging test uses disposable accounts and synthetic routines.
@@ -60,15 +60,13 @@ describe the client identity.
 
 The consent page names the requesting provider. Lastrep keeps one active
 assistant connection per account. Linking a second provider replaces the
-current grant. The review screen uses **Disconnect assistant** for either
-provider.
+current grant. The Claude connection screen uses **Disconnect Claude**.
 
-Open **Workout → Review assistant draft** in Lastrep and choose **Enable
-assistant linking** before signing in at the assistant’s consent page. This
-records consent for the current disclosure version. At the provider-specific
-page, choose a routine and select **Share selected routine**. Lastrep checks
-the consent version for listing routines, approving and exchanging OAuth
-codes, and accessing data with a grant.
+The current Claude setup starts from **Workout → Draft with Claude → Set up
+Claude**. Earlier staging builds used **Review assistant draft → Enable
+assistant linking**. Starting setup records consent for the current disclosure
+version. Lastrep checks that version when listing routines, approving and
+exchanging OAuth codes, and accessing data with a grant.
 
 ## Verify locally
 
@@ -180,6 +178,36 @@ build, Workout and the direct review route require server-confirmed values of
 invitation. Admins manage both documents. The app offers to copy the connector
 URL after linking is enabled. Accounts that only use Google sign-in need a
 separate connector sign-in flow before they can participate.
+
+The current Android flow starts at **Workout → Draft with Claude**, below **Create routine**.
+The menu row shows when a draft is ready to review. **Set up Claude** enables
+linking and shows the shortest path from Claude's **Settings → Connectors →
+Lastrep → Connect**. The link and browser setup are available under **Lastrep
+is missing**. **Lastrep is listed without Connect** explains the connected
+tool count and gives a draft request to try in chat. Back closes the open help
+before leaving the page. The hosted permission page asks what to share. If the
+five-minute setup request expires, it directs the user back to Connect in their
+assistant. Lastrep shows draft examples after connecting. The pilot Android phone
+showed the profile icon opening **Settings → Connectors → + → Add custom
+connector**, and listed the existing Lastrep connector added on the web.
+Opening the add screen on that account showed the one-connector limit for Claude
+Free. A fresh installation still needs a Claude account with a free slot.
+The Lastrep-hosted form shows two choices after sign-in. Starting a draft keeps
+saved routines private.
+Sharing uses a single routine selected by the user. Both use the same scoped
+grant and explicit approval as previous versions.
+
+Review with an unfamiliar user from **Workout**, using the on-screen wording
+alone. Cover first-time setup in the Claude app, the browser fallback, a
+connector already listed with no active grant, cancel and reconnect, a new
+draft's revision and save, and editing one shared routine while preserving the
+original. Record actual Claude and local fixture checks separately.
+
+The draft screen listens for server-confirmed revisions on the signed-in
+profile while the screen is focused. It surfaces incoming edits without a
+manual refresh and checks connection status when the app returns to the
+foreground. The optional expiry flag distinguishes an expired grant from
+first-time setup. Saving still checks the revision in a transaction.
 
 `firebase.assistant-pilot.json` isolates the connector in its own Functions
 codebase and Hosting site on the existing `lastrep-ebac5` project. The hosted

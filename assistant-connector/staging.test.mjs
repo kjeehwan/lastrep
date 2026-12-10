@@ -77,6 +77,12 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     return origin;
   }
   const origin = await start(0);
+  const logo = await fetch(origin + "/consent-assets/wordmark.svg");
+  assert.equal(logo.headers.get("content-type"), "image/svg+xml");
+  assert.match(await logo.text(), /^<svg /);
+  const bodyFont = await fetch(origin + "/consent-assets/source-sans-3.ttf");
+  assert.equal(bodyFont.headers.get("content-type"), "font/ttf");
+  assert.ok((await bodyFont.arrayBuffer()).byteLength > 0);
   const resource = origin + "/mcp";
   const post = (path, body, headers = {}) => fetch(origin + path, {
     method: "POST", body: body instanceof URLSearchParams ? body : JSON.stringify(body),
@@ -116,10 +122,13 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     const login = await fetch(origin + "/authorize?" + query);
     if (pilot && client === chatgpt) return login.status;
     assert.equal(login.status, 200);
+    assert.match(login.headers.get("content-security-policy"), /style-src 'self'/);
     const cookie = login.headers.get("set-cookie").split(";")[0];
     const page = await login.text();
     assert.ok(page.includes(`<h1>Connect ${client.name} to Lastrep${pilot ? "" : " staging"}</h1>`));
     assert.ok(page.includes(`For up to one hour, ${client.name} can read the selected routine`));
+    assert.ok(page.includes('name="access" value="new"'));
+    assert.ok(page.includes('name="access" value="saved"'));
     const flow = page.match(/data-flow="([^"]+)"/)[1];
     const approval = { flow, routineId };
     assert.equal((await post("/link/" + action, approval, { origin, authorization })).status, 400);
@@ -363,6 +372,9 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     ] };
     const selectedAccess = await token(await preparePilot(second));
     await rejected(selectedAccess, "create_routine_draft", newInput);
+    await second.user.collection("assistantConnections").doc("current").update({ expiresAt: new Date(Date.now() - 1000) });
+    assert.deepEqual(await status(second), { available: true, linkingEnabled: true, connected: false, expired: true });
+    assert.equal((await call(selectedAccess, "get_routine")).status, 401);
     await unapproved.user.collection("assistantPilot").doc("access").update({ enabled: true });
     await control.update({ testUid: unapproved.user.id });
     assert.equal((await enable(unapproved)).status, 200);

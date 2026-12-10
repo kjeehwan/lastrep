@@ -1226,6 +1226,26 @@ inventory before implementing any relocation.
 - Preferences use the same typography as other screens; lengthy explanation is
   progressively disclosed, not pasted under every button.
 
+### First-use flows that leave Lastrep
+
+- Start from the user's goal and the screen where they can discover the feature.
+  Review every label, instruction, and displayed state in order. For each step,
+  check what the user knows, where the next action happens, what triggers the
+  next screen, and what confirms success. A user needs the action that opens a
+  permission prompt before the instruction to approve it.
+- Use one primary action per step. Put the exact external app, path, and button
+  name where the user needs them. Explain unfamiliar terms only where they help
+  with that step. Keep optional routes and recovery out of the main instructions.
+- Verify from a clean start with a disposable account. Start with the written
+  UI alone and record any off-screen instructions the reviewer needed. Exercise
+  first use, an existing setup awaiting approval, cancellation, return to
+  Lastrep, and the first useful result. Include expiry or retry and another
+  supported task when the feature has multiple paths.
+- Check provider labels and handoffs in the actual supported client. Record
+  which parts used a local simulation. Before expanding access, have someone
+  unfamiliar with the setup complete the flow without coaching and record where
+  they hesitate or take a wrong turn.
+
 ### Charts, body composition and records
 
 - One latest daily body-data point where existing rules require it; date labels
