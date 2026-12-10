@@ -13,7 +13,7 @@ import { showAppDialog } from "../../../src/ui/appDialog";
 import { useNotebook } from "../../../src/ui/notebook/Notebook";
 import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
 import { notebookFonts } from "../../../src/ui/notebook/tokens";
-import { AssistantConnectionPanel, newRoutinePrompt, savedRoutinePrompt, type AssistantConnectionHelp } from "../../../src/workouts/AssistantConnectionPanel";
+import { AssistantConnectionPanel, newRoutinePrompt, savedRoutinePrompt, type AssistantSetup } from "../../../src/workouts/AssistantConnectionPanel";
 import type { AssistantRoutineDraft } from "../../../src/workouts/assistantDraftContract";
 import {
   AssistantDraftChangedError,
@@ -43,15 +43,15 @@ function DraftReview({ uid }: { uid: string }) {
   const [busy, setBusy] = useState<"saved" | "discarded" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [connectionOpen, setConnectionOpen] = useState(false);
-  const [connectionHelp, setConnectionHelp] = useState<AssistantConnectionHelp | null>(null);
+  const [setup, setSetup] = useState<AssistantSetup | null>(null);
   const [connection, setConnection] = useState<AssistantConnectionStatus>();
   const [connectionBusy, setConnectionBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
-  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<{ message: string; prompt: string } | null>(null);
   const [showExamples, setShowExamples] = useState(false);
-  const [sharedRoutineExample, setSharedRoutineExample] = useState(false);
-  const example = sharedRoutineExample ? savedRoutinePrompt : newRoutinePrompt;
+  const mode = connection?.connected ? connection.mode : undefined;
+  const example = mode === "saved" ? savedRoutinePrompt : mode === "new" ? newRoutinePrompt : null;
   const saving = useRef(false);
   const mounted = useRef(false);
   const connectionRequest = useRef(0);
@@ -73,7 +73,7 @@ function DraftReview({ uid }: { uid: string }) {
       const next = await assistantConnection(uid);
       if (current()) {
         setConnection(next);
-        if (next.connected || !next.available) setConnectionHelp(null);
+        if (next.connected || !next.available) setSetup(null);
       }
     } catch {
       if (current()) setConnectionError("Couldn't check the connection. Try again.");
@@ -119,26 +119,26 @@ function DraftReview({ uid }: { uid: string }) {
     };
   }, [uid, attempt, checkConnection, invalidateConnection, isFocused]);
 
-  const backFromConnectionHelp = useCallback(() => {
-    if (!connectionHelp) return false;
-    setConnectionHelp(connectionHelp === "browser" ? "add" : null);
+  const backFromSetup = useCallback(() => {
+    if (!setup) return false;
+    setSetup(setup.alreadyListed ? { method: setup.method } : null);
     return true;
-  }, [connectionHelp]);
+  }, [setup]);
 
   useFocusEffect(useCallback(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       if (saving.current || changingConnection.current) return true;
-      if (backFromConnectionHelp()) return true;
+      if (backFromSetup()) return true;
       if (!connectionOpen) return false;
       setConnectionOpen(false);
       return true;
     });
     return () => back.remove();
-  }, [backFromConnectionHelp, connectionOpen]));
+  }, [backFromSetup, connectionOpen]));
 
   const leave = () => {
     if (saving.current || changingConnection.current) return;
-    if (backFromConnectionHelp()) return;
+    if (backFromSetup()) return;
     if (connectionOpen) { setConnectionOpen(false); return; }
     if (router.canGoBack()) router.back();
     else router.replace("/workout/log");
@@ -184,9 +184,9 @@ function DraftReview({ uid }: { uid: string }) {
     setCopyStatus(null);
     setAttempt(value => value + 1);
   };
-  const copyExample = async () => {
-    const copied = await Clipboard.setStringAsync(example).catch(() => false);
-    if (mounted.current) setCopyStatus(copied ? "Example prompt copied." : "Couldn't copy the prompt. Try again.");
+  const copyExample = async (prompt: string) => {
+    const copied = await Clipboard.setStringAsync(prompt).catch(() => false);
+    if (mounted.current) setCopyStatus({ prompt, message: copied ? "Example message copied." : "Couldn't copy the message. Try again." });
   };
   const changeConnection = async (action: "enable" | "disconnect") => {
     if (changingConnection.current) return;
@@ -209,16 +209,20 @@ function DraftReview({ uid }: { uid: string }) {
   };
   const changes = draft ? assistantDraftChanges(draft, previous) : [];
   const showConnection = assistantDraftConnectionEnabled && (connectionOpen || (draft === null && !connection?.connected));
+  const scrollKey = showConnection ? `connection-${setup?.method ?? "choose"}-${setup?.alreadyListed ? "listed" : "setup"}` : "draft-review";
   const connectionLabel = connection?.connected ? "Connected to Claude" : connection?.expired ? "Reconnect Claude" : "Connect Claude";
   const canReview = !busy && !isOffline && !draftError;
   const examples = (
-    <SettingsSection first title={sharedRoutineExample ? "Revise a shared routine" : "Start a new routine"}>
+    <SettingsSection first title={mode === "saved" ? "Revise the routine you shared" : mode === "new" ? "Start a new routine" : "Ask Claude for a draft"}>
       <View style={{ marginTop: 10, gap: 14 }}>
         <SettingsText>Send your request in Claude. If prompted, tap Allow once. Return here when Claude sends the draft.</SettingsText>
-        <SettingsText>{example}</SettingsText>
-        <SettingsAction label="Copy example message" primary onPress={() => void copyExample()} />
-        {copyStatus ? <SettingsText live>{copyStatus}</SettingsText> : null}
-        <SettingsAction label={sharedRoutineExample ? "Show new routine example" : "Show shared routine example"} onPress={() => { setSharedRoutineExample(value => !value); setCopyStatus(null); }} />
+        {example ? (
+          <>
+            <SettingsText>{example}</SettingsText>
+            <SettingsAction label="Copy example message" primary onPress={() => void copyExample(example)} />
+            {copyStatus?.prompt === example ? <SettingsText live>{copyStatus.message}</SettingsText> : null}
+          </>
+        ) : <SettingsText>If you shared a routine, ask Claude to revise it. To start a new draft, describe the routine you want.</SettingsText>}
       </View>
     </SettingsSection>
   );
@@ -226,13 +230,13 @@ function DraftReview({ uid }: { uid: string }) {
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={[styles.screen, { backgroundColor: colors.canvas }]}>
       <NotebookHeader title={connectionOpen ? "Claude connection" : screenTitle} onBack={leave} disabled={busy !== null || connectionBusy} />
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView key={scrollKey} contentContainerStyle={styles.scroll}>
         <View style={styles.page}>
           {showConnection ? (
-            <AssistantConnectionPanel connection={connection} help={connectionHelp} busy={connectionBusy} checking={checking}
+            <AssistantConnectionPanel connection={connection} setup={setup} busy={connectionBusy} checking={checking}
               error={connectionError} onCheck={() => void checkConnection()}
               onEnable={() => void changeConnection("enable")} onDisconnect={() => void changeConnection("disconnect")}
-              onViewDrafts={() => setConnectionOpen(false)} onHelpChange={setConnectionHelp} />
+              onViewDrafts={() => setConnectionOpen(false)} onSetupChange={setSetup} />
           ) : (
             <>
               {assistantDraftConnectionEnabled ? <SettingsRow

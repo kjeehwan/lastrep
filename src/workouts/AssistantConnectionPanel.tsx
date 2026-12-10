@@ -1,19 +1,17 @@
 import * as Clipboard from "expo-clipboard";
-import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
-import { ChevronRight } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 import { SettingsAction, SettingsSection, SettingsText } from "../settings/SettingsNotebookControls";
 import { showAppDialog } from "../ui/appDialog";
 import { useNotebook } from "../ui/notebook/Notebook";
 import { notebookFonts } from "../ui/notebook/tokens";
-import { assistantDraftPilotEnabled, assistantPilotConnectorUrl, type AssistantConnectionStatus } from "./assistantDraftReview";
+import { assistantPilotConnectorUrl, type AssistantConnectionStatus } from "./assistantDraftReview";
 
-export type AssistantConnectionHelp = "add" | "chat" | "browser";
+export type AssistantSetup = { method: "mobile" | "browser"; alreadyListed?: boolean };
 
 type Props = {
   connection?: AssistantConnectionStatus;
-  help: AssistantConnectionHelp | null;
+  setup: AssistantSetup | null;
   busy: boolean;
   checking: boolean;
   error: string | null;
@@ -21,39 +19,27 @@ type Props = {
   onDisconnect: () => void;
   onCheck: () => void;
   onViewDrafts: () => void;
-  onHelpChange: (help: AssistantConnectionHelp | null) => void;
+  onSetupChange: (setup: AssistantSetup | null) => void;
 };
 
-export const newRoutinePrompt = "Create a 30-minute upper-body routine and send it to Lastrep as a draft.";
-export const savedRoutinePrompt = "Use the saved routine I choose in Lastrep. Shorten it to 35 minutes and send the result back to Lastrep as a draft.";
+export const newRoutinePrompt = "Draft a 30-minute upper-body routine in Lastrep.";
+export const savedRoutinePrompt = "Shorten the routine I shared to 35 minutes and send it back to Lastrep as a draft.";
 
-export function AssistantConnectionPanel({ connection, help, busy, checking, error, onEnable, onDisconnect, onCheck, onViewDrafts, onHelpChange }: Props) {
+export function AssistantConnectionPanel({
+  connection, setup, busy, checking, error, onEnable, onDisconnect, onCheck, onViewDrafts, onSetupChange,
+}: Props) {
   const { colors } = useNotebook();
-  const [feedback, setFeedback] = useState<{ help: AssistantConnectionHelp; text: string } | null>(null);
-  const rowText = { color: colors.ink, fontFamily: notebookFonts.semibold, fontSize: 16, flex: 1 };
-  const row = { minHeight: 48, flexDirection: "row" as const, alignItems: "center" as const, gap: 8 };
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const canSetUp = connection?.available && !connection.connected;
+  const mobile = setup?.method === "mobile";
+  const title = connection?.connected ? "Connected to Claude"
+    : setup?.alreadyListed ? "Lastrep is already listed"
+    : setup ? (mobile ? "Set up in the Claude app" : "Set up in a browser")
+    : connection?.expired ? "Reconnect Claude" : "Connect Claude";
 
-  const openHelp = (next: AssistantConnectionHelp | null) => {
-    setFeedback(null);
-    onHelpChange(next);
-  };
-
-  const copy = async (kind: AssistantConnectionHelp) => {
-    const copied = await Clipboard.setStringAsync(kind === "chat" ? newRoutinePrompt : assistantPilotConnectorUrl).catch(() => false);
-    setFeedback({
-      help: kind,
-      text: copied ? (kind === "chat" ? "Message copied." : "Link copied.") : "Couldn’t copy. Try again.",
-    });
-  };
-
-  const openBrowser = async () => {
-    try {
-      await WebBrowser.openBrowserAsync("https://claude.ai/customize/connectors");
-      onCheck();
-    } catch {
-      setFeedback({ help: "browser", text: "Couldn’t open Claude. Go to claude.ai in your browser." });
-    }
+  const copyLink = async () => {
+    const copied = await Clipboard.setStringAsync(assistantPilotConnectorUrl).catch(() => false);
+    setCopyFeedback(copied ? "Link copied." : "Couldn’t copy the link. Try again.");
   };
 
   const confirmDisconnect = () => showAppDialog({
@@ -65,67 +51,68 @@ export function AssistantConnectionPanel({ connection, help, busy, checking, err
     ],
   });
 
+  const textAction = (label: string, onPress: () => void) => (
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ minHeight: 48, justifyContent: "center" }}>
+      <Text style={{ color: colors.ink, fontFamily: notebookFonts.semibold, fontSize: 16 }}>{label}</Text>
+    </Pressable>
+  );
+  const copyLinkAction = (
+    <>
+      <SettingsAction label="Copy Lastrep link" primary onPress={() => void copyLink()} />
+      {copyFeedback ? <SettingsText live>{copyFeedback}</SettingsText> : null}
+    </>
+  );
+
   return (
-    <SettingsSection first title={connection?.connected ? "Connected to Claude" : connection?.expired ? "Reconnect Claude" : "Connect Claude"}>
+    <SettingsSection first title={title}>
       <View style={{ marginTop: 12, gap: 18 }}>
         {error ? <SettingsText live>{error}</SettingsText> : null}
         {!connection && !error ? <SettingsText live>Checking your connection…</SettingsText> : null}
         {connection && !connection.available ? <SettingsText>Claude linking is unavailable for this account.</SettingsText> : null}
         {canSetUp && !connection.linkingEnabled ? (
           <>
-            <SettingsText>Ask Claude to draft a routine or suggest changes to one you’ve saved. Review the draft in Lastrep before saving.</SettingsText>
+            <SettingsText>Ask Claude for a routine. Review the draft in Lastrep before saving.</SettingsText>
             <SettingsAction label={busy ? "Starting setup…" : "Set up Claude"} primary disabled={busy} onPress={onEnable} />
           </>
         ) : null}
-        {canSetUp && connection.linkingEnabled ? (
+        {canSetUp && connection.linkingEnabled && !setup ? (
           <>
-            <SettingsText>In Claude, open Settings → Connectors and tap Connect beside Lastrep. Sign in to Lastrep, choose what to share, then return here.</SettingsText>
-            <View style={{ borderTopWidth: 1, borderTopColor: colors.rule }}>
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: help === "add" || help === "browser" }} style={row}
-                onPress={() => openHelp(help === "add" || help === "browser" ? null : "add")}>
-                <Text style={rowText}>Lastrep is missing</Text>
-                <ChevronRight size={18} color={colors.muted} style={{ transform: [{ rotate: help === "add" || help === "browser" ? "90deg" : "0deg" }] }} />
-              </Pressable>
-              {help === "add" ? (
-                <View style={{ paddingBottom: 14, gap: 12 }}>
-                  <SettingsText>Copy the link. In Claude’s Connectors, tap + → Add custom connector. Name it Lastrep and paste the link.</SettingsText>
-                  <SettingsAction label="Copy Lastrep link" primary onPress={() => void copy("add")} />
-                  {feedback?.help === "add" ? <SettingsText live>{feedback.text}</SettingsText> : null}
-                  <Pressable accessibilityRole="button" style={row} onPress={() => openHelp("browser")}>
-                    <Text style={rowText}>Set up in a browser</Text>
-                    <ChevronRight size={18} color={colors.muted} />
-                  </Pressable>
-                </View>
-              ) : null}
-              {help === "browser" ? (
-                <View style={{ paddingBottom: 14, gap: 12 }}>
-                  <SettingsText>In Claude on the web, open Customize → Connectors → Add → Custom → Web. Name it Lastrep and paste the link.</SettingsText>
-                  <SettingsText>When asked, choose Sign in now and Use Claude’s published identity.</SettingsText>
-                  <SettingsAction label="Copy Lastrep link" primary onPress={() => void copy("browser")} />
-                  {assistantDraftPilotEnabled ? <SettingsAction label="Open Claude in browser" onPress={() => void openBrowser()} /> : null}
-                  {feedback?.help === "browser" ? <SettingsText live>{feedback.text}</SettingsText> : null}
-                </View>
-              ) : null}
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: help === "chat" }} style={[row, { borderTopWidth: 1, borderTopColor: colors.rule }]}
-                onPress={() => openHelp(help === "chat" ? null : "chat")}>
-                <Text style={rowText}>Lastrep is listed without Connect</Text>
-                <ChevronRight size={18} color={colors.muted} style={{ transform: [{ rotate: help === "chat" ? "90deg" : "0deg" }] }} />
-              </Pressable>
-              {help === "chat" ? (
-                <View style={{ paddingTop: 4, gap: 12 }}>
-                  <SettingsText>A number beside Lastrep in the Claude app means it’s connected. Send a draft request in a Claude chat. If Claude asks for access, tap Connect.</SettingsText>
-                  <SettingsText>{newRoutinePrompt}</SettingsText>
-                  <SettingsAction label="Copy example message" primary onPress={() => void copy("chat")} />
-                  <SettingsText>Return here after Claude sends the draft.</SettingsText>
-                  {feedback?.help === "chat" ? <SettingsText live>{feedback.text}</SettingsText> : null}
-                </View>
-              ) : null}
-            </View>
+            <SettingsText>Where will you set up Claude?</SettingsText>
+            <SettingsAction label="Claude app on this phone" primary onPress={() => onSetupChange({ method: "mobile" })} />
+            <SettingsAction label="Claude in a browser" onPress={() => onSetupChange({ method: "browser" })} />
+          </>
+        ) : null}
+        {canSetUp && connection.linkingEnabled && setup ? (
+          <>
+            {setup.alreadyListed ? (
+              <>
+                <SettingsText>In Claude’s Connectors, tap Connect beside Lastrep. If Lastrep is already connected, go to a Claude chat.</SettingsText>
+                {mobile ? <SettingsText>A number beside Lastrep means it’s connected. If Claude asks for access in chat, tap Connect.</SettingsText> : null}
+              </>
+            ) : mobile ? (
+              <>
+                {copyLinkAction}
+                <SettingsText>In the Claude app, open the menu, tap your profile, then tap Connectors.</SettingsText>
+                <SettingsText>Tap + and choose Add custom connector. Name it Lastrep, paste the link, then tap Add. If you’re back in Connectors, tap Connect beside Lastrep.</SettingsText>
+              </>
+            ) : (
+              <>
+                <SettingsText>On claude.ai, open Customize → Connectors → Add → Custom → Web. Name it Lastrep, then paste or type this link.</SettingsText>
+                <Text selectable style={{ color: colors.ink, fontFamily: notebookFonts.body, fontSize: 16 }}>{assistantPilotConnectorUrl}</Text>
+                {copyLinkAction}
+                <SettingsText>Click Continue through the connection settings. Choose Sign in now and Use Claude’s published identity, then click Add.</SettingsText>
+              </>
+            )}
+            <SettingsText>When asked, sign in with your Lastrep email and password. Choose Start a new routine draft, then Allow new drafts.</SettingsText>
+            <SettingsText>In a Claude chat, send “{newRoutinePrompt}” Tap Allow once if asked. Return here when Claude sends the draft.</SettingsText>
+            {!setup.alreadyListed ? textAction("Already see Lastrep in Claude?", () => onSetupChange({ ...setup, alreadyListed: true })) : null}
+            {textAction("Change setup method", () => onSetupChange(null))}
           </>
         ) : null}
         {connection?.connected ? (
           <>
             <SettingsText>Access lasts up to one hour. Review any draft before saving it to My routines.</SettingsText>
+            {connection.mode === "new" ? <SettingsText>To revise a saved routine, disconnect and reconnect, then choose Share one saved routine.</SettingsText> : null}
             <SettingsAction label="View drafts" primary onPress={onViewDrafts} />
             <SettingsAction label={busy ? "Disconnecting…" : "Disconnect Claude"} destructive disabled={busy} onPress={confirmDisconnect} />
           </>

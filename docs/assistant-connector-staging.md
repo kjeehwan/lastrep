@@ -181,13 +181,15 @@ separate connector sign-in flow before they can participate.
 
 The current Android flow starts at **Workout → Draft with Claude**, below **Create routine**.
 The menu row shows when a draft is ready to review. **Set up Claude** enables
-linking and shows the shortest path from Claude's **Settings → Connectors →
-Lastrep → Connect**. The link and browser setup are available under **Lastrep
-is missing**. **Lastrep is listed without Connect** explains the connected
-tool count and gives a draft request to try in chat. Back closes the open help
-before leaving the page. The hosted permission page asks what to share. If the
-five-minute setup request expires, it directs the user back to Connect in their
-assistant. Lastrep shows draft examples after connecting. The pilot Android phone
+linking and asks whether to set up in the Claude app or in a browser. Each route
+shows the appropriate controls, the connector link, and a first draft request
+to send before returning to Lastrep. **Already see Lastrep in Claude?** skips the
+instructions for adding the link. Back retraces the setup choices before leaving
+the page. The hosted permission page asks what to share. If the five-minute
+setup request expires, it directs the user back to Connect in their assistant.
+After connecting, Lastrep shows an example for the permission granted. The
+connection status includes the permission mode for an active grant and exposes
+no routine identifiers. The pilot Android phone
 showed the profile icon opening **Settings → Connectors → + → Add custom
 connector**, and listed the existing Lastrep connector added on the web.
 Opening the add screen on that account showed the one-connector limit for Claude

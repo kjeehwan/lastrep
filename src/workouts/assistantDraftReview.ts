@@ -146,7 +146,13 @@ function requireReviewAccount(uid: string) {
   }
 }
 
-export type AssistantConnectionStatus = { available: boolean; linkingEnabled: boolean; connected: boolean; expired?: boolean };
+export type AssistantConnectionStatus = {
+  available: boolean;
+  linkingEnabled: boolean;
+  connected: boolean;
+  expired?: boolean;
+  mode?: "new" | "saved";
+};
 
 export async function assistantConnection(uid: string, action: "status" | "enable" | "disconnect" = "status"): Promise<AssistantConnectionStatus> {
   const account = auth.currentUser;
@@ -171,7 +177,12 @@ export async function assistantConnection(uid: string, action: "status" | "enabl
   if (typeof result.available !== "boolean" || typeof result.linkingEnabled !== "boolean" || typeof result.connected !== "boolean") {
     throw new Error("Couldn't confirm the connection.");
   }
-  return result;
+  const { available, linkingEnabled, connected, expired, mode } = result;
+  return {
+    available, linkingEnabled, connected,
+    ...(expired === true ? { expired } : {}),
+    ...(connected && (mode === "new" || mode === "saved") ? { mode } : {}),
+  };
 }
 
 function readDraft(value: unknown): AssistantRoutineDraft | null {

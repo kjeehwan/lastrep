@@ -193,6 +193,7 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
   assert.equal((await exchange({ ...firstExchange, resource: origin })).status, 400);
   assert.equal((await exchange({ ...firstExchange, client_id: chatgpt.id, redirect_uri: chatgpt.redirect })).status, 400);
   const first = await token(firstExchange);
+  assert.deepEqual(await status(owner), { available: true, linkingEnabled: true, connected: true, mode: "saved" });
   assert.equal((await exchange(firstExchange)).status, 400);
   const otherToken = await token(await prepare(second, "other", "approve", chatgpt));
   assert.equal((await result(first, "get_routine")).plan.title, "Upper A");
@@ -381,6 +382,7 @@ test("OAuth consent, routine scope, persistence, disconnect, and account deletio
     const emptySelection = await fetch(origin + "/link/routines", { headers: actor(unapproved) }).then(res => res.json());
     assert.deepEqual(emptySelection, { routines: [] });
     const fresh = await token(await preparePilot(unapproved, claude, null));
+    assert.deepEqual(await status(unapproved), { available: true, linkingEnabled: true, connected: true, mode: "new" });
     await rejected(fresh, "get_routine");
     await unapproved.user.update({ weightUnit: "lbs" });
     for (const sets of [
