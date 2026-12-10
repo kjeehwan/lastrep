@@ -188,7 +188,7 @@ function DraftReview({ uid }: { uid: string }) {
     const copied = await Clipboard.setStringAsync(prompt).catch(() => false);
     if (mounted.current) setCopyStatus({ prompt, message: copied ? "Example message copied." : "Couldn't copy the message. Try again." });
   };
-  const changeConnection = async (action: "enable" | "disconnect") => {
+  const changeConnection = async (action: "enable" | "disconnect", forSavedRoutine = false) => {
     if (changingConnection.current) return;
     changingConnection.current = true;
     invalidateConnection();
@@ -197,7 +197,12 @@ function DraftReview({ uid }: { uid: string }) {
     setConnectionError(null);
     try {
       const value = await assistantConnection(uid, action);
-      if (mounted.current && auth.currentUser?.uid === uid) setConnection(value);
+      if (mounted.current && auth.currentUser?.uid === uid) {
+        setConnection(value);
+        if (forSavedRoutine && value.available && value.linkingEnabled && !value.connected) {
+          setSetup({ method: "savedRoutine" });
+        }
+      }
     } catch {
       if (mounted.current && auth.currentUser?.uid === uid) setConnectionError(
         action === "enable" ? "Couldn't enable linking. Try again." : "Couldn't disconnect Claude. Try again.",
@@ -235,8 +240,12 @@ function DraftReview({ uid }: { uid: string }) {
           {showConnection ? (
             <AssistantConnectionPanel connection={connection} setup={setup} busy={connectionBusy} checking={checking}
               error={connectionError} onCheck={() => void checkConnection()}
-              onEnable={() => void changeConnection("enable")} onDisconnect={() => void changeConnection("disconnect")}
-              onViewDrafts={() => setConnectionOpen(false)} onSetupChange={setSetup} />
+              onEnable={() => void changeConnection("enable")}
+              onDisconnect={forSavedRoutine => void changeConnection("disconnect", forSavedRoutine)}
+              onViewDrafts={() => {
+                if (mode === "saved") setShowExamples(true);
+                setConnectionOpen(false);
+              }} onSetupChange={setSetup} />
           ) : (
             <>
               {assistantDraftConnectionEnabled ? <SettingsRow

@@ -7,7 +7,9 @@ import { useNotebook } from "../ui/notebook/Notebook";
 import { notebookFonts } from "../ui/notebook/tokens";
 import { assistantPilotConnectorUrl, type AssistantConnectionStatus } from "./assistantDraftReview";
 
-export type AssistantSetup = { method: "mobile" | "browser"; alreadyListed?: boolean };
+export type AssistantSetup =
+  | { method: "mobile" | "browser"; alreadyListed?: boolean }
+  | { method: "savedRoutine"; alreadyListed?: never };
 
 type Props = {
   connection?: AssistantConnectionStatus;
@@ -16,7 +18,7 @@ type Props = {
   checking: boolean;
   error: string | null;
   onEnable: () => void;
-  onDisconnect: () => void;
+  onDisconnect: (forSavedRoutine?: boolean) => void;
   onCheck: () => void;
   onViewDrafts: () => void;
   onSetupChange: (setup: AssistantSetup | null) => void;
@@ -32,7 +34,9 @@ export function AssistantConnectionPanel({
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const canSetUp = connection?.available && !connection.connected;
   const mobile = setup?.method === "mobile";
+  const sharingRoutine = canSetUp && setup?.method === "savedRoutine";
   const title = connection?.connected ? "Connected to Claude"
+    : sharingRoutine ? "Share a saved routine"
     : setup?.alreadyListed ? "Lastrep is already listed"
     : setup ? (mobile ? "Set up in the Claude app" : "Set up in a browser")
     : connection?.expired ? "Reconnect Claude" : "Connect Claude";
@@ -42,12 +46,14 @@ export function AssistantConnectionPanel({
     setCopyFeedback(copied ? "Link copied." : "Couldn’t copy the link. Try again.");
   };
 
-  const confirmDisconnect = () => showAppDialog({
-    title: "Disconnect Claude?",
-    message: "Claude loses access to Lastrep. Your drafts and saved routines stay in Lastrep.",
+  const confirmDisconnect = (forSavedRoutine = false) => showAppDialog({
+    title: forSavedRoutine ? "Share a saved routine?" : "Disconnect Claude?",
+    message: forSavedRoutine
+      ? "First disconnect Claude, then reconnect to choose a routine to share."
+      : "Claude loses access to Lastrep. Your drafts and saved routines stay in Lastrep.",
     buttons: [
       { text: "Keep connected", role: "cancel" },
-      { text: "Disconnect", role: "destructive", onPress: onDisconnect },
+      { text: "Disconnect", role: "destructive", onPress: () => onDisconnect(forSavedRoutine) },
     ],
   });
 
@@ -80,31 +86,39 @@ export function AssistantConnectionPanel({
             <SettingsText>Where will you set up Claude?</SettingsText>
             <SettingsAction label="Claude app on this phone" primary onPress={() => onSetupChange({ method: "mobile" })} />
             <SettingsAction label="Claude in a browser" onPress={() => onSetupChange({ method: "browser" })} />
+            {textAction("Already have a routine to share?", () => onSetupChange({ method: "savedRoutine" }))}
           </>
         ) : null}
-        {canSetUp && connection.linkingEnabled && setup ? (
+        {sharingRoutine ? (
+          <>
+            <SettingsText>In Claude’s Connectors, choose Connect beside Lastrep.</SettingsText>
+            <SettingsText>If there’s no Connect button, open a Claude chat and send “Use Lastrep to read a shared routine.” If prompted, choose Allow once, then Connect Lastrep.</SettingsText>
+            <SettingsText>Sign in to Lastrep. Choose Share one saved routine, pick the routine, then choose Share selected routine.</SettingsText>
+            <SettingsText>Return to Lastrep to see what to ask Claude. If you see View drafts, tap it.</SettingsText>
+          </>
+        ) : null}
+        {canSetUp && connection.linkingEnabled && setup && setup.method !== "savedRoutine" ? (
           <>
             {setup.alreadyListed ? (
-              <>
-                <SettingsText>In Claude’s Connectors, tap Connect beside Lastrep. If Lastrep is already connected, go to a Claude chat.</SettingsText>
-                {mobile ? <SettingsText>A number beside Lastrep means it’s connected. If Claude asks for access in chat, tap Connect.</SettingsText> : null}
-              </>
+              <SettingsText>In Claude’s Connectors, choose Connect beside Lastrep. If there’s no Connect button, send the example below in a Claude chat. If prompted, choose Allow once, then Connect Lastrep.</SettingsText>
             ) : mobile ? (
               <>
                 {copyLinkAction}
-                <SettingsText>In the Claude app, open the menu, tap your profile, then tap Connectors.</SettingsText>
-                <SettingsText>Tap + and choose Add custom connector. Name it Lastrep, paste the link, then tap Add. If you’re back in Connectors, tap Connect beside Lastrep.</SettingsText>
+                <SettingsText>In the Claude app, open the menu, tap your profile, then scroll to Connectors.</SettingsText>
+                <SettingsText>Tap +, then Add custom connector. Name it Lastrep, paste the link, and tap Continue.</SettingsText>
+                <SettingsText>Choose Sign in now and Use Claude’s published identity, then scroll down and tap Add.</SettingsText>
               </>
             ) : (
               <>
-                <SettingsText>On claude.ai, open Customize → Connectors → Add → Custom → Web. Name it Lastrep, then paste or type this link.</SettingsText>
+                <SettingsText>On claude.ai, open Plugins → Connectors → Add → Add custom connector. Some accounts call Plugins Customize.</SettingsText>
                 <Text selectable style={{ color: colors.ink, fontFamily: notebookFonts.body, fontSize: 16 }}>{assistantPilotConnectorUrl}</Text>
                 {copyLinkAction}
-                <SettingsText>Click Continue through the connection settings. Choose Sign in now and Use Claude’s published identity, then click Add.</SettingsText>
+                <SettingsText>Enter the link as the Server URL and click Continue. Name it Lastrep, keep OAuth and Claude’s OAuth client selected, then click Add.</SettingsText>
               </>
             )}
+            {!setup.alreadyListed ? <SettingsText>If Claude returns to Connectors, choose Connect beside Lastrep.</SettingsText> : null}
             <SettingsText>When asked, sign in with your Lastrep email and password. Choose Start a new routine draft, then Allow new drafts.</SettingsText>
-            <SettingsText>In a Claude chat, send “{newRoutinePrompt}” Tap Allow once if asked. Return here when Claude sends the draft.</SettingsText>
+            <SettingsText>In a Claude chat, send “{newRoutinePrompt}” Choose Allow once if asked. Return here when Claude sends the draft.</SettingsText>
             {!setup.alreadyListed ? textAction("Already see Lastrep in Claude?", () => onSetupChange({ ...setup, alreadyListed: true })) : null}
             {textAction("Change setup method", () => onSetupChange(null))}
           </>
@@ -112,9 +126,9 @@ export function AssistantConnectionPanel({
         {connection?.connected ? (
           <>
             <SettingsText>Access lasts up to one hour. Review any draft before saving it to My routines.</SettingsText>
-            {connection.mode === "new" ? <SettingsText>To revise a saved routine, disconnect and reconnect, then choose Share one saved routine.</SettingsText> : null}
             <SettingsAction label="View drafts" primary onPress={onViewDrafts} />
-            <SettingsAction label={busy ? "Disconnecting…" : "Disconnect Claude"} destructive disabled={busy} onPress={confirmDisconnect} />
+            {connection.mode === "new" && !busy ? textAction("Share a saved routine", () => confirmDisconnect(true)) : null}
+            <SettingsAction label={busy ? "Disconnecting…" : "Disconnect Claude"} destructive disabled={busy} onPress={() => confirmDisconnect()} />
           </>
         ) : null}
         {error ? <SettingsAction label={checking ? "Checking…" : "Check connection"} disabled={busy || checking} onPress={onCheck} /> : null}
