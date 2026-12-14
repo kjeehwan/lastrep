@@ -9,7 +9,7 @@ const SIZE = 260, CENTER = 130, RADIUS = 86;
 export function SleepDial({ bedtime, wakeTime, hours, onChange }: { bedtime: string; wakeTime: string; hours: number | null; onChange: (field: "bedtime" | "wakeTime", value: string) => void }) {
   const { colors } = useNotebook();
   const { fontScale } = useWindowDimensions();
-  const dial = useRef<View>(null);
+  const dial = useRef<React.ComponentRef<typeof View>>(null);
   const position = useRef({ x: 0, y: 0 });
   const latestChange = useRef(onChange);
   useEffect(() => { latestChange.current = onChange; }, [onChange]);

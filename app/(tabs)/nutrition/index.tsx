@@ -136,7 +136,7 @@ export default function NutritionIndex() {
   const [timelinePoints, setTimelinePoints] = useState<ChartPoint[]>([]);
   const [energyUnit, setEnergyUnit] = useState<EnergyUnit>("kcal");
   const timelineScrollRef = React.useRef<FlatList<ChartPoint> | null>(null);
-  const pageScrollRef = React.useRef<ScrollView | null>(null);
+  const pageScrollRef = React.useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const logMealsYRef = React.useRef(0);
   const handledMealFocusRef = React.useRef<string | null>(null);
   const [timelineShouldSnapToLatest, setTimelineShouldSnapToLatest] = useState(true);
@@ -689,6 +689,7 @@ export default function NutritionIndex() {
             const expanded = expandedMeals.scope === expansionScope && expandedMeals.sections.includes(section);
             return (
               <ReanimatedSwipeable key={section} enabled={canDeleteSlot(section) && !slotUpdating} overshootRight={false}
+                childrenContainerStyle={{ backgroundColor: colors.canvas }}
                 renderRightActions={canDeleteSlot(section) ? (_progress, _translation, swipeable) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${mealLabel(section, labels)} meal slot`}
                   onPress={() => {
                     swipeable.close();
@@ -948,7 +949,7 @@ const createStyles = (baseColors: NotebookColors) => {
   totalLabel: { color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
   totalValue: { color: colors.ink, fontSize: 20, fontWeight: "800" },
   subText: { color: colors.muted, fontSize: 12, lineHeight: 16 },
-  sectionRow: { paddingVertical: 12, borderRadius: 0, borderBottomWidth: 1, borderBottomColor: colors.rule, backgroundColor: "transparent" },
+  sectionRow: { paddingVertical: 12, borderRadius: 0, borderBottomWidth: 1, borderBottomColor: colors.rule },
   mealContent: { flex: 1, minWidth: 0, gap: 4 },
   mealSummary: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: 8 },
   mealExpand: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", gap: 4 },

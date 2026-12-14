@@ -9,7 +9,7 @@ export function SleepHistoryChart({ ready = true, days, selected, anchor, target
   const { colors } = useNotebook();
   const { fontScale, width, height } = useWindowDimensions();
   const large = fontScale >= 1.5;
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const browsed = useRef(false);
   const [readyAnchor, setReadyAnchor] = useState<string | null>(null);
   const dates = Array.from({ length: 14 }, (_, index) => shiftSleepDate(anchor, index - 13));

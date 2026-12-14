@@ -34,7 +34,7 @@ export function ProfileField({ label, unit, inline = false, autoFocus = false, h
   const { colors } = useNotebook();
   const registerFocus = useContext(ModalInputFocusContext);
   const ready = useContext(ProfileSheetReadyContext);
-  const input = useRef<TextInput>(null);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [selectOnFocus, setSelectOnFocus] = useState(true);
   useEffect(() => {
     if (!ready || !autoFocus) return;

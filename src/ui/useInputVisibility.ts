@@ -4,7 +4,7 @@ import { focusedInputScrollOffset } from "./keyboardViewport";
 
 /** Explicit focus ownership leaves native set editors in charge of their inputs. */
 export function useInputVisibility() {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const ownedInput = useRef<ReturnType<typeof TextInput.State.currentlyFocusedInput>>(null);
   const frame = useRef<number | null>(null);
@@ -16,7 +16,7 @@ export function useInputVisibility() {
     scroll.getNativeScrollRef()?.measureInWindow((_x, top, _width, viewportHeight) => {
       input.measureInWindow((_inputX, inputTop, _inputWidth, inputHeight) => {
         if (input !== TextInput.State.currentlyFocusedInput() || scroll !== scrollRef.current || inputHeight <= 0 || viewportHeight <= 0) return;
-        const keyboardTop = Keyboard.metrics()?.screenY;
+        const keyboardTop = Keyboard.metrics?.()?.screenY;
         const visibleHeight = keyboardTop == null ? viewportHeight : Math.min(viewportHeight, Math.max(0, keyboardTop - top));
         if (visibleHeight <= 0) return;
         const next = focusedInputScrollOffset(offset.current, top, visibleHeight, inputTop, inputHeight);

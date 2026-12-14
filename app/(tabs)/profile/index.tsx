@@ -21,7 +21,7 @@ import { cloudPhotoPath, profilePhotoReference, snapshotWithPhoto } from "../../
 import { stageProfilePhoto, saveProfilePhotoOnly, commitProfilePhoto, discardProfilePhotoUpload } from "../../../src/profile/profilePhotos";
 import { profileSaveSections } from "../../../src/profile/profileSaveSections";
 import * as ImagePicker from "expo-image-picker";
-import { Href, Redirect, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { Href, Redirect, useFocusEffect, useLocalSearchParams, useIsFocused, usePreventRemove, useRouter } from "expo-router";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, Timestamp, updateDoc } from "firebase/firestore";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -200,7 +200,7 @@ function ProfileContent() {
   const [help, setHelp] = useState<{ title: string; message: string; showSyncTimestamps?: boolean } | null>(null);
   const [historyVisible, setHistoryVisible] = useState(false);
   const router = useRouter();
-  const navigation = useNavigation();
+  const focused = useIsFocused();
 
   const { fontScale } = useWindowDimensions();
   const params = useLocalSearchParams<{ from?: string; openHealth?: string; openTraining?: string; guideHealth?: string; guideProfile?: string }>();
@@ -251,7 +251,7 @@ function ProfileContent() {
   const [healthChoiceSaving, setHealthChoiceSaving] = useState(false);
   const healthChoiceSavingRef = useRef(false);
   const openedHealthFromRouteRef = useRef<string | null>(null);
-  const profileScrollRef = useRef<ScrollView>(null);
+  const profileScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const pendingHealthFeedbackRef = useRef(false);
   const feedbackFrameRef = useRef<number | null>(null);
   const revealHealthFeedback = useCallback(() => {
@@ -333,7 +333,6 @@ function ProfileContent() {
   const [initialSnapshot, setInitialSnapshot] = useState<string | null>(null);
   const initialSnapshotRef = useRef<string | null>(null);
   const latestSnapshotRef = useRef("");
-  const skipNextBlurPromptRef = useRef(false);
   const blurPromptOpenRef = useRef(false);
   const profileFocusTaskRef = useRef<{ cancel: () => void } | null>(null);
   const lastProfileHealthRefreshAtRef = useRef(0);
@@ -1335,8 +1334,50 @@ function ProfileContent() {
     refreshBodyComposition,
   ]);
 
+  const disablePrevention = usePreventRemove(focused && (savingProfile || hasUnsavedChanges), ({ repeat }) => {
+    if (savingProfileRef.current || blurPromptOpenRef.current) return;
+    blurPromptOpenRef.current = true;
+    showAppDialog({
+      title: "Unsaved changes",
+      message: "You have unsaved changes. Save before leaving?",
+      buttonLayout: "vertical",
+      buttons: [
+        {
+          text: "Save and leave",
+          role: "default",
+          onPress: () => {
+            blurPromptOpenRef.current = false;
+            void (async () => {
+              const ok = await save();
+              if (!ok) return;
+              repeat();
+            })();
+          },
+        },
+        {
+          text: "Discard and leave",
+          role: "destructive",
+          onPress: () => {
+            blurPromptOpenRef.current = false;
+            if (initialSnapshot) {
+              restoreFromSnapshot(initialSnapshot);
+            }
+            repeat();
+          },
+        },
+        {
+          text: "Keep editing",
+          role: "cancel",
+          onPress: () => {
+            blurPromptOpenRef.current = false;
+          },
+        },
+      ],
+    });
+  });
+
   const navigateBack = useCallback((destination?: Href | null) => {
-    skipNextBlurPromptRef.current = true;
+    disablePrevention();
     if (destination) {
       router.replace(destination);
       return;
@@ -1346,7 +1387,7 @@ function ProfileContent() {
       return;
     }
     router.replace("/home");
-  }, [router, returnTo]);
+  }, [disablePrevention, router, returnTo]);
 
   const attemptLeave = useCallback((destination?: Href | null) => {
     if (savingProfileRef.current) return;
@@ -1420,71 +1461,6 @@ function ProfileContent() {
       });
       return () => sub.remove();
     }, [attemptLeave, pendingHealthType, photoActionMenuVisible])
-  );
-
-  useFocusEffect(
-    useCallback(() => {
-      const unsubBeforeRemove = navigation.addListener("beforeRemove", (event) => {
-        if (savingProfileRef.current) {
-          event.preventDefault();
-          return;
-        }
-        if (!hasUnsavedChanges) return;
-        if (skipNextBlurPromptRef.current) {
-          skipNextBlurPromptRef.current = false;
-          return;
-        }
-        if (blurPromptOpenRef.current) {
-          event.preventDefault();
-          return;
-        }
-        event.preventDefault();
-        blurPromptOpenRef.current = true;
-        const continueAction = event.data.action;
-        showAppDialog({
-          title: "Unsaved changes",
-          message: "You have unsaved changes. Save before leaving?",
-      buttonLayout: "vertical",
-          buttons: [
-            {
-              text: "Save and leave",
-              role: "default",
-              onPress: () => {
-                blurPromptOpenRef.current = false;
-                void (async () => {
-                  const ok = await save();
-                  if (!ok) return;
-                  skipNextBlurPromptRef.current = true;
-                  navigation.dispatch(continueAction);
-                })();
-              },
-            },
-            {
-              text: "Discard and leave",
-              role: "destructive",
-              onPress: () => {
-                blurPromptOpenRef.current = false;
-                if (initialSnapshot) {
-                  restoreFromSnapshot(initialSnapshot);
-                }
-                skipNextBlurPromptRef.current = true;
-                navigation.dispatch(continueAction);
-              },
-            },
-            {
-              text: "Keep editing",
-              role: "cancel",
-              onPress: () => {
-                blurPromptOpenRef.current = false;
-              },
-            },
-          ],
-        });
-      });
-      return () => {
-        unsubBeforeRemove();
-      };
-    }, [navigation, hasUnsavedChanges, save, initialSnapshot, restoreFromSnapshot])
   );
 
   const syncChoices = healthPreferences ?? healthSyncOff;

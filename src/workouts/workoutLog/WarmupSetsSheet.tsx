@@ -1,11 +1,11 @@
 import { NotebookTextInput } from "../../ui/notebook/NotebookTextInput";
 import { WorkoutNativeSetRows } from "./WorkoutNativeSetRows";
 import { notebookHeadingFont, notebookRowHeight } from "../../ui/notebook/tokens";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { Keyboard, Platform, Text, TouchableOpacity, View, useWindowDimensions, type TextInputProps } from "react-native";
-import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import { useNativeGesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { AdaptiveModalCard } from "../../ui/AdaptiveModalCard";
 import { KeyboardAwareModalFrame } from "../../ui/KeyboardAwareModalFrame";
@@ -15,7 +15,7 @@ import type { NotebookColors } from "../../ui/notebook/tokens";
 import type { AvailableWeights } from "../availableWeights";
 import { defaultWarmupPattern, orderedWarmupRows, readWarmupPattern, suggestWarmupRows, unmatchedWarmups, warmupKg, warmupKey, warmupPatternFromRows, warmupValidation, warmupWeight, type WarmupPattern, type WarmupRow, type WarmupSet, type WarmupUnit } from "./warmupSets";
 
-function WarmupInput({ gesture, ...props }: TextInputProps & { gesture: ReturnType<typeof Gesture.Native> }) {
+function WarmupInput({ gesture, ...props }: TextInputProps & { gesture: ReturnType<typeof useNativeGesture> }) {
   return <GestureDetector gesture={gesture}><NotebookTextInput {...props} /></GestureDetector>;
 }
 
@@ -26,8 +26,10 @@ function WarmupPreviewRow({ row, index, unit, styles, onChange, onRemove, onRegi
 }) {
   const { fontScale } = useWindowDimensions();
   const swipe = useRef<SwipeableMethods | null>(null);
-  const gestures = useMemo(() => ({ weight: Gesture.Native().disallowInterruption(false), reps: Gesture.Native().disallowInterruption(false) }), []);
-  return <ReanimatedSwipeable ref={value => { swipe.current = value; onRegister(row.id, value); }} overshootRight={false} rightThreshold={12} friction={1.2} dragOffsetFromLeftEdge={24} dragOffsetFromRightEdge={24} simultaneousWithExternalGesture={Object.values(gestures)} onSwipeableWillOpen={onOpen}
+  const weightGesture = useNativeGesture({ disallowInterruption: false });
+  const repsGesture = useNativeGesture({ disallowInterruption: false });
+  const gestures = { weight: weightGesture, reps: repsGesture };
+  return <ReanimatedSwipeable ref={value => { swipe.current = value; onRegister(row.id, value); }} overshootRight={false} rightThreshold={12} friction={1.2} dragOffsetFromLeft={24} dragOffsetFromRight={-24} simultaneousWith={Object.values(gestures)} onSwipeableWillOpen={onOpen}
     renderRightActions={() => <TouchableOpacity style={styles.delete} onPress={() => onRemove(row.id)} accessibilityRole="button" accessibilityLabel={`Delete warm-up ${index + 1}`}><Text style={styles.deleteText}>Delete</Text></TouchableOpacity>}>
     <View style={styles.editRow}>
       <TouchableOpacity style={styles.column} accessibilityRole="button" accessibilityLabel={`Warm-up ${index + 1}, show Delete`} onPress={() => { Keyboard.dismiss(); swipe.current?.openRight(); }}><Text style={styles.center}>W</Text></TouchableOpacity>

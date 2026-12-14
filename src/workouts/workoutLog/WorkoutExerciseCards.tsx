@@ -13,7 +13,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Gesture } from "react-native-gesture-handler";
+import type { useNativeGesture } from "react-native-gesture-handler";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import WorkoutGestureTextInput from "../../components/WorkoutGestureTextInput";
 import { NotebookTextInput } from "../../ui/notebook/NotebookTextInput";
@@ -85,7 +85,7 @@ export type WorkoutExerciseCardsProps = {
     durationSec?: number | null;
     zone?: string;
   }, displayUnit?: Unit) => string;
-  scrollNativeGesture: ReturnType<typeof Gesture.Native>;
+  scrollNativeGesture: ReturnType<typeof useNativeGesture>;
   getExerciseZone: (exercise: Exercise) => string;
   undoDeletedSet: {
     exerciseId: string;
@@ -634,13 +634,13 @@ export function useWorkoutExerciseCards({
               ex.sets.map((s, idx) => (
                 <ReanimatedSwipeable
                   key={`${ex.id}-set-${idx}`}
-                  simultaneousWithExternalGesture={scrollNativeGesture}
+                  simultaneousWith={scrollNativeGesture}
                   friction={isCardio && Platform.OS === "android" ? 1 : 1.2}
                   rightThreshold={isCardio && Platform.OS === "android" ? (Math.min(viewportWidth, 760) - 40) * 0.5 : 12}
                   onSwipeableOpen={() => { if (isCardio && Platform.OS === "android") cardActions.removeSetWithUndo(ex.id, idx); }}
                   overshootRight={false}
-                  dragOffsetFromLeftEdge={24}
-                  dragOffsetFromRightEdge={24}
+                  dragOffsetFromLeft={24}
+                  dragOffsetFromRight={-24}
                   renderRightActions={(_progress, translation) => isCardio && Platform.OS === "android" ? <AndroidSetDeleteAction translation={translation} width={(Math.min(viewportWidth, 760) - 40)} colors={colors} onDelete={() => cardActions.removeSetWithUndo(ex.id, idx)} /> : (
                     <View style={styles.swipeDeleteContainer}>
                       <TouchableOpacity

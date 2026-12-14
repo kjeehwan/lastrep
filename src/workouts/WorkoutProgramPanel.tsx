@@ -38,7 +38,7 @@ export function WorkoutProgramPanel(props: Props) {
   const [pendingSharedStart,setPendingSharedStart] = useState<string|null>(null);
   const styles = useNotebookStyles(createStyles);
   const { fontScale, width } = useWindowDimensions();
-  const scheduleStripRef = useRef<ScrollView>(null);
+  const scheduleStripRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const actionColumns = fontScale >= 1.5 ? 2 : 3;
   const [page, setPage] = useState<"library" | "edit" | "details" | "assign" | "schedule" | "schedule-help" | "resume" | "history" | null>(null);
   const [draft, setDraft] = useState<ProgramRecord | null>(null);

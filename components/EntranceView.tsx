@@ -6,7 +6,7 @@ type EntranceViewProps = {
   style?: StyleProp<ViewStyle>;
   from?: Record<string, unknown>;
   animate?: Record<string, unknown>;
-  transition?: Record<string, unknown>;
+  transition?: React.ComponentProps<typeof import("moti").MotiView>["transition"];
 };
 
 export default function EntranceView({

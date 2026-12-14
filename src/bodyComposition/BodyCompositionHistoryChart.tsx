@@ -48,7 +48,7 @@ export const BodyCompositionHistoryChart = memo(function BodyCompositionHistoryC
   const asOfDayMs = new Date(nowMs).setHours(0, 0, 0, 0);
   const points = useMemo(() => bodyChartPeriodPoints(daily, period, asOfDayMs), [daily, period, asOfDayMs]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const chartScrollRef = useRef<ScrollView>(null);
+  const chartScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     setSelectedKey(points.find(point => period === "day" && point.recordedAtMs === initialRecordedAtMs)?.key ?? points.at(-1)?.key ?? null);
   }, [points, initialRecordedAtMs, period]);
