@@ -9,7 +9,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useNativeGesture, GestureDetector } from "react-native-gesture-handler";
 import Slider from "@react-native-community/slider";
 import { Ionicons } from "@expo/vector-icons";
 import { Pencil } from "lucide-react-native";
@@ -97,7 +97,7 @@ export function SharingPlanEditor({
   const [exerciseUnits, setExerciseUnits] = useState(initial.units),
     [rest, setRest] = useState(initial.rest),
     [title, setTitle] = useState(plan.title);
-  const titleInput = useRef<TextInput>(null);
+  const titleInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [titleSelection, setTitleSelection] = useState<{ start: number; end: number }>();
   const [demo, setDemo] = useState<{
     exercise: ExerciseCatalogItem;
@@ -139,7 +139,7 @@ export function SharingPlanEditor({
     [addQuery, setAddQuery] = useState(""),
     [addGroup, setAddGroup] = useState<ExerciseGroupKey | "all">("all"),
     [customExercise, setCustomExercise] = useState("");
-  const scrollGesture = useMemo(() => Gesture.Native(), []);
+  const scrollGesture = useNativeGesture({});
   useEffect(() => {
     let live = true;
     void loadFreeExerciseDbCatalog()

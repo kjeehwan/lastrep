@@ -58,7 +58,7 @@ TouchableWithoutFeedback,
 View,
 useWindowDimensions,
 } from "react-native";
-import { Gesture,GestureDetector } from "react-native-gesture-handler";
+import { useNativeGesture,GestureDetector } from "react-native-gesture-handler";
 import { SafeAreaView,useSafeAreaInsets } from "react-native-safe-area-context";
 import { db } from "../../../src/config/firebaseConfig";
 import { useEventCallbacks } from "../../../src/hooks/useEventCallbacks";
@@ -202,8 +202,8 @@ export default function WorkoutLog() {
   const [showSetup, setShowSetup] = useState(false);
   const [showSetTypeHelp, setShowSetTypeHelp] = useState(false);
   const [editingSet, setEditingSet] = useState<string | null>(null);
-  const distanceWholeRef = useRef<TextInput>(null);
-  const distanceDecimalRef = useRef<TextInput>(null);
+  const distanceWholeRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const distanceDecimalRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const distanceWholeEntry = useNumberEntry(distanceWholeRef);
   const distanceDecimalEntry = useNumberEntry(distanceDecimalRef);
   const insets = useSafeAreaInsets();
@@ -433,7 +433,7 @@ export default function WorkoutLog() {
     : "Choose a saved workout draft";
   const draftHydratedRef = useRef(false);
   const [draftReadyUid, setDraftReadyUid] = useState<string | null>(null);
-  const scrollNativeGesture = useMemo(() => Gesture.Native(), []);
+  const scrollNativeGesture = useNativeGesture({});
   const draftSavedAtRef = useRef<Date | null>(null);
   const startupLoadTaskRef = useRef<{ cancel: () => void } | null>(null);
   const focusHydrationTaskRef = useRef<{ cancel: () => void } | null>(null);

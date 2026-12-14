@@ -23,8 +23,8 @@ export function AdaptiveModalCard({ children, style, contentSized = false, conte
   const { fontsLoaded } = useNotebook();
   const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [keyboardTop, setKeyboardTop] = useState<number | null>(() => Keyboard.metrics()?.screenY ?? null);
-  const scrollRef = useRef<ScrollView>(null);
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(() => Keyboard.metrics?.()?.screenY ?? null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollOffset = useRef(0);
   const pendingFrame = useRef<number | null>(null);
   const ownedFocus = useRef<ReturnType<typeof TextInput.State.currentlyFocusedInput> | null>(null);

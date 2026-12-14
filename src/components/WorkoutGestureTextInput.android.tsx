@@ -1,8 +1,6 @@
 import { useNotebook } from "../ui/notebook/Notebook";
 import React, { forwardRef } from "react";
 import {
-  NativeSyntheticEvent,
-  TextInputChangeEventData,
   TextInputProps,
   requireNativeComponent,
 } from "react-native";
@@ -21,7 +19,7 @@ const WorkoutGestureTextInput = forwardRef<any, TextInputProps>(
       {...rest}
       style={[rest.style, { backgroundColor: colors.input, color: colors.ink }]}
       disableFullscreenUI
-      onChange={(event: NativeSyntheticEvent<TextInputChangeEventData>) => {
+      onChange={(event) => {
         onChange?.(event);
         onChangeText?.(event.nativeEvent?.text ?? "");
       }}

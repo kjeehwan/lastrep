@@ -12,7 +12,7 @@ describe('Android release optimization configuration', () => {
     expect(properties).toMatch(/^org\.gradle\.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m$/m);
     const gradle = read('android/app/build.gradle');
     expect(gradle).toContain('minifyEnabled enableMinifyInReleaseBuilds');
-    expect(gradle).toContain('shrinkResources enableShrinkResources.toBoolean()');
+    expect(gradle).toContain('shrinkResources = enableShrinkResources.toBoolean()');
     expect(gradle).toContain('getDefaultProguardFile("proguard-android-optimize.txt")');
     expect(gradle).not.toContain('getDefaultProguardFile("proguard-android.txt")');
     const debug = gradle.match(/debug\s*\{([^}]+)\}/)?.[1];

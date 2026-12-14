@@ -16,6 +16,8 @@ import { autoSyncSleepFromHealthConnectIfEligible } from "../../src/sleep/sleep"
 import { showAppDialog } from "../../src/ui/appDialog";
 import { scheduleAfterInteractions } from "../../src/utils/scheduleAfterInteractions";
 
+export const unstable_settings = { anchor: "home" };
+
 function createProfileTabLeaveListener(targetName: string) {
   return ({ navigation }: { navigation: { getState: () => { index: number; routes: { name: string }[] }; navigate: (name: string) => void } }) => ({
     tabPress: (event: { preventDefault: () => void }) => {
@@ -96,7 +98,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs
-      initialRouteName="home"
+      backBehavior="initialRoute"
       screenOptions={({ route }) => ({
         headerShown: false,
         lazy: false,
@@ -134,7 +136,7 @@ export default function TabsLayout() {
             <Ionicons
               name={icons[route.name] || "ellipse-outline"}
               size={size}
-              color={color}
+              color={typeof color === "string" ? color : paper.ink}
             />
           );
         },

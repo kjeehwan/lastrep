@@ -50,7 +50,7 @@ export default function AddExerciseScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
-  const searchInputRef = useRef<TextInput>(null);
+  const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [activeGroup, setActiveGroup] = useState<string>("all");
   const [customExercise, setCustomExercise] = useState("");
   const [selectedExercises, setSelectedExercises] = useState<string[]>([]);

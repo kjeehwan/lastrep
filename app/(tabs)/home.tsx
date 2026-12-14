@@ -1643,7 +1643,7 @@ const HomeTrendOverlay = React.forwardRef<HomeTrendHandle, HomeTrendProps>(funct
   const { colors } = useNotebook();
   const styles = useNotebookStyles(createStyles);
   const heatmapHeaderHeight = Math.ceil(22 * Math.max(1, useWindowDimensions().fontScale));
-  const workoutsHeatmapScrollRef = useRef<ScrollView>(null);
+  const workoutsHeatmapScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [contentReady, setContentReady] = useState(false);
   const [activeDashboardMetric, setActiveDashboardMetric] = useState<DashboardMetricKey | null>(
     null

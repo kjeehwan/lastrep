@@ -168,7 +168,7 @@ function FallbackTimePart({ label, count, value, onChange, onScrolling, disabled
   const { colors } = useNotebook();
   const { fontScale } = useWindowDimensions();
   const rowHeight = Math.max(48, Math.ceil(32 * fontScale + 16));
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
   const offset = useRef(0);
   const moving = useRef(false);

@@ -14,9 +14,9 @@ export default function OnboardingLayout({ title, step, children, busy, skipDisa
   const styles = useNotebookStyles(createStyles);
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0), frame = useRef<number | null>(null);
-  const [keyboardTop, setKeyboardTop] = useState<number | null>(() => Keyboard.metrics()?.screenY ?? null);
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(() => Keyboard.metrics?.()?.screenY ?? null);
   const reveal = useCallback(() => {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {

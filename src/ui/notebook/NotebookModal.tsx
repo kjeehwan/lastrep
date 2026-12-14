@@ -8,7 +8,7 @@ import { NotebookSystemBars } from "./NotebookSystemBars";
 
 /** Keep every notebook sheet inside system bars, including Android three-button navigation. */
 type NotebookModalProps = Omit<ModalProps, "onRequestClose"> & {
-  onRequestClose: NonNullable<ModalProps["onRequestClose"]>;
+  onRequestClose: () => void;
   dismissOnBackdropPress?: boolean;
 };
 

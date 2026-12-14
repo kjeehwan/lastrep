@@ -41,7 +41,7 @@ export function WorkoutSessionCard({
 }: WorkoutSessionCardProps) {
   const { colors } = useNotebook();
   const placeholder = routine ? "Your routine" : "Workout session";
-  const titleRef = useRef<TextInput>(null);
+  const titleRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [titleSelection, setTitleSelection] = useState<{ start: number; end: number }>();
   const styles = useNotebookStyles(createStyles);
   const date = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Change workout date" onPress={onDatePress} style={styles.dateButton}><Text style={styles.muted}>{dateLabel}</Text></TouchableOpacity>;

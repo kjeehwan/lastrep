@@ -8,7 +8,7 @@ const queryString = require('query-string') as {
   stringify: (params: Record<string, unknown>) => string;
 };
 const { getStateFromPath } = require(
-  'expo-router/build/react-navigation/core/getStateFromPath',
+  'expo-router/build/fork/getStateFromPath',
 ) as {
   getStateFromPath: (path: string, options: unknown) => {
     routes: { name: string; params: Record<string, unknown> }[];
@@ -30,7 +30,7 @@ describe('patched deep-link query decoding', () => {
     expect(queryString.parse(queryString.stringify(params))).toEqual(params);
   });
 
-  it('uses the adapter through the real Expo Router path parser', () => {
+  it('decodes query parameters through the Expo Router path parser', () => {
     const state = getStateFromPath('profile?name=Daniel+Kim&note=%ED%95%98%EC%B2%B4', {
       screens: { Profile: 'profile' },
     });
