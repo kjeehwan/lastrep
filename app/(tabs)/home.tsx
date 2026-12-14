@@ -63,6 +63,7 @@ import {
   BackHandler,
   Platform,
   ScrollView,
+  PixelRatio,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -244,6 +245,13 @@ function Home() {
   const [workoutDraftPlan, setWorkoutDraftPlan] = useState<PlannedWorkoutSummary | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const calendarRef = useRef<CalendarOverlayHandle>(null);
+  const historyOwner = useRef<string | null>(null);
+  const closeCalendar = () => {
+    calendarRef.current?.close();
+    const fromWorkout = uid && historyOwner.current === uid;
+    historyOwner.current = null;
+    if (fromWorkout) router.navigate("/workout/log");
+  };
   const [showMeasurementSheet, setShowMeasurementSheet] = useState(false);
   const [selectedMeasurementPoint, setSelectedMeasurementPoint] = useState<BodyCompositionHistoryPoint | null>(null);
   const [editingMeasurement, setEditingMeasurement] = useState<{ entry: BodyCompositionHistoryEntry; metric: BodyCompositionMetric } | undefined>();
@@ -257,6 +265,7 @@ function Home() {
   const [editingWorkout, setEditingWorkout] = useState<WorkoutSummary | null>(null);
   const [workoutDetailsSaved, setWorkoutDetailsSaved] = useState(false);
   const workoutRevision = useRef(0);
+  const [calendarRowWidth, setCalendarRowWidth] = useState<number>();
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -298,6 +307,7 @@ function Home() {
     if (!focused || pathname !== "/home" || !authReady || !uid || openWorkoutHistory !== "1") return;
     const calendar = calendarRef.current;
     if (!calendar) return;
+    historyOwner.current = uid;
     calendar.open();
     router.setParams({ openWorkoutHistory: undefined });
   }, [authReady, focused, openWorkoutHistory, pathname, router, uid]);
@@ -1129,7 +1139,7 @@ function Home() {
       <View style={styles.header}>
         <LastrepLogo variant="header" />
         <View style={styles.iconContainer}>
-          <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel="Open calendar" onPress={() => calendarRef.current?.open()}><NotebookUtilityIcon name="calendar" color={colors.ink} /></TouchableOpacity>
+          <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel="Open calendar" onPress={() => { historyOwner.current = null; calendarRef.current?.open(); }}><NotebookUtilityIcon name="calendar" color={colors.ink} /></TouchableOpacity>
           <SharingInboxButton />
           <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel="Open settings" onPress={() => router.push("/settings" as Href)}><NotebookUtilityIcon name="settings" color={colors.ink} /></TouchableOpacity>
           <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel={`View profile, ${profileDataLoaded ? profileDisplayName ?? "Lifter" : "not loaded"}`} onPress={() => setShowProfileModal(true)}>
@@ -1349,12 +1359,12 @@ function Home() {
         finally { setPhaseSaving(false); }
       }} /> : null}
 
-      <CalendarOverlay ref={calendarRef}>
-        <PopupBackdrop style={styles.modalBackdrop} onClose={() => calendarRef.current?.close()}>
+      <CalendarOverlay ref={calendarRef} onRequestClose={closeCalendar}>
+        <PopupBackdrop style={styles.modalBackdrop} onClose={closeCalendar}>
           <AdaptiveModalCard contentSized style={styles.modalCard}>
             <View style={[styles.calendarModalHeaderRow, { marginBottom: 16 }]}>
               <Text style={styles.modalTitle}>Calendar</Text>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close calendar" onPress={() => calendarRef.current?.close()} style={styles.calendarCloseButton}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close calendar" onPress={closeCalendar} style={styles.calendarCloseButton}>
                 <Ionicons name="close" size={18} color={colors.ink} />
               </TouchableOpacity>
             </View>
@@ -1390,62 +1400,69 @@ function Home() {
               <Text style={styles.noticeSub}>Training: {trainingPhase}</Text>
               <Text style={styles.noticeSub}>Diet: {dietPhase}</Text>
             </View>
-            <View style={styles.calendarWeekdayRow}>
-              {WEEKDAY_LABELS.map((label, index) => (
-                <Text key={`${label}-${index}`} style={styles.calendarWeekdayText}>
-                  {label}
-                </Text>
+            {/* Seven whole-pixel columns keep shaded cells evenly spaced. */}
+            <View onLayout={({ nativeEvent }) => {
+              const pixels = PixelRatio.getPixelSizeForLayoutSize(nativeEvent.layout.width);
+              setCalendarRowWidth((pixels - pixels % 7) / PixelRatio.get());
+            }}>
+              <View style={[styles.calendarWeekdayRow, { width: calendarRowWidth }]}>
+                {WEEKDAY_LABELS.map((label, index) => (
+                  <Text key={`${label}-${index}`} style={styles.calendarWeekdayText}>
+                    {label}
+                  </Text>
+                ))}
+              </View>
+
+              {visibleCalendarWeeks.map((week, weekIndex) => (
+                <View key={`week-${weekIndex}`} style={[styles.calendarWeekRow, { width: calendarRowWidth }]}>
+                  {week.map((day) => {
+                    const dateKey = toDateKey(day);
+                    const inCurrentMonth = day.getMonth() === calendarMonth.getMonth();
+                    const isToday = dateKey === toDateKey(new Date());
+                    const isSelected = dateKey === selectedDateKey;
+                    const daySummary = daySummaryMap.get(dateKey);
+                    return (
+                      <TouchableOpacity
+                        key={dateKey}
+                        style={styles.calendarDayCell}
+                        onPress={() => {
+                          setSelectedDateKey(dateKey);
+                          setReturnToCalendar(true);
+                          calendarRef.current?.close();
+                          setShowDayModal(true);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={`${dateKey}${isToday ? ", today" : ""}, ${daySummary?.workoutCount || 0} workouts`}
+                      >
+                        <View pointerEvents="none" style={[
+                          styles.calendarDayBackground,
+                          !inCurrentMonth && styles.calendarDayCellOutOfMonth,
+                          isSelected && styles.calendarDayCellSelected,
+                          isToday && styles.calendarDayCellToday,
+                        ]} />
+                        <Text
+                          style={[
+                            styles.calendarDayText,
+                            !inCurrentMonth && styles.calendarDayTextMuted,
+                            isSelected && styles.calendarDayTextSelected,
+                          ]}
+                        >
+                          {day.getDate()}
+                        </Text>
+                        <View
+                          style={[
+                            styles.calendarWorkoutDot,
+                            !daySummary?.workoutCount && styles.calendarWorkoutDotHidden,
+                          ]}
+                        />
+
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               ))}
             </View>
-
-            {visibleCalendarWeeks.map((week, weekIndex) => (
-              <View key={`week-${weekIndex}`} style={styles.calendarWeekRow}>
-                {week.map((day) => {
-                  const dateKey = toDateKey(day);
-                  const inCurrentMonth = day.getMonth() === calendarMonth.getMonth();
-                  const isToday = dateKey === toDateKey(new Date());
-                  const isSelected = dateKey === selectedDateKey;
-                  const daySummary = daySummaryMap.get(dateKey);
-                  return (
-                    <TouchableOpacity
-                      key={dateKey}
-                      style={[
-                        styles.calendarDayCell,
-                        !inCurrentMonth && styles.calendarDayCellOutOfMonth,
-                        isSelected && styles.calendarDayCellSelected,
-                        isToday && styles.calendarDayCellToday,
-                      ]}
-                      onPress={() => {
-                        setSelectedDateKey(dateKey);
-                        setReturnToCalendar(true);
-                        calendarRef.current?.close();
-                        setShowDayModal(true);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isSelected }}
-                      accessibilityLabel={`${dateKey}${isToday ? ", today" : ""}, ${daySummary?.workoutCount || 0} workouts`}
-                    >
-                      <Text
-                        style={[
-                          styles.calendarDayText,
-                          !inCurrentMonth && styles.calendarDayTextMuted,
-                          isSelected && styles.calendarDayTextSelected,
-                        ]}
-                      >
-                        {day.getDate()}
-                      </Text>
-                      <View
-                        style={[
-                          styles.calendarWorkoutDot,
-                          !daySummary?.workoutCount && styles.calendarWorkoutDotHidden,
-                        ]}
-                      />
-
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            ))}
 
             {__DEV__ ? (
               <View style={styles.devActionsRow}>
@@ -1485,10 +1502,10 @@ function Home() {
       <Modal visible={showDayModal && !editingWorkout} transparent animationType="fade" onRequestClose={closeDayDetails}>
         <PopupBackdrop style={styles.modalBackdrop} onClose={closeDayDetails}>
           <AdaptiveModalCard contentSized style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{selectedDayWorkouts.length ? "Workout Day" : "Rest Day"}</Text>
+            <Text style={styles.modalTitle}>{selectedDayWorkouts.length ? "Workout Day" : "No workout logged"}</Text>
             {workoutDetailsSaved ? <Text accessibilityRole="alert" style={styles.cardText}>✓ Workout details updated</Text> : null}
             <Text style={styles.noticeSub}>{selectedDateKey}</Text>
-            <Text style={styles.cardText}>{selectedDaySummary ? `${selectedDaySummary.workoutCount} workout(s), ${selectedDaySummary.totalSets} sets, ${Math.round(convertKgToUnit(selectedDaySummary.totalVolumeKg, weightUnit))} ${weightUnit}` : "No workouts logged"}</Text>
+            {selectedDaySummary ? <Text style={styles.cardText}>{`${selectedDaySummary.workoutCount} workout(s), ${selectedDaySummary.totalSets} sets, ${Math.round(convertKgToUnit(selectedDaySummary.totalVolumeKg, weightUnit))} ${weightUnit}`}</Text> : null}
             {selectedTrainingPhase || selectedDietPhase ? <Text style={styles.noticeSub}>{[selectedTrainingPhase && `Training: ${selectedTrainingPhase}`, selectedDietPhase && `Diet: ${selectedDietPhase}`].filter(Boolean).join(" | ")}</Text> : null}
             {selectedProgramEntry ? <Text style={styles.noticeSub}>Program: {`Day ${selectedProgramEntry.dayNumber} (${selectedProgramEntry.title})`}</Text> : null}
 
@@ -1913,6 +1930,8 @@ const HomeTrendOverlay = React.forwardRef<HomeTrendHandle, HomeTrendProps>(funct
       </Modal>);
 });
 
+// Snap each inset to whole pixels so adjacent dates have identical gutters.
+const dayInset = PixelRatio.roundToNearestPixel(1);
 const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
   container: {
     flex: 1,
@@ -2068,18 +2087,16 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
   calendarMonthText: { color: colors.ink, fontSize: 16, fontWeight: "800" },
   calendarWeekdayRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
   },
   calendarWeekdayText: {
     color: colors.muted,
-    width: "14.28%",
+    flex: 1,
     textAlign: "center",
     fontWeight: "700",
     fontSize: 12,
   },
   calendarWeekRow: {
     flexDirection: "row",
-    justifyContent: "flex-start",
   },
   homePhaseRow: { flexDirection: 'row', gap: 10, marginBottom: 4 },
   homePhaseSelector: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.rule },
@@ -2093,7 +2110,7 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
   addDataText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   calendarDetailsButton: { paddingVertical: 12, alignItems: 'center', borderRadius: 10, backgroundColor: colors.accentSoft },
   calendarDayCell: {
-    width: "14.2857%",
+    flex: 1,
     aspectRatio: 1,
     borderRadius: 8,
     alignItems: "center",
@@ -2101,6 +2118,11 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
     paddingTop: 6,
     paddingBottom: 3,
     gap: 3,
+  },
+  calendarDayBackground: {
+    position: "absolute",
+    top: dayInset, bottom: dayInset, left: dayInset, right: dayInset,
+    borderRadius: 8,
   },
   calendarDayCellSelected: {
     backgroundColor: colors.accentSoft,

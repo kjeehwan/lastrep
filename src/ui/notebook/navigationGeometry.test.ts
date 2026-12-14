@@ -8,7 +8,8 @@ it("themes shared dialogs only on migrated screens", () => {
 it("reserves the same tab height in screens and root dialog portals", () => {
   expect(notebookTabBarHeight(24, 1)).toBe(92);
   expect(notebookTabBarHeight(0, 1)).toBe(80);
-  expect(notebookTabBarHeight(24, 2)).toBe(128);
+  expect(notebookTabBarHeight(24, 2)).toBe(100);
+  expect(notebookDialogTabHeight("/workout/log", 24, 1.5)).toBe(93);
 });
 it("does not reserve nonexistent bottom tabs on authentication screens", () => {
   expect(notebookDialogTabHeight("/w/example-token", 24, 1)).toBeUndefined();

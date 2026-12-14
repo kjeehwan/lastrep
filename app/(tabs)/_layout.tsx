@@ -108,7 +108,12 @@ export default function TabsLayout() {
         tabBarActiveTintColor: notebook ? paper.ink : "#7b61ff",
         tabBarInactiveTintColor: notebook ? paper.muted : "#888",
         tabBarLabelStyle: notebook ? { fontFamily: notebookFonts.body, fontSize: 11 } : undefined,
-        tabBarLabel: notebook && fontScale >= 1.5 ? ({ color }) => <Text style={{ fontFamily: notebookFonts.body, fontSize: 11, lineHeight: 14, textAlign: "center", color }}>{({ home: "Home", workout: "Work\nout", nutrition: "Nutri\ntion", "sleep/index": "Sleep", "profile/index": "Pro\nfile" } as Record<string, string>)[route.name]}</Text> : undefined,
+        tabBarLabel: notebook && fontScale >= 1.5 ? ({ color, children }) => (
+          <Text numberOfLines={1} adjustsFontSizeToFit
+            style={{ fontFamily: notebookFonts.body, fontSize: 11, textAlign: "center", color }}>
+            {children}
+          </Text>
+        ) : undefined,
         tabBarActiveBackgroundColor: "transparent",
         tabBarInactiveBackgroundColor: "transparent",
         // React Navigation permits nullable press handlers; TouchableOpacity does not.
