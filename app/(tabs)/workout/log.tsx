@@ -371,7 +371,7 @@ export default function WorkoutLog() {
   useFocusEffect(useCallback(() => () => {
     savedDraftPickerRequest.current++;
     setShowSavedDrafts(false);
-  }, []));
+  }, [setShowSavedDrafts]));
   const [programManagerRequest,setProgramManagerRequest] = useState<{programId?:string;action?:"library"|"create"|"start";token:number}|null>(null);
   const [workoutViewState, setWorkoutView] = useState<"choices" | "editor">("choices");
   const workoutView = routerParams.guideEntry ? "choices" : workoutViewState;
