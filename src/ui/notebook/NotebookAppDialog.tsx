@@ -5,7 +5,7 @@ import { PopupBackdrop } from "../PopupBackdrop";
 import type { AppDialogOptions } from "../appDialog";
 import { useNotebook } from "./Notebook";
 import { NotebookModal } from "./NotebookModal";
-import { notebookFonts } from "./tokens";
+import { notebookFonts, notebookHeadingFont } from "./tokens";
 
 export function NotebookAppDialog({ dialog, onClose }: { dialog: AppDialogOptions; onClose: () => void }) {
   const { colors } = useNotebook();
@@ -26,7 +26,7 @@ export function NotebookAppDialog({ dialog, onClose }: { dialog: AppDialogOption
   return <NotebookModal transparent visible animationType="fade" onRequestClose={dismiss}>
     <PopupBackdrop onClose={dismiss} style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: colors.overlay }}>
       <AdaptiveModalCard contentSized style={{ width: "100%", maxWidth: 560, padding: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 8 }} contentContainerStyle={{ gap: 20 }} footer={footer}>
-        <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 22 }}>{dialog.title}</Text>
+        <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: 22 }}>{dialog.title}</Text>
         {dialog.message ? <Text style={{ color: colors.muted, fontFamily: notebookFonts.body, fontSize: 16, lineHeight: 24 }}>{dialog.message}</Text> : null}
       </AdaptiveModalCard>
     </PopupBackdrop>

@@ -45,9 +45,19 @@ export function RecoveryCheckInSheet({ uid, plan = noPlan, onClose, onSaved, req
     }}>
     <AppGuideTip inDialog topic={["home", "plan"]} id="recovery-real" title="Record how you feel today">Adjust the ratings and add any pain areas or additional activity that may affect training. Save check-in updates today’s record, shared by Home and Today’s Plan. Cancel keeps the previous record.</AppGuideTip>
     {!loaded ? error ? <TouchableOpacity accessibilityRole="button" onPress={()=>{setError(null);setAttempt(value=>value+1);}}><Text style={{color:colors.accent,paddingVertical:16}}>Try again</Text></TouchableOpacity> : <ActivityIndicator color={colors.ink}/> : (["soreness", "fatigue", "motivation"] as const).map(key => <View key={key} style={{ paddingVertical: 12, gap: 8 }}>
-      <Text style={{ color: requiredForReview && error && ratings[key] == null ? colors.danger : colors.ink, fontSize: 16 }}>{key[0].toUpperCase() + key.slice(1)}{requiredForReview && ratings[key] == null ? " (required)" : ""} · {ratings[key] == null ? "Not recorded" : `${ratings[key]}/10`}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 8 }}>
+      <Text style={{ flex: 1, color: requiredForReview && error && ratings[key] == null ? colors.danger : colors.ink, fontSize: 16 }}>{key[0].toUpperCase() + key.slice(1)}{requiredForReview && ratings[key] == null ? " (required)" : ""} · {ratings[key] == null ? "Not recorded" : `${ratings[key]}/10`}</Text>
+      {ratings[key] == null && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Set ${key} to 5 out of 10`}
+        disabled={saving} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}
+        onPress={() => setRatings(previous => ({ ...previous, [key]: 5 }))}>
+        <Text style={{ color: colors.accent, fontWeight: "600" }}>Use 5/10</Text>
+      </TouchableOpacity>}
+      </View>
       <Slider accessibilityLabel={key} minimumValue={0} maximumValue={10} step={1} value={ratings[key] ?? 5} disabled={saving}
-        minimumTrackTintColor={colors.accent} maximumTrackTintColor={colors.rule} thumbTintColor={colors.ink}
+        minimumTrackTintColor={ratings[key] == null ? colors.rule : colors.accent} maximumTrackTintColor={colors.rule}
+        thumbTintColor={ratings[key] == null ? colors.border : colors.ink}
+        accessibilityValue={{ text: ratings[key] == null ? "Not recorded" : ratings[key] + " out of 10" }}
+        onSlidingComplete={value => setRatings(previous => ({ ...previous, [key]: value }))}
         onValueChange={value => setRatings(previous => ({ ...previous, [key]: value }))} />
     </View>)}
   </TodayPlanContextModal>;

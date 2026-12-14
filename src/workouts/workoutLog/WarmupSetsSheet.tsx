@@ -1,6 +1,6 @@
 import { NotebookTextInput } from "../../ui/notebook/NotebookTextInput";
 import { WorkoutNativeSetRows } from "./WorkoutNativeSetRows";
-import { notebookRowHeight } from "../../ui/notebook/tokens";
+import { notebookHeadingFont, notebookRowHeight } from "../../ui/notebook/tokens";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
@@ -130,7 +130,7 @@ rows.map((row, index) => <WarmupPreviewRow key={row.id} row={row} index={index} 
 const createStyles = (colors: NotebookColors) => notebookSheet({
   overlay: { flex: 1, backgroundColor: colors.overlay }, gestureRoot: { flex: 1, justifyContent: "flex-end", alignItems: "center" },
   card: { width: "100%", maxWidth: 560, padding: 20, borderRadius: 16, backgroundColor: colors.surface },
-  heading: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }, title: { flex: 1, fontFamily: "NotebookSerif", fontSize: 24, fontWeight: "600", color: colors.ink },
+  heading: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }, title: { flex: 1, fontFamily: notebookHeadingFont(colors), fontSize: 24, fontWeight: "600", color: colors.ink },
   icon: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   muted: { color: colors.muted, fontSize: 14 }, body: { color: colors.ink, fontSize: 16 }, working: { color: colors.ink, fontSize: 24, fontWeight: "600", marginTop: 4, marginBottom: 12 },
   row: { flexDirection: "row", alignItems: "center", gap: 4 }, editRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 4, paddingVertical: 6, backgroundColor: colors.surface },

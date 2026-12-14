@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname } from "expo-router";
 import { BottomTabBarHeightContext } from "expo-router/js-tabs";
-import { NotebookProvider } from "../src/ui/notebook/Notebook";
+import { NotebookProvider, useOverlayPalette } from "../src/ui/notebook/Notebook";
 import { NotebookAppDialog } from "../src/ui/notebook/NotebookAppDialog";
 import { notebookDialogTabHeight, usesNotebookDesign } from "../src/ui/notebook/navigationGeometry";
 import { registerAppDialogPresenter, type AppDialogButton, type AppDialogOptions } from "../src/ui/appDialog";
@@ -12,6 +12,7 @@ const DEFAULT_BUTTONS: AppDialogButton[] = [{ text: "OK", role: "default" }];
 
 export default function AppDialogHost() {
   const [dialog, setDialog] = useState<AppDialogOptions | null>(null);
+  const palette = useOverlayPalette();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -28,7 +29,7 @@ export default function AppDialogHost() {
   if (!dialog) return null;
 
   if (usesNotebookDesign(pathname)) return <BottomTabBarHeightContext.Provider value={notebookDialogTabHeight(pathname, insets.bottom, fontScale)}>
-    <NotebookProvider><NotebookAppDialog dialog={dialog} onClose={() => setDialog(null)} /></NotebookProvider>
+    <NotebookProvider palette={palette}><NotebookAppDialog dialog={dialog} onClose={() => setDialog(null)} /></NotebookProvider>
   </BottomTabBarHeightContext.Provider>;
 
   const buttons = dialog.buttons?.length ? dialog.buttons : DEFAULT_BUTTONS;

@@ -1,7 +1,7 @@
 import { adjustmentSelectionKey, groupRoleLabel, hasAdjustmentChanges } from "../../services/decision/setGroupReview";
 import { AppGuideTip } from "../../onboarding/live/AppGuide";
 import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook/Notebook";
-import { notebookFonts, type NotebookColors } from "../../ui/notebook/tokens";
+import { notebookFonts, notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
 import type { RecoveryInputs } from "../../services/decision/loadWorkoutPlanContext";
@@ -12,6 +12,7 @@ import { exerciseAdjustmentText } from "../../services/decision/todayPlanPrescri
 import type { EffortScale } from "../effortScale";
 
 type Props = {
+  versionF2?: boolean;
   recoveryContent?:React.ReactNode;
   hideBanner?:boolean;
   onStartDeload?:()=>void;
@@ -82,13 +83,14 @@ export function WorkoutTodayPlan(props: Props) {
   const fresh = Boolean(props.plan && !props.stale && !props.busy && !props.error);
   return (
     <>
-      {!props.hideBanner ? <View style={styles.banner}>
-        <Pressable style={styles.bannerMain} onPress={props.onOpen} disabled={props.busy} accessibilityRole="button" accessibilityLabel={`Today's Plan. ${summary}. Review`}>
+      {!props.hideBanner ? <View style={[styles.banner, props.versionF2 && { borderTopColor: colors.rule, borderTopWidth: 1 }]}>
+        <Pressable style={[styles.bannerMain, props.versionF2 && { gap: 7, minHeight: 52 }]} onPress={props.onOpen} disabled={props.busy} accessibilityRole="button" accessibilityLabel={`Today's Plan. ${summary}. Review`}>
           <Ionicons name="document-text-outline" size={20} color={colors.accent} />
           <View style={styles.bannerCopy}>
             <Text style={styles.bannerTitle}>Today&apos;s Plan</Text>
           </View>
-          <Text style={styles.link}>{props.busy ? "Reviewing..." : props.applied ? "View" : "Review"}</Text>
+          <Text style={styles.link}>{props.busy ? "Reviewing..." : props.applied ? "View" : "Review workout"}</Text>
+          {props.versionF2 && <Ionicons name="chevron-forward" size={16} color={colors.accent} />}
         </Pressable>
         {props.canUndo ? <Pressable onPress={props.onUndo} style={styles.undo} accessibilityRole="button"><Text style={styles.undoText}>Undo changes</Text></Pressable> : null}
       </View> : null}
@@ -197,7 +199,7 @@ const createStyles = (colors: NotebookColors) => ({
   sheet: { backgroundColor: colors.surface, borderRadius: 16, maxHeight: "85%", paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   heading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
-  title: { color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 20, fontWeight: "700" },
+  title: { color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: 20, fontWeight: "700" },
   body: { gap: 12, paddingBottom: 20 },
   summary: { color: colors.ink, fontSize: 17, fontWeight: "600" },
   disclosureTitle: { color: colors.ink, fontSize: 16, fontWeight: "500" },

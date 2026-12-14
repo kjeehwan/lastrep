@@ -6,7 +6,11 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo
 import { StatusBar } from 'expo-status-bar';
 import { onAuthStateChanged } from 'firebase/auth';
 import { setRestAlertOwner } from '../src/workouts/workoutLog/restAlertsNative';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { WorkoutTabAppearance } from "../src/workouts/workoutLog/WorkoutTabAppearance";
+import { workoutPalette } from "../src/workouts/workoutLog/workoutAppearance";
+import { NotebookOverlayPalette } from "../src/ui/notebook/Notebook";
+import { notebookDark, notebookPaper } from "../src/ui/notebook/tokens";
 import { LogBox, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -59,6 +63,10 @@ export default function RootLayout() {
 function RootContent() {
   const colorScheme = useColorScheme();
   const pathname = usePathname();
+  const [workoutEditorActive, setWorkoutEditorActive] = useState(false);
+  const overlayPalette = workoutEditorActive && (pathname === "/workout/log" || pathname === "/workout/add-exercise")
+    ? workoutPalette(colorScheme === "dark" ? notebookDark : notebookPaper, true)
+    : undefined;
 
   useEffect(() => {
     if (!__DEV__) return;
@@ -125,9 +133,13 @@ function RootContent() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <AppGuideProvider><SharingProvider><Stack>{stackScreens}</Stack></SharingProvider></AppGuideProvider>
-        <OfflineBanner />
-        <AppDialogHost />
+        <WorkoutTabAppearance.Provider value={setWorkoutEditorActive}>
+          <NotebookOverlayPalette.Provider value={overlayPalette}>
+            <AppGuideProvider><SharingProvider><Stack>{stackScreens}</Stack></SharingProvider></AppGuideProvider>
+            <OfflineBanner />
+            <AppDialogHost />
+          </NotebookOverlayPalette.Provider>
+        </WorkoutTabAppearance.Provider>
         <StatusBar style={usesNotebookDesign(pathname) && colorScheme === 'light' ? 'dark' : 'light'} />
       </ThemeProvider>
     </GestureHandlerRootView>

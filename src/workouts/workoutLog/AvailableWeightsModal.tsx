@@ -1,6 +1,6 @@
 import { NotebookTextInput } from "../../ui/notebook/NotebookTextInput";
 import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook/Notebook";
-import { notebookFonts, type NotebookColors } from "../../ui/notebook/tokens";
+import { notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
 import { AdaptiveModalCard } from "../../ui/AdaptiveModalCard";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
@@ -100,7 +100,7 @@ const createStyles = (colors: NotebookColors) => notebookSheet({
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: colors.overlay },
   sheet: { width: "100%", maxHeight: "88%", backgroundColor: colors.canvas, borderRadius: 24, paddingHorizontal: 20, paddingTop: 20 },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
-  title: { color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 20, fontWeight: "700" },
+  title: { color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: 20, fontWeight: "700" },
   body: { gap: 12, paddingBottom: 18 },
   exerciseName: { color: colors.ink, fontSize: 16, fontWeight: "600" },
   hint: { color: colors.muted, fontSize: 13, lineHeight: 19 },

@@ -1,10 +1,13 @@
 import { NotebookTextInput } from "../../../src/ui/notebook/NotebookTextInput";
 import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
-import { useNotebook, useNotebookStyles, notebookSheet } from "../../../src/ui/notebook/Notebook";
+import { workoutAppearanceKey } from "../../../src/workouts/workoutLog/WorkoutAppearanceControls";
+import { useWorkoutTabAppearance } from "../../../src/workouts/workoutLog/WorkoutTabAppearance";
+import { workoutPalette } from "../../../src/workouts/workoutLog/workoutAppearance";
+import { NotebookPalette, useNotebook, notebookSheet } from "../../../src/ui/notebook/Notebook";
 import { type NotebookColors } from "../../../src/ui/notebook/tokens";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -17,9 +20,9 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setPendingExerciseSelection } from "../../../src/workouts/addExerciseBridge";
-import { loadFreeExerciseDbCatalog } from "../../../src/workouts/freeExerciseDbCatalog";
+import { cachedExerciseCatalog, loadFreeExerciseDbCatalog } from "../../../src/workouts/freeExerciseDbCatalog";
 import {
   EXERCISE_CATALOG,
   EXERCISE_GROUPS,
@@ -32,24 +35,31 @@ import { indexExerciseSearch, searchExerciseIndex } from "../../../src/workouts/
 const FAVORITES_KEY = "workout-favorite-exercises-v1";
 const FAVORITES_KEY_PREFIX = "workout-favorite-exercises-v1";
 export default function AddExerciseScreen() {
-  const { colors } = useNotebook();
-  const styles = useNotebookStyles(createStyles);
+  const { colors: base } = useNotebook();
+  const insets = useSafeAreaInsets();
+
   const router = useRouter();
   const auth = getAuth();
   const [activeUid, setActiveUid] = useState<string | null>(auth.currentUser?.uid ?? null);
-  const params = useLocalSearchParams<{ recent?: string }>();
+  const [initialUid] = useState(activeUid);
+  const params = useLocalSearchParams<{ recent?: string; appearance?: string }>();
+  const f2 = params.appearance === "f2" && !!workoutAppearanceKey(auth, activeUid);
+  const focused = useIsFocused();
+  useWorkoutTabAppearance(f2 && focused);
+  const colors = workoutPalette(base, f2);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const searchInputRef = useRef<TextInput>(null);
   const [activeGroup, setActiveGroup] = useState<string>("all");
   const [customExercise, setCustomExercise] = useState("");
   const [selectedExercises, setSelectedExercises] = useState<string[]>([]);
-  const [catalog, setCatalog] = useState<ExerciseCatalogItem[]>(EXERCISE_CATALOG);
+  const [remoteCatalog, setRemoteCatalog] = useState(cachedExerciseCatalog);
   const [favoriteExercises, setFavoriteExercises] = useState<string[]>([]);
 
   const recentExercises = useMemo(() => {
     try {
-      const raw = params.recent;
+      const raw = activeUid === initialUid ? params.recent : undefined;
       if (!raw) return [] as string[];
       const parsed = JSON.parse(String(raw));
       if (!Array.isArray(parsed)) return [] as string[];
@@ -57,7 +67,7 @@ export default function AddExerciseScreen() {
     } catch {
       return [] as string[];
     }
-  }, [params.recent]);
+  }, [activeUid, initialUid, params.recent]);
 
   const favoriteSet = useMemo(
     () => new Set(favoriteExercises.map((item) => item.toLowerCase())),
@@ -70,12 +80,20 @@ export default function AddExerciseScreen() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setActiveUid(user?.uid ?? null);
+      const nextUid = user?.uid ?? null;
+      if (nextUid === activeUid) return;
+      setSelectedExercises([]);
+      setCustomExercise("");
+      setSearchQuery("");
+      setActiveGroup("all");
+      setFavoriteExercises([]);
+      setActiveUid(nextUid);
     });
     return unsubscribe;
-  }, [auth]);
+  }, [auth, activeUid]);
 
   useEffect(() => {
+    let cancelled = false;
     const loadFavorites = async () => {
       try {
         if (!activeUid) {
@@ -89,7 +107,7 @@ export default function AddExerciseScreen() {
         if (!raw) {
           raw = await AsyncStorage.getItem(FAVORITES_KEY);
         }
-        if (!raw) return;
+        if (cancelled || !raw) return;
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           setFavoriteExercises(parsed.filter((item) => typeof item === "string"));
@@ -99,29 +117,32 @@ export default function AddExerciseScreen() {
       }
     };
     void loadFavorites();
+    return () => { cancelled = true; };
   }, [activeUid]);
 
   useEffect(() => {
+    if (remoteCatalog) return;
     let cancelled = false;
     const hydrateCatalog = async () => {
       const remote = await loadFreeExerciseDbCatalog();
       if (cancelled || !remote.length) return;
-      const dedup = new Map<string, ExerciseCatalogItem>();
-      [...EXERCISE_CATALOG, ...remote].forEach((item) => {
-        const key = item.name.trim().toLowerCase();
-        if (!key || dedup.has(key)) return;
-        dedup.set(key, item);
-      });
-      setCatalog(Array.from(dedup.values()));
+      setRemoteCatalog(remote);
     };
     void hydrateCatalog();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [remoteCatalog]);
 
   // Normalize and alphabetize once, not on each keystroke or clear action.
-  const searchIndex = useMemo(() => indexExerciseSearch(catalog), [catalog]);
+  const searchIndex = useMemo(() => {
+    const dedup = new Map<string, ExerciseCatalogItem>();
+    for (const item of [...EXERCISE_CATALOG, ...(remoteCatalog ?? [])]) {
+      const key = item.name.trim().toLowerCase();
+      if (key && !dedup.has(key)) dedup.set(key, item);
+    }
+    return indexExerciseSearch(Array.from(dedup.values()));
+  }, [remoteCatalog]);
 
   const filtered = useMemo(() => {
     const group =
@@ -163,15 +184,17 @@ export default function AddExerciseScreen() {
 
   const submitSelection = useCallback(
     async (names: string[]) => {
-      if (!names.length) return;
+      if (!names.length || !activeUid || auth.currentUser?.uid !== activeUid) return;
       await setPendingExerciseSelection(names, activeUid);
-      router.back();
+      if (auth.currentUser?.uid === activeUid) router.back();
     },
-    [activeUid, router]
+    [activeUid, auth, router]
   );
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <NotebookPalette colors={colors}>
+    {/* Use the navigator's insets on the first frame. The tab bar owns the bottom inset. */}
+    <View style={[styles.safe, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <KeyboardAvoidingView
         style={styles.keyboardAvoiding}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -280,18 +303,21 @@ export default function AddExerciseScreen() {
             style={[styles.input, { flex: 1, marginBottom: 0 }]}
           />
           <TouchableOpacity
-            style={styles.addButton}
+            accessibilityRole="button" disabled={!customExercise.trim()}
+            style={[styles.addButton, !customExercise.trim() && { opacity: 0.45 }]}
             onPress={() => {
               const trimmed = customExercise.trim();
               if (!trimmed) return;
-              void submitSelection([...selectedExercises, trimmed]);
+              setSelectedExercises(prev => prev.some(name => name.toLowerCase() === trimmed.toLowerCase()) ? prev : [...prev, trimmed]);
+              setCustomExercise("");
             }}
           >
-            <Text style={styles.addButtonText}>Add</Text>
+            <Text style={styles.addButtonText}>Select</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
+    </NotebookPalette>
   );
 }
 

@@ -22,6 +22,9 @@ const CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7;
 
 let inMemoryCatalog: ExerciseCatalogItem[] | null = null;
 
+/** The workout editor usually warms this public catalog before opening the picker. */
+export const cachedExerciseCatalog = () => inMemoryCatalog;
+
 const normalize = (value: string) =>
   value
     .toLowerCase()

@@ -2,7 +2,7 @@ import { NotebookGuidanceChip } from "../ui/notebook/NotebookGuidanceChip";
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { Pressable, Text, View, ScrollView, useWindowDimensions } from "react-native";
-import { useNotebook, useNotebookStyles } from "../ui/notebook/Notebook";
+import { useNotebook, useNotebookStyles, useOverlayPalette } from "../ui/notebook/Notebook";
 import { createStyles } from "../workouts/workoutLog/workoutLogStyles";
 import { exerciseTargetSummaries } from "../workouts/exerciseTargets";
 import { sharingSetTable, sharingWorkoutTotals, type SharingPreviewUnits } from "./sharingSetTable";
@@ -31,6 +31,7 @@ export function SharingPlanPreview({ plan, showTitle = true, units, scrollable =
   const styles = useNotebookStyles(createStyles);
   const { colors } = useNotebook();
   const { fontScale } = useWindowDimensions();
+  const overlayPalette = useOverlayPalette();
   const totals = sharingWorkoutTotals(plan, volumeWeightUnit ? { weightUnit: volumeWeightUnit } : units);
   const setLabel = totals.workingSets === 1 ? "set" : "sets";
   const volume = totals.volume == null ? "" : `${totals.volume.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${totals.weightUnit}`;
@@ -40,7 +41,7 @@ export function SharingPlanPreview({ plan, showTitle = true, units, scrollable =
     <>
       {showTitle && <Text style={[styles.sessionTitle, { marginBottom: 16 }]}>{plan.title}</Text>}
       <View style={{ gap: 4, paddingBottom: 16 }}>
-        {volumeWeightUnit ? (
+        {volumeWeightUnit || (overlayPalette && volume) ? (
           <Text style={styles.modalText} accessibilityLabel={`${totals.workingSets} working ${setLabel}${volume ? `, planned volume ${volume}` : compactVolume ? ", volume unavailable" : ""}`}>
             {totals.workingSets} {setLabel}{compactVolume ? ` \u00b7 ${compactVolume}` : ""}
           </Text>

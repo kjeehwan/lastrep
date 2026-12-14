@@ -40,8 +40,8 @@ export function WorkoutRecommendationSection<TId extends string>({
   return (
     <>
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Recommendation</Text>
-        <Text style={styles.muted}>Choose a focus, or let Lastrep choose from your context and recent history.</Text>
+        <Text style={styles.sectionTitle}>Build workout</Text>
+        <Text style={styles.muted}>Choose a focus or select Auto to use your recent training history.</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.focusChipRow}>
           {focuses.map((focus) => (
             <TouchableOpacity
@@ -58,7 +58,7 @@ export function WorkoutRecommendationSection<TId extends string>({
           onPress={onOpenLengthPicker}
           disabled={recommending}
         >
-          <Text style={styles.primaryText}>{recommending ? "Building recommendation..." : "Recommend workout"}</Text>
+          <Text style={styles.primaryText}>{recommending ? "Building workout..." : "Choose workout length"}</Text>
         </TouchableOpacity>
       </View>
       {summary.length > 0 ? (

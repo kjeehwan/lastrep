@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { notebookDark, notebookPaper, notebookFonts, notebookHeadingFont } from "../../ui/notebook/tokens";
+import { isWorkoutPilot, appearanceKey, nextWorkoutSet, setPalette, workoutPalette } from "./workoutAppearance";
+
+const exercise = (id: string, done: boolean[]) => ({
+  id, name: id, sets: done.map(checked => ({ weightKg: 70, reps: "8", done: checked })),
+});
+
+describe("workout appearance", () => {
+  it("limits the opt-in switch to the selected account in the v57 production package", () => {
+    const app = "com.kjeehwan.lastrep", project = "lastrep-ebac5";
+    const fixture = "027a48c8a8727885a0aa7936d0d7e668b683c423";
+    expect(isWorkoutPilot("fixture", app, project, "57", fixture)).toBe(true);
+    expect(isWorkoutPilot("other", app, project, "57", fixture)).toBe(false);
+    expect(isWorkoutPilot("fixture", app, project, "57", undefined)).toBe(false);
+    expect(isWorkoutPilot("fixture", app, project, "58", fixture)).toBe(false);
+    expect(isWorkoutPilot("fixture", app, "demo-other", "57", fixture)).toBe(false);
+    expect(isWorkoutPilot("fixture", app + ".dev", project, "57", fixture)).toBe(false);
+  });
+  it("keeps local preferences separate and ignores unavailable accounts", () => {
+    expect(appearanceKey(null, true)).toBeNull();
+    expect(appearanceKey("one", false)).toBeNull();
+    expect(appearanceKey("one", true)).not.toBe(appearanceKey("two", true));
+  });
+  it.each([notebookPaper, notebookDark])("only replaces the palette in F2", base => {
+    expect(workoutPalette(base, false)).toBe(base);
+    expect(setPalette(base)).toBe(base);
+    const d = workoutPalette(base, true);
+    expect(notebookHeadingFont(base)).toBe(notebookFonts.editorial);
+    expect(notebookHeadingFont(d)).toBe(notebookFonts.semibold);
+    expect(notebookHeadingFont(setPalette(d))).toBe(notebookFonts.semibold);
+    expect(d.canvas).not.toEqual(base.canvas);
+    expect(setPalette(d).accent).not.toEqual(d.accent);
+    expect(setPalette(d).primary).toBe(d.primary);
+  });
+  it("marks one pending row and follows the exercise being logged without changing the draft", () => {
+    const exercises = [exercise("press", [true, false]), exercise("row", [true, false])];
+    const original = JSON.stringify(exercises);
+    expect(nextWorkoutSet(exercises, null)).toBe("press:1");
+    expect(nextWorkoutSet(exercises, "row:0")).toBe("row:1");
+    expect(nextWorkoutSet(exercises, "removed:1")).toBe("press:1");
+    expect(JSON.stringify(exercises)).toBe(original);
+    exercises[0].sets[1].done = true;
+    expect(nextWorkoutSet(exercises, "press:1")).toBe("row:1");
+    exercises[1].sets[1].done = true;
+    expect(nextWorkoutSet(exercises, null)).toBeNull();
+  });
+});

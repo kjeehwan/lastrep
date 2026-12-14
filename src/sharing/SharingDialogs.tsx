@@ -22,7 +22,7 @@ import { ChevronLeft, Ban, Check, CheckCheck, CheckCircle2, ChevronRight, Circle
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Share, Switch, Text, View, useWindowDimensions } from "react-native";
 import { db } from "../config/firebaseConfig";
-import { useNotebook, useNotebookStyles } from "../ui/notebook/Notebook";
+import { useNotebook, useNotebookStyles, useOverlayPalette } from "../ui/notebook/Notebook";
 import { NotebookTextInput } from "../ui/notebook/NotebookTextInput";
 
 import { WorkoutModalShell } from "../workouts/workoutLog/WorkoutModalShell";
@@ -100,6 +100,7 @@ export function SharingDialogs({
     },
     [uid],
   );
+  const overlayPalette = useOverlayPalette();
   const { colors } = useNotebook(),
     styles = useNotebookStyles(createStyles),
     router = useRouter();
@@ -986,6 +987,8 @@ export function SharingDialogs({
                     <Text style={styles.modalText}>Include weights</Text>
                     <Switch
                       accessibilityLabel="Include weights"
+                      trackColor={overlayPalette ? { false: colors.border, true: colors.accent } : undefined}
+                      thumbColor={overlayPalette ? colors.surface : undefined}
                       value={includeWeights}
                       onValueChange={setIncludeWeights}
                     />

@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useRef, useState, type Rea
 import { Pressable, Text, TextInput, View, useWindowDimensions, type TextInputProps } from "react-native";
 import { ChevronRight, X } from "lucide-react-native";
 import { useNotebook } from "../ui/notebook/Notebook";
-import { notebookFonts } from "../ui/notebook/tokens";
+import { notebookFonts, notebookHeadingFont } from "../ui/notebook/tokens";
 import { NotebookModal } from "../ui/notebook/NotebookModal";
 import { KeyboardAwareModalFrame } from "../ui/KeyboardAwareModalFrame";
 import { AdaptiveModalCard, ModalInputFocusContext } from "../ui/AdaptiveModalCard";
@@ -12,7 +12,7 @@ const ProfileSheetReadyContext = createContext(false);
 
 export function ProfileText({ children, muted = false, heading = false }: { children: ReactNode; muted?: boolean; heading?: boolean }) {
   const { colors } = useNotebook();
-  return <Text style={{ color: muted ? colors.muted : colors.ink, fontFamily: heading ? notebookFonts.editorial : notebookFonts.body, fontSize: heading ? 24 : 16 }}>{children}</Text>;
+  return <Text style={{ color: muted ? colors.muted : colors.ink, fontFamily: heading ? notebookHeadingFont(colors) : notebookFonts.body, fontSize: heading ? 24 : 16 }}>{children}</Text>;
 }
 export function ProfileAction({ label, onPress, primary = false, disabled = false }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }) {
   const { colors } = useNotebook();
@@ -52,5 +52,5 @@ export function ProfileChoices<T extends string>({ label, values, selected, onCh
 export function ProfileSheet({ title, titleAccessory, children, footer, onClose }: { title: string; titleAccessory?: ReactNode; children: ReactNode; footer?: ReactNode; onClose: () => void }) {
   const { colors } = useNotebook();
   const [ready, setReady] = useState(false);
-  return <NotebookModal visible transparent animationType="fade" onShow={() => setReady(true)} onRequestClose={onClose}><KeyboardAwareModalFrame onDismiss={onClose} style={{ backgroundColor: colors.overlay, padding: 20, justifyContent: "center" }}><ProfileSheetReadyContext.Provider value={ready}><AdaptiveModalCard contentSized focusPlacement="visible" animateFocus style={{ width: "100%", maxWidth: 560, borderRadius: 8, borderWidth: 1, borderColor: colors.border, padding: 20, backgroundColor: colors.surface }} contentContainerStyle={{ gap: 20 }} footer={footer ? <View style={{ gap: 8 }}>{footer}</View> : undefined}><View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}><Text accessibilityRole="header" style={{ flexShrink: 1, color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 24 }}>{title}</Text>{titleAccessory}</View><Pressable accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} style={{ width: 44, minHeight: 44, justifyContent: "center", alignItems: "center" }}><X size={22} strokeWidth={1.5} color={colors.ink} /></Pressable></View>{children}</AdaptiveModalCard></ProfileSheetReadyContext.Provider></KeyboardAwareModalFrame></NotebookModal>;
+  return <NotebookModal visible transparent animationType="fade" onShow={() => setReady(true)} onRequestClose={onClose}><KeyboardAwareModalFrame onDismiss={onClose} style={{ backgroundColor: colors.overlay, padding: 20, justifyContent: "center" }}><ProfileSheetReadyContext.Provider value={ready}><AdaptiveModalCard contentSized focusPlacement="visible" animateFocus style={{ width: "100%", maxWidth: 560, borderRadius: 8, borderWidth: 1, borderColor: colors.border, padding: 20, backgroundColor: colors.surface }} contentContainerStyle={{ gap: 20 }} footer={footer ? <View style={{ gap: 8 }}>{footer}</View> : undefined}><View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}><Text accessibilityRole="header" style={{ flexShrink: 1, color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: 24 }}>{title}</Text>{titleAccessory}</View><Pressable accessibilityRole="button" accessibilityLabel={`Close ${title}`} onPress={onClose} style={{ width: 44, minHeight: 44, justifyContent: "center", alignItems: "center" }}><X size={22} strokeWidth={1.5} color={colors.ink} /></Pressable></View>{children}</AdaptiveModalCard></ProfileSheetReadyContext.Provider></KeyboardAwareModalFrame></NotebookModal>;
 }

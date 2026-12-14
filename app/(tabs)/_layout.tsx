@@ -7,6 +7,7 @@ import { Text, TouchableOpacity, useWindowDimensions, type TouchableOpacityProps
 import { useColorScheme } from "../../hooks/use-color-scheme";
 import { notebookDark, notebookPaper, notebookFonts } from "../../src/ui/notebook/tokens";
 import { NotebookTabIcon } from "../../src/ui/notebook/NotebookTabIcon";
+import { useOverlayPalette } from "../../src/ui/notebook/Notebook";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { auth } from "../../src/config/firebaseConfig";
 import { useOfflineStatus } from "../../src/hooks/useOfflineStatus";
@@ -63,7 +64,9 @@ function createProfileTabLeaveListener(targetName: string) {
 export default function TabsLayout() {
   const pathname = usePathname();
   const notebook = usesNotebookDesign(pathname);
-  const paper = useColorScheme() === "dark" ? notebookDark : notebookPaper;
+  const overlayPalette = useOverlayPalette();
+  const scheme = useColorScheme();
+  const paper = overlayPalette ?? (scheme === "dark" ? notebookDark : notebookPaper);
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 12) + (notebook ? 8 : 0);
@@ -105,7 +108,7 @@ export default function TabsLayout() {
           paddingBottom: bottomInset,
           paddingTop: 8,
         },
-        tabBarActiveTintColor: notebook ? paper.ink : "#7b61ff",
+        tabBarActiveTintColor: overlayPalette ? paper.accent : notebook ? paper.ink : "#7b61ff",
         tabBarInactiveTintColor: notebook ? paper.muted : "#888",
         tabBarLabelStyle: notebook ? { fontFamily: notebookFonts.body, fontSize: 11 } : undefined,
         tabBarLabel: notebook && fontScale >= 1.5 ? ({ color, children }) => (

@@ -12,7 +12,7 @@ import { usePathname } from "expo-router";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../config/firebaseConfig";
-import { NotebookProvider, useNotebook } from "../ui/notebook/Notebook";
+import { NotebookProvider, useNotebook, useOverlayPalette } from "../ui/notebook/Notebook";
 import { notebookFonts } from "../ui/notebook/tokens";
 import { SharingDialogs } from "./SharingDialogs";
 import { scheduleAfterInteractions } from "../utils/scheduleAfterInteractions";
@@ -51,6 +51,7 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
   const [uid, setUid] = useState<string | null>(null),
     [settings, setSettings] = useState(initial),
     [settingsError, setSettingsError] = useState("");
+  const palette = useOverlayPalette();
   const [screen, setScreen] = useState<
       "center" | "send" | "username" | "link" | null
     >(null),
@@ -171,7 +172,7 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
     >
       {children}
       {screen && (
-        <NotebookProvider>
+        <NotebookProvider palette={palette}>
           <SharingDialogs
             key={`${uid}:${screen}:${dialogRevision}`}
             uid={uid}

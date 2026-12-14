@@ -3,8 +3,8 @@ import { exerciseDisplayUnit, type DistanceUnit } from "./exercisePresentation";
 import { AndroidSetDeleteAction } from "./AndroidSetDeleteAction";
 import { CardioZoneControl } from "./CardioZoneControl";
 import { Ionicons } from "@expo/vector-icons";
-import { Check, Clock3, Gauge, Play, X } from "lucide-react-native";
-import React, { useMemo } from "react";
+import { Check, Clock3, Gauge, Play, StickyNote, X } from "lucide-react-native";
+import React, { useMemo, useState } from "react";
 import {
   Platform,
   ScrollView,
@@ -26,6 +26,7 @@ import {
 import { EXERCISE_GROUPS, type ExerciseCatalogItem } from "../exerciseCatalog";
 import { clockLabel, RestTimerText } from "./TimerText";
 import { WorkoutNativeSetRows } from "./WorkoutNativeSetRows";
+import { nextWorkoutSet, setPalette } from "./workoutAppearance";
 import { applyCardioZone } from "./cardioZone";
 import { exerciseTargetSummaries } from "../exerciseTargets";
 import { lastResistanceSet, setRowPresentation } from "./setPresentation";
@@ -47,6 +48,7 @@ import {
 } from "./workoutLogModel";
 import type { createStyles } from "./workoutLogStyles";
 export type WorkoutExerciseCardsProps = {
+  versionF2?: boolean;
   targetsEditorOpen?: boolean;
   planMode?: boolean;
   exercises: Exercise[];
@@ -184,6 +186,7 @@ export type WorkoutExerciseCardsProps = {
 };
 export function useWorkoutExerciseCards({
   targetsEditorOpen = false,
+  versionF2 = false,
   planMode = false,
   exercises,
   exerciseUnits,
@@ -218,12 +221,17 @@ export function useWorkoutExerciseCards({
   setReplacementPage,
 }: WorkoutExerciseCardsProps) {
   const { width: viewportWidth } = useWindowDimensions();
+  const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
+  const highlighted = versionF2 ? nextWorkoutSet(exercises, editingSet) : editingSet;
+  const nativeColors = useMemo(() => setPalette(colors), [colors]);
   return useMemo(
     () =>
       exercises.map((ex, exerciseIndex) => {
         const mode = getExerciseMode(ex.name);
         const unit = exerciseDisplayUnit(mode, exerciseUnits[ex.id], distanceUnit);
         const isCardio = mode === "cardio";
+        const compact = versionF2 && !isCardio;
+        const showNote = !compact || (openNotes[ex.id] ?? !!ex.notes);
         const largeText = fontScale >= 1.5;
         const usesNativeSetRows = Platform.OS === "android" && !isCardio;
         const weightLabel = isCardio
@@ -403,6 +411,7 @@ export function useWorkoutExerciseCards({
                 { justifyContent: "space-evenly", gap: 0, flexWrap: "wrap" },
                 planMode && { marginTop: 12, marginBottom: 12 },
                 largeText && { gap: 12 },
+                compact && { justifyContent: "space-between" },
               ]}
             >
               <TouchableOpacity
@@ -444,8 +453,14 @@ export function useWorkoutExerciseCards({
                   </Text>
                 </TouchableOpacity>
               ) : <CardioZoneControl zone={getExerciseZone(ex)} exerciseName={ex.name} colors={colors} styles={styles} onApply={zone => cardActions.setExercises(previous => previous.map(exercise => exercise.id === ex.id ? applyCardioZone(exercise, zone) : exercise))} />}
+              {compact && <TouchableOpacity style={[styles.restTimerInlineButton, { flex: 0, paddingHorizontal: 0 }]}
+                accessibilityRole="button" accessibilityLabel={`${ex.name} note`} accessibilityState={{ expanded: showNote }}
+                onPress={() => setOpenNotes(notes => ({ ...notes, [ex.id]: !showNote }))}>
+                <StickyNote size={16} strokeWidth={1.5} color={colors.muted} />
+                <Text style={[styles.restTimerInlineText, !!ex.notes && { color: colors.accent }]}>Note</Text>
+              </TouchableOpacity>}
             </View>
-            <View style={styles.exerciseMetaNotesSingle}>
+            {showNote && <View style={styles.exerciseMetaNotesSingle}>
               {!planMode && <Text style={styles.noteLabel}>Note</Text>}
               <NotebookTextInput
                 disableFullscreenUI
@@ -457,13 +472,13 @@ export function useWorkoutExerciseCards({
                 onChangeText={(v) => cardActions.updateExerciseNotes(ex.id, v)}
                 style={[styles.input, styles.metaInput]}
               />
-            </View>
+            </View>}
             {!isCardio && targetChips.length ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit ${ex.name} targets`} onPress={() => cardActions.openExerciseTargets?.(ex.id)} style={{ minHeight: 44, justifyContent: "center", marginTop: 4 }}>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 4 }}>
                 {targetChips.map(text => <NotebookGuidanceChip key={text} text={text.replace(/^(Normal|Top|Back-off) \u00b7 Target /, "$1 ")} />)}
               </View>
             </TouchableOpacity> : null}
-            {!isCardio ? (
+            {!isCardio && !compact ? (
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`Add warm-up sets for ${ex.name}`}
@@ -547,7 +562,7 @@ export function useWorkoutExerciseCards({
               <WorkoutNativeSetRows
                 planMode={planMode}
                 activeSetIndex={ex.sets.findIndex(
-                  (_set, index) => editingSet === `${ex.id}:${index}`,
+                  (_set, index) => highlighted === `${ex.id}:${index}`,
                 )}
                 editingSuspended={
                   targetsEditorOpen ||
@@ -568,8 +583,8 @@ export function useWorkoutExerciseCards({
                   height:
                     Math.max(ex.sets.length, 1) * notebookRowHeight(fontScale),
                 }}
-                notebookColors={colors}
-                fontFamily="NotebookSans"
+                notebookColors={nativeColors}
+                fontFamily={compact ? "NotebookSansSemibold" : "NotebookSans"}
                 weightLabel={weightLabel}
                 repsLabel={repsLabel}
                 rpeLabel={effortScale === "rir" ? "0-4" : "6-10"}
@@ -647,7 +662,7 @@ export function useWorkoutExerciseCards({
                   <View
                     style={[
                       styles.setContainer,
-                      (editingSet === `${ex.id}:${idx}` ||
+                      (highlighted === `${ex.id}:${idx}` ||
                         (cardioTimeTarget?.exerciseId === ex.id &&
                           cardioTimeTarget.setIndex === idx) ||
                         (cardioDistanceTarget?.exerciseId === ex.id &&
@@ -928,23 +943,27 @@ export function useWorkoutExerciseCards({
                 </View>
               </>
             ) : null}
-            <View style={styles.setActionsRow}>
+            <View style={[styles.setActionsRow, compact && { flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", marginTop: 2 }]}>
+              {compact && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Add warm-up sets for ${ex.name}`}
+                onPress={() => cardActions.openWarmup(ex.id)} style={styles.textAction}>
+                <Text style={styles.linkText}>+ Warm-up</Text>
+              </TouchableOpacity>}
               <TouchableOpacity
-                style={[styles.textAction, styles.setActionButton]}
+                style={[styles.textAction, !compact && styles.setActionButton]}
                 onPress={() => cardActions.addEmptySet(ex.id)}
               >
-                <Text style={styles.linkText}>+ Add set</Text>
+                <Text style={styles.linkText}>{compact ? "+ Set" : "+ Add set"}</Text>
               </TouchableOpacity>
               {ex.sets.length > 0 ? (
                 <TouchableOpacity
                   style={[
                     styles.textAction,
-                    styles.setActionButton,
+                    !compact && styles.setActionButton,
                     { alignItems: "flex-end" },
                   ]}
                   onPress={() => cardActions.duplicateLastSet(ex.id)}
                 >
-                  <Text style={styles.linkText}>Duplicate last set</Text>
+                  <Text style={styles.linkText}>{compact ? "+ Duplicate" : "Duplicate last set"}</Text>
                 </TouchableOpacity>
               ) : (
                 <View style={styles.setActionButton} />
@@ -966,6 +985,7 @@ export function useWorkoutExerciseCards({
       }),
     [
       targetsEditorOpen,
+      highlighted, nativeColors, versionF2, openNotes,
       viewportWidth,
       planMode,
       setEditingSet,
@@ -993,7 +1013,6 @@ export function useWorkoutExerciseCards({
       styles,
       colors,
       fontScale,
-      editingSet,
       warmupTarget,
       cardioTimeTarget,
       cardioDistanceTarget,
