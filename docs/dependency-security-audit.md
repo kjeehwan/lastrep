@@ -1,5 +1,28 @@
 # Dependency security review
 
+## December 14, 2026 (Expo 58 candidate for v57)
+
+After clean installs, npm audit reported no high or critical findings in
+the app, Functions or assistant connector. The connector had no findings.
+Counts below include affected parents in the dependency tree.
+
+- App (12 moderate) — css-what through react-native-svg and css-select,
+  and minimatch through Expo fingerprinting and TypeScript lint tooling.
+- Functions (6 moderate) — glob and minimatch through rimraf in Google
+  client dependencies.
+
+Recheck these chains when updating their parents. The patched major
+versions fall outside the ranges those parents request. Avoid forcing
+incompatible versions across the tree. Lastrep does not directly call
+these parsers. Reassess exposure if adding user-supplied SVG, CSS or
+glob patterns.
+
+Functions now pairs Zod 4 with the OpenAI 6 client. An offline mock
+checked request serialization, response text and cancellation. No live
+provider call or backend deployment was part of this review.
+
+## Historical review
+
 Reviewed October 12, 2026, after the Expo SDK 57 patch batch.
 
 ## Results
