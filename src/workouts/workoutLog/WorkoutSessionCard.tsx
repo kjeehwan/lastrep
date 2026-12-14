@@ -51,7 +51,6 @@ export function WorkoutSessionCard({
       </TouchableOpacity>;
   const titleRow = <View style={styles.titleRow}>
       <View style={styles.titleField}>
-        <Text accessible={false} importantForAccessibility="no" style={[styles.sessionTitle, styles.titleMeasure]}>{title || placeholder}</Text>
         <NotebookTextInput ref={titleRef} editable={titleEditable} surface="canvas" disableFullscreenUI accessibilityLabel={routine ? "Routine title" : "Workout title"} placeholder={placeholder} value={title} onChangeText={value => { setTitleSelection(undefined); onTitleChange(value); }} style={[styles.sessionTitle, styles.titleInput]} multiline selection={titleSelection} onTouchStart={() => setTitleSelection(undefined)} onBlur={() => setTitleSelection(undefined)} onSelectionChange={({ nativeEvent: { selection } }) => { if (titleSelection && selection.start === titleSelection.start && selection.end === titleSelection.end) setTitleSelection(undefined); }} />
       </View>
       <TouchableOpacity disabled={!titleEditable} accessibilityRole="button" accessibilityLabel={routine ? "Edit routine title" : "Edit workout title"} style={styles.pencil} onPress={() => { titleRef.current?.focus(); setTitleSelection({ start: 0, end: title.length }); }}><Pencil size={18} strokeWidth={1.5} color={colors.muted} /></TouchableOpacity>
@@ -81,9 +80,9 @@ const createStyles = (colors: NotebookColors) => notebookSheet({
   muted: { color: colors.muted, fontSize: 14 },
   timer: { color: colors.ink, fontSize: 16, fontWeight: "600", fontVariant: ["tabular-nums"] },
   sessionTitle: { color: colors.ink, fontSize: 26, lineHeight: 32, fontFamily: notebookHeadingFont(colors), fontWeight: "600", padding: 0, minHeight: 44, borderWidth: 0, borderRadius: 0 },
-  titleField: { flexShrink: 1, minWidth: 40 },
-  titleMeasure: { opacity: 0 },
-  titleInput: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
+  titleField: { flex: 1, minWidth: 40 },
+  // The editable control and a separate Text can wrap at different widths on Android.
+  titleInput: { textAlignVertical: "top", width: "100%" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   pencil: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   sessionMeta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 },
