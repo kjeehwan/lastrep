@@ -3,7 +3,7 @@ export function usesNotebookDesign(pathname: string): boolean {
 }
 
 export function notebookTabBarHeight(bottomInset: number, fontScale: number): number {
-  return (fontScale >= 1.5 ? 40 + 28 * fontScale : 60) + Math.max(bottomInset, 12) + 8;
+  return (fontScale >= 1.5 ? 40 + 14 * fontScale : 60) + Math.max(bottomInset, 12) + 8;
 }
 
 export function notebookDialogTabHeight(pathname: string, bottomInset: number, fontScale: number): number | undefined {
