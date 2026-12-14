@@ -1,6 +1,5 @@
 import { WorkoutDisplayChoiceSheet } from "../../../src/workouts/workoutLog/WorkoutDisplayChoiceSheet";
 import { adjustmentSelectionKey } from "../../../src/services/decision/setGroupReview";
-import { hasResumableWorkoutDraft } from "../../../src/workouts/workoutLog/workoutDraftSlots";
 import { WorkoutGuideNotes } from "../../../src/onboarding/live/WorkoutGuideNotes";
 import { AppGuideNavigation, AppGuideTip, useAppGuide } from "../../../src/onboarding/live/AppGuide";
 import { exerciseDisplayUnit, resolveDistanceUnit, resolveExerciseMode, type DistanceUnit } from "../../../src/workouts/workoutLog/exercisePresentation";
@@ -17,7 +16,7 @@ import { useWorkoutPrograms } from "../../../src/workouts/useWorkoutPrograms";
 import { programContinueOrdinal, programOccurrence, dateKey as programDateKey, normalizeProgramLink, type ProgramLink, type ProgramRecord } from "../../../src/workouts/programFlow";
 import { saveLinkedWorkout, saveProgram } from "../../../src/workouts/programStore";
 import { programRoutineDraft } from "../../../src/workouts/workoutLog/programRoutineDraft";
-import { readDraftSlots, switchDraftSlot, programDraftSlot, serializeDraftSlot, refreshResumedWorkoutDate, workoutDraftContext, loadWorkoutDraftCache, type DraftSlots } from "../../../src/workouts/workoutLog/workoutDraftSlots";
+import { partitionDrafts, inWorkoutBuilder, hasResumableWorkoutDraft, readDraftSlots, switchDraftSlot, programDraftSlot, serializeDraftSlot, refreshResumedWorkoutDate, workoutDraftContext, loadWorkoutDraftCache, type DraftSlots } from "../../../src/workouts/workoutLog/workoutDraftSlots";
 import { WorkoutActionGrid } from "../../../src/workouts/workoutLog/WorkoutActionGrid";
 import { plannedWorkoutTotals } from "../../../src/workouts/workoutLog/plannedWorkoutTotals";
 import { Ionicons } from "@expo/vector-icons";
@@ -369,6 +368,10 @@ export default function WorkoutLog() {
   const [showSavedDrafts,setShowSavedDrafts]=useState(false);
   const [savedDraftPicker,setSavedDraftPicker]=useState<{uid:string;slots:DraftSlots|null;error:string|null}|null>(null);
   const savedDraftPickerRequest=useRef(0);
+  useFocusEffect(useCallback(() => () => {
+    savedDraftPickerRequest.current++;
+    setShowSavedDrafts(false);
+  }, []));
   const [programManagerRequest,setProgramManagerRequest] = useState<{programId?:string;action?:"library"|"create"|"start";token:number}|null>(null);
   const [workoutViewState, setWorkoutView] = useState<"choices" | "editor">("choices");
   const workoutView = routerParams.guideEntry ? "choices" : workoutViewState;
@@ -401,15 +404,23 @@ export default function WorkoutLog() {
   const [programLink, setProgramLink] = useState<ProgramLink | null>(null);
   const [completedProgramWorkoutId, setCompletedProgramWorkoutId] = useState<string | null>(null);
   const programCompletion = useProgramDraftCompletion(activeUid, programLink);
-  const [workoutSlot, setWorkoutSlot] = useState("single");
+  const freshSessionSlot = () => "session:" + doc(collection(db, "workouts")).id;
+  const [workoutSlot, setWorkoutSlot] = useState(freshSessionSlot);
   const [deloadBackup,setDeloadBackup]=useState<{id:string;before:Exercise[];after:Exercise[]}|null>(null);
   const [workoutSaveId, setWorkoutSaveId] = useState<string | null>(null);
   const workoutSaveIdRef = useRef<string | null>(null);
   const [routineBuilderReturnSlot, setRoutineBuilderReturnSlot] = useState<string | null>(null);
   const [programRoutineAssignment, setProgramRoutineAssignment] = useState<{ programId: string; day: number; returnSlot: string; routineId: string } | null>(null);
   const [draftReload, setDraftReload] = useState(0);
+  // Only a deliberate path switch should open the editor after hydration.
+  const pendingEditorUid = useRef<string | null>(null);
   const programs = useWorkoutPrograms(activeUid);
-  const savedDrafts=resumableProgramDrafts({...(parkedDraftSnapshot?.uid===activeUid?parkedDraftSnapshot.slots:{}),...(hasResumableWorkoutDraft({exercises,routineBuilderMode,sessionTitle})?{[workoutSlot]:{exercises,sessionTitle,workoutSlot,routineBuilderMode,programLink,completedProgramWorkoutId:completedProgramWorkoutId??programCompletion.workoutId}}:{})});
+  const { workouts: savedDrafts, routines: routineDrafts } = partitionDrafts(resumableProgramDrafts({...(parkedDraftSnapshot?.uid===activeUid?parkedDraftSnapshot.slots:{}),...(hasResumableWorkoutDraft({exercises,routineBuilderMode,sessionTitle})?{[workoutSlot]:{exercises,sessionTitle,workoutSlot,routineBuilderMode,programLink,completedProgramWorkoutId:completedProgramWorkoutId??programCompletion.workoutId}}:{})}));
+  const routineEntries = Object.entries(routineDrafts);
+  const workoutEntries = Object.values(savedDrafts);
+  const resumeDetail = workoutEntries.length === 1
+    ? String(workoutEntries[0].sessionTitle || "Continue your last workout")
+    : "Choose a saved workout draft";
   const draftHydratedRef = useRef(false);
   const [draftReadyUid, setDraftReadyUid] = useState<string | null>(null);
   const scrollNativeGesture = useMemo(() => Gesture.Native(), []);
@@ -478,10 +489,10 @@ export default function WorkoutLog() {
   const displayedProgramDay = programs.active && programs.run ? programOccurrence(programs.active, programs.run, programContinueOrdinal(programs.active, programs.run, programDateKey(new Date(guidanceNowMs)))) : null;
   const routineBackRef=useRef<(()=>void)|null>(null);
   const handleGoBack = useCallback(() => {
-    if(routineBuilderMode&&(programRoutineAssignment || (routineBuilderReturnSlot && !hasResumableWorkoutDraft(workoutDraftPayload)))&&workoutView==="editor"){routineBackRef.current?.();return;}
+    if(routineBuilderMode&&(programRoutineAssignment || inWorkoutBuilder(workoutSlot) || (routineBuilderReturnSlot && !hasResumableWorkoutDraft(workoutDraftPayload)))&&workoutView==="editor"){routineBackRef.current?.();return;}
     if (workoutView === "editor") setWorkoutView("choices");
     else router.replace("/home");
-  }, [router, workoutView, setWorkoutView,routineBuilderMode,programRoutineAssignment,routineBuilderReturnSlot,workoutDraftPayload]);
+  }, [router, workoutView, setWorkoutView,routineBuilderMode,programRoutineAssignment,routineBuilderReturnSlot,workoutDraftPayload,workoutSlot]);
 
 
   const playGong = useCallback(async () => {
@@ -499,9 +510,10 @@ export default function WorkoutLog() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       draftHydratedRef.current = false;
+      pendingEditorUid.current = null;
       restTimerSnapshotRef.current = {};
       setActiveUid(user?.uid ?? null);
-      setWorkoutView("choices"); setProgramLink(null); setCompletedProgramWorkoutId(null); setDeloadBackup(null); setRoutineBuilderMode(false); setRoutineBuilderReturnSlot(null); setWorkoutSlot("single");
+      setWorkoutView("choices"); setProgramLink(null); setCompletedProgramWorkoutId(null); setDeloadBackup(null); setRoutineBuilderMode(false); setRoutineBuilderReturnSlot(null); setWorkoutSlot(freshSessionSlot());
       setWorkoutSaveId(null); workoutSaveIdRef.current = null; setProgramRoutineAssignment(null);
       setDisplayChoice(null);
       setPhaseData({});
@@ -968,6 +980,7 @@ export default function WorkoutLog() {
           setParkedDraftSnapshot(previous => previous?.uid === user.uid && previous.slots === slots ? {uid:user.uid,slots:checked} : previous);
         }).catch(() => { /* Keep all local drafts when completion cannot be checked. */ });
         if (!raw) {
+          pendingEditorUid.current = null;
           loadedSuccessfully = true;
           setRoutineBuilderReturnSlot(null);
           setProgramLink(null); setCompletedProgramWorkoutId(null);
@@ -1098,6 +1111,10 @@ export default function WorkoutLog() {
         return;
       } finally {
         if (active && auth.currentUser?.uid === requestedUid) {
+          if (pendingEditorUid.current === requestedUid) {
+            pendingEditorUid.current = null;
+            if (loadedSuccessfully) setWorkoutView("editor");
+          }
           draftHydratedRef.current = loadedSuccessfully;
           setDraftReadyUid(requestedUid ?? null);
         }
@@ -1135,7 +1152,6 @@ export default function WorkoutLog() {
     }
     if (createRoutineParamHandledRef.current) return;
     createRoutineParamHandledRef.current = true;
-    setRoutineBuilderMode(true);
     setShowRoutineStartModal(true);
     setRoutineFormError(null);
     setRoutineNameInput("");
@@ -1194,7 +1210,7 @@ export default function WorkoutLog() {
             setExercises(old => append ? [...old, ...imported.exercises] : imported.exercises);
             setExerciseUnits(old => append ? { ...old, ...imported.units } : imported.units);
             setRestPreferenceByExercise(old => append ? { ...old, ...imported.rest } : imported.rest);
-            if (!append) { setProgramLink(null); setCompletedProgramWorkoutId(null); setWorkoutSlot("single"); setWorkoutSaveId(null); workoutSaveIdRef.current = null; setWorkoutView("editor"); setSessionTitle(sharedPlan.title); setSessionDateText(toLocalDateKey(new Date())); resetElapsedTimer(); setRestTimerByExercise({}); setLastAppliedRoutineId(null); setLastAppliedRoutineName(null); setRoutineBuilderMode(false); }
+            if (!append) { setProgramLink(null); setCompletedProgramWorkoutId(null); setWorkoutSlot(freshSessionSlot()); setWorkoutSaveId(null); workoutSaveIdRef.current = null; setWorkoutView("editor"); setSessionTitle(sharedPlan.title); setSessionDateText(toLocalDateKey(new Date())); resetElapsedTimer(); setRestTimerByExercise({}); setLastAppliedRoutineId(null); setLastAppliedRoutineName(null); setRoutineBuilderMode(false); }
             setUiFeedback(append ? "Shared exercises added." : "Shared workout is ready to edit.");
           };
           if (exercises.length) showAppDialog({ title: "A workout is already open", message: "Keep your workout, add the shared exercises, or replace the current draft. Replacing discards the current unsaved workout.", buttonLayout: "vertical", buttons: [{ text: "Keep current workout", role: "cancel", variant: "secondary" }, { text: "Add shared exercises", variant: "primary", onPress: () => apply(true) }, { text: "Replace current workout", role: "destructive", variant: "secondary", onPress: () => apply(false) }] });
@@ -2209,7 +2225,7 @@ export default function WorkoutLog() {
       try { await removeParkedDraft(uid,workoutSlot); }
       catch { setUiFeedback("Couldn't discard the workout. Please try again."); return; }
     }
-    setProgramLink(null);setCompletedProgramWorkoutId(null);setDeloadBackup(null);setWorkoutSaveId(null);workoutSaveIdRef.current=null;setWorkoutSlot("single");setWorkoutView("choices");
+    setProgramLink(null);setCompletedProgramWorkoutId(null);setDeloadBackup(null);setWorkoutSaveId(null);workoutSaveIdRef.current=null;setWorkoutSlot(freshSessionSlot());setWorkoutView("choices");
     restAlerts.clear();
     setRecommendationUsage(parseRecommendationUsage());
     resetGuidance();
@@ -2352,7 +2368,7 @@ export default function WorkoutLog() {
       await saveLinkedWorkout(user.uid, saveId, payload, programLink);
       appGuide?.event("workout-saved");
       await removeParkedDraft(user.uid, workoutSlot);
-      setProgramLink(null); setCompletedProgramWorkoutId(null); setDeloadBackup(null); setWorkoutSaveId(null); workoutSaveIdRef.current = null; setWorkoutSlot("single");
+      setProgramLink(null); setCompletedProgramWorkoutId(null); setDeloadBackup(null); setWorkoutSaveId(null); workoutSaveIdRef.current = null; setWorkoutSlot(freshSessionSlot());
       setWorkoutView("choices");
       restAlerts.clear();
       setRecommendationUsage(parseRecommendationUsage());
@@ -2443,32 +2459,26 @@ export default function WorkoutLog() {
       })),
     }));
 
-  const startRoutineBuilderEmpty = () => {
-    restAlerts.clear();
-    setRecommendationUsage(parseRecommendationUsage());
-    resetGuidance();
-    setAppliedGuidance(null);
-    setExercises([]);
-    setExerciseUnits({});
-    setRestPreferenceByExercise({});
-    setRestCustomInputByExercise({});
-    setRestTimerByExercise({});
-    setSessionTitle("");
-    setSessionDateText(toLocalDateKey(new Date()));
-    resetElapsedTimer();
-    setLastAppliedRoutineId(null); setLastAppliedRoutineName(null);
-    setRoutineBuilderMode(true);
-    setShowRoutineStartModal(false);
-  };
-
-  const startRoutineBuilderWithCurrent = () => {
-    setRoutineBuilderMode(true);
-    setShowRoutineStartModal(false);
+  const startRoutineBuilder = async (copy: boolean) => {
+    if (!draftHydratedRef.current || !activeUid || auth.currentUser?.uid !== activeUid) return;
+    try {
+      const slot = "builder:workout:" + doc(collection(db, "users", activeUid, "routines")).id;
+      await switchWorkoutPath(slot, {
+        exercises: copy ? exercises.map(ex => ({ ...ex, sets: ex.sets.map(set => ({ ...set, done: false })) })) : [],
+        exerciseUnits: copy ? exerciseUnits : {},
+        sessionTitle: copy ? sessionTitle : "",
+        sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0,
+        routineBuilderMode: true, routineBuilderReturnSlot: workoutSlot, programLink: null,
+      });
+      if (auth.currentUser?.uid === activeUid) setShowRoutineStartModal(false);
+    } catch {
+      showAppAlert("Couldn't open routine", "Your workout is still here. Try again.");
+    }
   };
 
   const beginCreateRoutine = () => {
     if (!exercises.length && !sessionTitle.trim()) {
-      startRoutineBuilderEmpty();
+      void startRoutineBuilder(false);
       return;
     }
     setShowRoutineStartModal(true);
@@ -3145,7 +3155,11 @@ export default function WorkoutLog() {
   openSavedDrafts: async () => {
     const uid=activeUid;if(!uid)return;
     const request=++savedDraftPickerRequest.current;
-    setSavedDraftPicker({uid,slots:null,error:null});setShowSavedDrafts(true);
+    setSavedDraftPicker({uid,slots:null,error:null});
+    const showLoading = setTimeout(() => {
+      if (auth.currentUser?.uid === uid && savedDraftPickerRequest.current === request) setShowSavedDrafts(true);
+    }, 350);
+    if (workoutEntries.length > 1) setShowSavedDrafts(true);
     try {
       const {raw,slots}=await loadWorkoutDraftCache(AsyncStorage,getDraftKey(uid),`workout-draft-slots-v1:${uid}`);
       const current=raw?JSON.parse(raw):null;
@@ -3156,18 +3170,35 @@ export default function WorkoutLog() {
       }
       if(draftHydratedRef.current&&hasResumableWorkoutDraft(workoutDraftPayload))all[workoutSlot]=workoutDraftPayload;
       const checked = await annotateCompletedProgramDrafts(uid, all);
-      if(auth.currentUser?.uid===uid&&savedDraftPickerRequest.current===request){setParkedDraftSnapshot({uid,slots:checked});setSavedDraftPicker({uid,slots:resumableProgramDrafts(checked),error:null});}
-    }catch {
-      if(auth.currentUser?.uid===uid&&savedDraftPickerRequest.current===request)setSavedDraftPicker({uid,slots:null,error:"Couldn't load saved workouts. Your drafts are preserved."});
+      if (auth.currentUser?.uid !== uid || savedDraftPickerRequest.current !== request) return;
+      setParkedDraftSnapshot({uid, slots: checked});
+      const { workouts } = partitionDrafts(resumableProgramDrafts(checked));
+      const keys = Object.keys(workouts);
+      if (keys.length === 1) {
+        try {
+          await switchWorkoutPath(keys[0], {});
+        } catch (error) {
+          if (auth.currentUser?.uid === uid) showAppAlert("Couldn't resume workout", error instanceof Error ? error.message : "Try again.");
+        }
+        setShowSavedDrafts(false);
+        return;
+      }
+      setSavedDraftPicker({uid, slots: workouts, error: null});
+      setShowSavedDrafts(true);
+    } catch {
+      if (auth.currentUser?.uid !== uid || savedDraftPickerRequest.current !== request) return;
+      setSavedDraftPicker({uid, slots:null, error:"Couldn't load saved workouts. Your drafts are preserved."});
+      setShowSavedDrafts(true);
+    } finally {
+      clearTimeout(showLoading);
     }
   },
   returnFromStandaloneRoutine: async () => {
     const uid=activeUid, slot=workoutSlot, destination=routineBuilderReturnSlot;
     if (!uid || !destination) return;
-    await switchWorkoutPath(destination, { exercises: [], exerciseUnits: {}, sessionTitle: "", routineBuilderMode: false });
+    await switchWorkoutPath(destination, { exercises: [], exerciseUnits: {}, sessionTitle: "", routineBuilderMode: false }, inWorkoutBuilder(slot) ? "editor" : "choices");
     if (auth.currentUser?.uid !== uid) return;
     await removeParkedDraft(uid,slot);
-    setWorkoutView("choices");
   },
   cancelProgramRoutine: async () => {
     const assignment=programRoutineAssignment,uid=activeUid,slot=workoutSlot;
@@ -3179,23 +3210,27 @@ export default function WorkoutLog() {
       setProgramManagerRequest({programId:assignment.programId,token:guidanceNowMs});
     }catch{setUiFeedback("Couldn't restore your workout. Your drafts are preserved; try again.");}
   },
-  switchWorkoutPath: async (destination: string, seed: Record<string, unknown>) => {
+  switchWorkoutPath: async (destination: string, seed: Record<string, unknown>, nextView: "choices" | "editor" = "editor") => {
     const uid = auth.currentUser?.uid;
     if (!uid || uid !== activeUid || !draftHydratedRef.current) throw new Error("Wait for your workout draft to load.");
+    savedDraftPickerRequest.current++;
     draftHydratedRef.current = false;
     try {
       const key = `workout-draft-slots-v1:${uid}`;
       const slots = readDraftSlots(await AsyncStorage.getItem(key));
       const result = switchDraftSlot(slots, workoutDraftPayload, destination, seed);
+      if (!Array.isArray(result.draft.exercises)) throw new Error("This draft is no longer available.");
       const checked = await annotateCompletedProgramDrafts(uid, { [destination]: result.draft });
       if (checked[destination].completedProgramWorkoutId) throw new Error("This program workout is already finished. Open it from workout history instead.");
       // Park first: failure must never replace the only copy of an unfinished workout.
       await AsyncStorage.setItem(key, JSON.stringify(result.slots));
-      await AsyncStorage.setItem(getDraftKey(uid), serializeDraftSlot(refreshResumedWorkoutDate(result.draft, toLocalDateKey(new Date()))));
+      await AsyncStorage.setItem(getDraftKey(uid), serializeDraftSlot(inWorkoutBuilder(workoutSlot) && destination === routineBuilderReturnSlot ? result.draft : refreshResumedWorkoutDate(result.draft, toLocalDateKey(new Date()))));
       if (auth.currentUser?.uid !== uid) return;
       setParkedDraftSnapshot({uid,slots:result.slots});
       resetGuidance(); setAppliedGuidance(null); restAlerts.clear();
-      setWorkoutView("editor"); setDraftReload(value => value + 1);
+      pendingEditorUid.current = nextView === "editor" ? uid : null;
+      if (nextView === "choices") setWorkoutView("choices");
+      setDraftReload(value => value + 1);
     } catch (failure) { draftHydratedRef.current = true; throw failure; }
   },
   removeParkedDraft: async (uid: string, slot: string) => {
@@ -3217,6 +3252,37 @@ export default function WorkoutLog() {
     setRoutinePreview(null);
     setRoutinePreviewMessage(null);
     setShowMyRoutinesModal(false);
+  };
+
+  const closeSavedDrafts = () => {
+    savedDraftPickerRequest.current++;
+    setShowSavedDrafts(false);
+  };
+
+  const startNewRoutine = async () => {
+    await switchWorkoutPath("builder:routine:" + doc(collection(db, "routines")).id, {
+      exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()),
+      elapsedSeconds: 0, routineBuilderMode: true, programLink: null,
+      routineBuilderReturnSlot: routineBuilderReturnSlot ?? (routineBuilderMode ? freshSessionSlot() : workoutSlot),
+    });
+  };
+  const openRoutineBuilder = async (slot?: string) => {
+    if (routineStartPending.current) return;
+    if (!slot && workoutView === "editor") {
+      closeRoutineLibrary();
+      beginCreateRoutine();
+      return;
+    }
+    routineStartPending.current = true;
+    try {
+      if (slot) await switchWorkoutPath(slot, {});
+      else await startNewRoutine();
+      setShowMyRoutinesModal(false);
+    } catch (error) {
+      setRoutinePreviewMessage(error instanceof Error ? error.message : "Couldn't open routine. Try again.");
+    } finally {
+      routineStartPending.current = false;
+    }
   };
 
   const backFromRoutinePreview = () => {
@@ -3269,11 +3335,12 @@ export default function WorkoutLog() {
       <AppGuideNavigation />
         <GestureDetector gesture={scrollNativeGesture}>
           <ScrollView
+            key={workoutView}
             ref={noteScrollRef}
             onLayout={revealNoteOnLayout}
             onScroll={trackNoteScroll}
             style={styles.container}
-            contentContainerStyle={[styles.content, { paddingBottom: 140 + keyboardHeight }]}
+            contentContainerStyle={[styles.content, { paddingBottom: workoutView === "choices" ? 32 : 140 + keyboardHeight }]}
             keyboardShouldPersistTaps="handled"
             // Native set inputs manage keyboard visibility without ReactScrollView's focus traversal.
             scrollsChildToFocus={Platform.OS !== "android"}
@@ -3281,11 +3348,11 @@ export default function WorkoutLog() {
             scrollEventThrottle={16}
           >
       <WorkoutGuideNotes facts={{ programCompleted: displayedProgramDay?.status === "completed", programRest: displayedProgramDay?.type === "rest", hasCompletedSet: exercises.some(exercise => exercise.sets.some(set => set.done)), hasDraft: Object.keys(savedDrafts).length > 0, hasProgram: Boolean(programs.active), choices: workoutView === "choices", hasExercises: exercises.length > 0, builder: routineBuilderMode, routineLoaded: Boolean(lastAppliedRoutineId), workoutSaved: Boolean(appGuide?.state.events.includes("workout-saved")), routineSaved: Boolean(appGuide?.state.events.includes("routine-saved")), planApplied: guidanceApplied, planReady: Boolean(todayGuidance) && !guidanceStale }} />
-      {activeUid ? <WorkoutProgramPanel effortScale={effortScale} key={activeUid} managerRequest={programManagerRequest ?? (routerParams.programAction ? {action:routerParams.programAction === "create" ? "create" : routerParams.programAction === "start" ? "start" : "library",programId:routerParams.sharedProgramId,token:0} : null)} onManagerOpened={() => { setProgramManagerRequest(null); if(routerParams.programAction)router.setParams({programAction:"",sharedProgramId:""}); }} uid={activeUid} data={workoutView === "choices" || programLink?.programId === programs.activeId ? programs : { ...programs, active: null, run: null }} routines={routines} choices={workoutView === "choices"} hasDraft={Object.keys(savedDrafts).length>0}
-        onStandaloneRoutine={() => switchWorkoutPath("builder:routine", { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0, routineBuilderMode: true, routineBuilderReturnSlot: routineBuilderReturnSlot ?? (workoutSlot === "builder:routine" ? "single" : workoutSlot), programLink: null })}
+      {activeUid ? <WorkoutProgramPanel draftsReady={draftReadyUid === activeUid || parkedDraftSnapshot?.uid === activeUid} effortScale={effortScale} key={activeUid} managerRequest={programManagerRequest ?? (routerParams.programAction ? {action:routerParams.programAction === "create" ? "create" : routerParams.programAction === "start" ? "start" : "library",programId:routerParams.sharedProgramId,token:0} : null)} onManagerOpened={() => { setProgramManagerRequest(null); if(routerParams.programAction)router.setParams({programAction:"",sharedProgramId:""}); }} uid={activeUid} data={workoutView === "choices" || programLink?.programId === programs.activeId ? programs : { ...programs, active: null, run: null }} routines={routines} choices={workoutView === "choices"} hasDraft={workoutEntries.length > 0} resumeDetail={resumeDetail} hasRoutineDraft={routineEntries.length > 0}
+        onStandaloneRoutine={async () => { if (routineEntries.length) openRoutineLibrary(); else await startNewRoutine(); }}
         onResume={() => void openSavedDrafts()}
         onRestDay={() => setWorkoutView("choices")}
-        onStandalone={() => switchWorkoutPath("single", { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0, programLink: null })}
+        onStandalone={() => switchWorkoutPath(freshSessionSlot(), { exercises: [], exerciseUnits: {}, sessionTitle: "", sessionDateText: toLocalDateKey(new Date()), elapsedSeconds: 0, programLink: null })}
         onRoutines={openRoutineLibrary}
         onAssistantDraft={showAssistantDraftEntry ? () => router.push("/workout/assistant-draft") : undefined}
         assistantDraftPending={assistantDraftStatus.uid === assistantDraftWatchUid && assistantDraftStatus.pending}
@@ -3422,7 +3489,7 @@ export default function WorkoutLog() {
       {!routineBuilderMode && exercises.length ? <TouchableOpacity accessibilityRole="button" disabled={saving} style={[styles.primaryButton, { marginTop: 16 }]} onPress={finishWorkout}><Text style={styles.primaryText}>Finish</Text></TouchableOpacity> : null}
       {exercises.length || routineBuilderMode ? <TouchableOpacity disabled={!exercises.length || routineSaving} style={[routineBuilderMode ? styles.primaryButton : styles.secondaryButton, { marginTop: 12 },!exercises.length&&{opacity:0.5}]} onPress={openCreateRoutineModal}><Text style={routineBuilderMode ? styles.primaryText : styles.secondaryText}>{routineBuilderMode ? "Save routine" : "Save as routine"}</Text></TouchableOpacity> : null}
       </> : null}
-      <WorkoutModalShell visible={showSavedDrafts} onRequestClose={()=>setShowSavedDrafts(false)} backdropStyle={styles.modalBackdrop} cardStyle={styles.modalCard}>
+      <WorkoutModalShell visible={showSavedDrafts} onRequestClose={closeSavedDrafts} backdropStyle={styles.modalBackdrop} cardStyle={styles.modalCard}>
         <Text style={styles.modalTitle}>Resume workout</Text>
         {savedDraftPicker?.uid!==activeUid||!savedDraftPicker.slots ? <View style={{paddingVertical:16,gap:12}}>
           <Text style={styles.muted}>{savedDraftPicker?.error??"Loading saved workouts..."}</Text>
@@ -3430,7 +3497,7 @@ export default function WorkoutLog() {
         </View> : !Object.keys(savedDraftPicker.slots).length ? <Text style={[styles.muted,{paddingVertical:16}]}>No unfinished workouts.</Text> : Object.entries(savedDraftPicker.slots).map(([slot,draft])=><TouchableOpacity key={slot} style={[styles.exerciseOptionRow,{paddingVertical:16}]} onPress={()=>{
           void switchWorkoutPath(slot,{}).then(()=>setShowSavedDrafts(false)).catch(error=>showAppAlert("Couldn't resume workout",error instanceof Error?error.message:"Your draft is preserved. Try again."));
         }}><View style={{flex:1,gap:6}}><Text style={styles.exerciseOptionText}>{String(draft.sessionTitle || (draft.routineBuilderMode?"Routine draft":"Untitled workout"))}</Text><Text style={styles.muted}>{workoutDraftContext(draft,programs.programs)}</Text></View><Ionicons name="chevron-forward" size={20} color={colors.muted}/></TouchableOpacity>)}
-        <TouchableOpacity style={styles.textAction} onPress={()=>setShowSavedDrafts(false)}><Text style={styles.linkText}>Cancel</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.textAction} onPress={closeSavedDrafts}><Text style={styles.linkText}>Cancel</Text></TouchableOpacity>
       </WorkoutModalShell>
       <WorkoutModalShell visible={showSetup} onRequestClose={() => setShowSetup(false)} backdropStyle={styles.modalBackdrop} cardStyle={styles.modalCard}>
         <Text style={styles.modalTitle}>Recommend workout</Text>
@@ -3505,11 +3572,21 @@ export default function WorkoutLog() {
             <Text style={styles.modalTitle}>My routines</Text>
             <AppGuideTip inDialog topic="routines" id="routine-list" title="Templates for future workouts">Tap a routine to see its exercises and sets. Start a workout from the preview, or use Create routine on the Workout page to build a template.</AppGuideTip>
             {routinePreviewMessage ? <Text accessibilityRole="alert" style={styles.modalText}>{routinePreviewMessage}</Text> : null}
-            {routines.length === 0 ? (
-              <Text style={styles.modalText}>No routines saved yet.</Text>
-            ) : (
+            {!routines.length && !routineEntries.length ? <Text style={styles.modalText}>No routines saved yet.</Text> : null}
+            {!routines.length || routineEntries.length ? (
+              <TouchableOpacity accessibilityRole="button" style={[styles.secondaryButton, { marginVertical: 12 }]} onPress={() => void openRoutineBuilder()}>
+                <Text style={styles.linkText}>{routineEntries.length ? "Create new routine" : "Create routine"}</Text>
+              </TouchableOpacity>
+            ) : null}
+            {routines.length || routineEntries.length ? (
               <ScrollView style={{ maxHeight: 320 }} contentOffset={{ x: 0, y: routineListInitialOffset }}
                 onScroll={event => { routineListOffset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={32}>
+                {routineEntries.map(([slot, draft]) => (
+                  <TouchableOpacity key={slot} accessibilityRole="button" style={styles.routineCard} onPress={() => void openRoutineBuilder(slot)}>
+                    <Text style={styles.linkText}>{String(draft.sessionTitle || "Untitled routine")}</Text>
+                    <Text style={styles.muted}>Resume routine draft</Text>
+                  </TouchableOpacity>
+                ))}
                 {routines.map((routine) => (
                   <View key={`my-routine-${routine.id}`} style={styles.routineCard}>
                     <View style={styles.routineCardHeader}>
@@ -3542,7 +3619,7 @@ export default function WorkoutLog() {
                   </View>
                 ))}
               </ScrollView>
-            )}
+            ) : null}
           </>
         )}
       </WorkoutModalShell>
@@ -3588,17 +3665,17 @@ export default function WorkoutLog() {
           <AdaptiveModalCard style={styles.modalCard}>
             <Text style={styles.modalTitle}>Create routine</Text>
             <Text style={styles.modalText}>
-              Start with an empty editor or use your current workout draft.
+              Start empty or copy your workout. You’ll return to this workout when you save or discard the routine.
             </Text>
             <TouchableOpacity
               style={[styles.primaryButton, { marginTop: 12 }]}
-              onPress={startRoutineBuilderWithCurrent}
+              onPress={() => void startRoutineBuilder(true)}
             >
-              <Text style={styles.primaryText}>Use current workout</Text>
+              <Text style={styles.primaryText}>Copy current workout</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.secondaryButton, { marginTop: 10 }]}
-              onPress={startRoutineBuilderEmpty}
+              onPress={() => void startRoutineBuilder(false)}
             >
               <Text style={styles.secondaryText}>Start empty</Text>
             </TouchableOpacity>

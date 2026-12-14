@@ -1,7 +1,25 @@
 import { describe, it, expect } from "vitest";
-import { hasResumableWorkoutDraft, programDraftSlot, readDraftSlots, switchDraftSlot, refreshResumedWorkoutDate, serializeDraftSlot, workoutDraftContext, loadWorkoutDraftCache } from "./workoutDraftSlots";
+import { partitionDrafts, hasResumableWorkoutDraft, programDraftSlot, readDraftSlots, switchDraftSlot, refreshResumedWorkoutDate, serializeDraftSlot, workoutDraftContext, loadWorkoutDraftCache } from "./workoutDraftSlots";
 import type { ProgramRecord } from "../programFlow";
 describe("workout path drafts", () => {
+  it("keeps legacy and program drafts separate from unfinished routines", () => {
+    const single = { exercises: [{}] };
+    const builder = { exercises: [], routineBuilderMode: true, sessionTitle: "Push" };
+    const program = { exercises: [{}], programLink: {} };
+    expect(partitionDrafts({single, program, "builder:routine": builder, nested: builder})).toEqual({
+      workouts: {single, program}, routines: {"builder:routine": builder, nested: builder},
+    });
+  });
+
+  it("starts blank and can resume either workout after parking a second session", () => {
+    const first = { workoutSlot: "single", exercises: [{name: "Row"}] };
+    const fresh = switchDraftSlot({}, first, "session:2", {exercises: []});
+    expect(fresh.draft.exercises).toEqual([]);
+    const second = {...fresh.draft, exercises: [{name: "Curl"}]};
+    const resume = switchDraftSlot(fresh.slots, second, "single", {});
+    expect(resume.draft).toEqual(first);
+    expect(resume.slots["session:2"]).toEqual(second);
+  });
   it("waits for the complete current/parked cache instead of publishing a partial draft list", async () => {
     let finish!:(entries:[string,string|null][])=>void;
     let ready=false;

@@ -1,6 +1,15 @@
 /** Account-scoped parked drafts. A path switch saves its source before replacing the editor. */
 import { normalizeProgramLink, type ProgramRecord } from "../programFlow";
 export type DraftSlots = Record<string, Record<string, unknown>>;
+export function partitionDrafts(slots: DraftSlots) {
+  const workouts: DraftSlots = {};
+  const routines: DraftSlots = {};
+  for (const [slot, draft] of Object.entries(slots)) {
+    (draft.routineBuilderMode ? routines : workouts)[slot] = draft;
+  }
+  return { workouts, routines };
+}
+
 /** Publish the current draft and parked drafts together, never as two partial lists. */
 export async function loadWorkoutDraftCache(storage: {multiGet:(keys:string[])=>Promise<readonly (readonly [string,string|null])[]>}, currentKey:string, parkedKey:string) {
   const entries=await storage.multiGet([currentKey,parkedKey]);
@@ -29,10 +38,13 @@ export function readDraftSlots(raw: string | null): DraftSlots {
   if(Object.values(value).some(draft=>!draft||typeof draft!=="object"||Array.isArray(draft)||!Array.isArray((draft as Record<string,unknown>).exercises)))throw new Error("A saved workout draft couldn't be read. All drafts have been preserved.");
   return value;
 }
+export const inWorkoutBuilder = (slot: string) => slot.startsWith("builder:workout:");
+
 export function switchDraftSlot(slots: DraftSlots, source: Record<string, unknown>, destination: string, seed: Record<string, unknown>) {
   const sourceSlot = typeof source.workoutSlot === "string" ? source.workoutSlot : "single";
   const next = { ...slots };
-  if (hasResumableWorkoutDraft(source)) next[sourceSlot] = source;
+  // Returning from a nested builder also restores a title-only or timer-only editor.
+  if (hasResumableWorkoutDraft(source) || inWorkoutBuilder(destination)) next[sourceSlot] = source;
   else delete next[sourceSlot];
   return { slots: next, draft: next[destination] ?? { ...seed, workoutSlot: destination } };
 }
