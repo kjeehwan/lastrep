@@ -62,6 +62,7 @@ import { useNativeGesture,GestureDetector } from "react-native-gesture-handler";
 import { SafeAreaView,useSafeAreaInsets } from "react-native-safe-area-context";
 import { db } from "../../../src/config/firebaseConfig";
 import { useEventCallbacks } from "../../../src/hooks/useEventCallbacks";
+import { directResumeSlot, takeHomeResume } from "../../../src/workouts/workoutLog/homeDraftResume";
 import { useNow } from "../../../src/hooks/useNow";
 import { useRestAlerts } from "../../../src/workouts/workoutLog/useRestAlerts";
 import { currentPhaseWeek, phaseName } from "../../../src/profile/phaseState";
@@ -353,6 +354,7 @@ export default function WorkoutLog() {
   } | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const routerParams = useLocalSearchParams<{
+    resumeHome?: string;
     guideEntry?: string;
     sharedIntent?: string;
     showSharedRoutines?: string;
@@ -369,7 +371,7 @@ export default function WorkoutLog() {
   const assistantDraftAvailable = useAssistantDraftAvailability(activeUid);
   const [parkedDraftSnapshot,setParkedDraftSnapshot]=useState<{uid:string;slots:DraftSlots}|null>(null);
   const [showSavedDrafts,setShowSavedDrafts]=useState(false);
-  const [savedDraftPicker,setSavedDraftPicker]=useState<{uid:string;slots:DraftSlots|null;error:string|null}|null>(null);
+  const [savedDraftPicker,setSavedDraftPicker]=useState<{uid:string;slots:DraftSlots|null;error:string|null;requestedSlot?:string}|null>(null);
   const savedDraftPickerRequest=useRef(0);
   useFocusEffect(useCallback(() => () => {
     savedDraftPickerRequest.current++;
@@ -3191,14 +3193,22 @@ export default function WorkoutLog() {
   const exerciseCards = useWorkoutExerciseCards({ versionF2, targetsEditorOpen: appearance.open || !!targetsExercise || displayChoice?.uid === activeUid, exercises, exerciseUnits, getExerciseMode, distanceUnit, effortScale, previousExerciseSetsByName, findCatalogExercise, restTimerByExercise, replaceTarget, replaceSearch, replaceGroup, replacementOptions, replacementLimit, replacementPageKey, isTabletLayout, formatLastSetSummary, scrollNativeGesture, getExerciseZone, undoDeletedSet, cardActions, styles, colors, fontScale, editingSet, warmupTarget, cardioTimeTarget, cardioDistanceTarget, showCardioTimeModal, showCardioDistanceModal, setEditingSet, setReplacementPage });
 
   const { returnFromStandaloneRoutine, cancelProgramRoutine, switchWorkoutPath, removeParkedDraft, openSavedDrafts } = useEventCallbacks({
-  openSavedDrafts: async () => {
+  openSavedDrafts: async (requestedSlot?: string) => {
     const uid=activeUid;if(!uid)return;
     const request=++savedDraftPickerRequest.current;
+    // Returning to today's active standalone workout should preserve its live timer and edits.
+    if (requestedSlot === workoutSlot && draftHydratedRef.current && !routineBuilderMode &&
+        !programLink && !completedProgramWorkoutId && !programCompletion.workoutId &&
+        sessionDateText === toLocalDateKey(new Date()) && hasResumableWorkoutDraft(workoutDraftPayload)) {
+      setShowSavedDrafts(false);
+      setWorkoutView("editor");
+      return;
+    }
     setSavedDraftPicker({uid,slots:null,error:null});
     const showLoading = setTimeout(() => {
       if (auth.currentUser?.uid === uid && savedDraftPickerRequest.current === request) setShowSavedDrafts(true);
     }, 350);
-    if (workoutEntries.length > 1) setShowSavedDrafts(true);
+    if (requestedSlot === undefined && workoutEntries.length > 1) setShowSavedDrafts(true);
     try {
       const {raw,slots}=await loadWorkoutDraftCache(AsyncStorage,getDraftKey(uid),`workout-draft-slots-v1:${uid}`);
       const current=raw?JSON.parse(raw):null;
@@ -3212,10 +3222,10 @@ export default function WorkoutLog() {
       if (auth.currentUser?.uid !== uid || savedDraftPickerRequest.current !== request) return;
       setParkedDraftSnapshot({uid, slots: checked});
       const { workouts } = partitionDrafts(resumableProgramDrafts(checked));
-      const keys = Object.keys(workouts);
-      if (keys.length === 1) {
+      const destination = directResumeSlot(workouts, requestedSlot);
+      if (destination !== null) {
         try {
-          await switchWorkoutPath(keys[0], {});
+          await switchWorkoutPath(destination, {});
         } catch (error) {
           if (auth.currentUser?.uid === uid) showAppAlert("Couldn't resume workout", error instanceof Error ? error.message : "Try again.");
         }
@@ -3226,7 +3236,7 @@ export default function WorkoutLog() {
       setShowSavedDrafts(true);
     } catch {
       if (auth.currentUser?.uid !== uid || savedDraftPickerRequest.current !== request) return;
-      setSavedDraftPicker({uid, slots:null, error:"Couldn't load saved workouts. Your drafts are preserved."});
+      setSavedDraftPicker({uid, requestedSlot, slots:null, error:"Couldn't load saved workouts. Your drafts are preserved."});
       setShowSavedDrafts(true);
     } finally {
       clearTimeout(showLoading);
@@ -3279,6 +3289,14 @@ export default function WorkoutLog() {
     if(auth.currentUser?.uid===uid)setParkedDraftSnapshot({uid,slots});
   }
   });
+  useEffect(() => {
+    const token = routerParams.resumeHome;
+    if (!isFocused || !token || !activeUid || activeUid !== draftReadyUid || auth.currentUser?.uid !== activeUid) return;
+    const slot = takeHomeResume(token, activeUid);
+    router.setParams({ resumeHome: "" });
+    if (slot !== null && draftHydratedRef.current) void openSavedDrafts(slot);
+  }, [activeUid, auth, draftReadyUid, isFocused, openSavedDrafts, router, routerParams.resumeHome]);
+
   const openRoutineLibrary = () => {
     setRoutineListInitialOffset(0);
     routineListOffset.current = 0;
@@ -3534,7 +3552,7 @@ export default function WorkoutLog() {
         <Text style={styles.modalTitle}>Resume workout</Text>
         {savedDraftPicker?.uid!==activeUid||!savedDraftPicker.slots ? <View style={{paddingVertical:16,gap:12}}>
           <Text style={styles.muted}>{savedDraftPicker?.error??"Loading saved workouts..."}</Text>
-          {savedDraftPicker?.error?<TouchableOpacity style={styles.textAction} onPress={()=>void openSavedDrafts()}><Text style={styles.linkText}>Try again</Text></TouchableOpacity>:null}
+          {savedDraftPicker?.error?<TouchableOpacity style={styles.textAction} onPress={()=>void openSavedDrafts(savedDraftPicker.requestedSlot)}><Text style={styles.linkText}>Try again</Text></TouchableOpacity>:null}
         </View> : !Object.keys(savedDraftPicker.slots).length ? <Text style={[styles.muted,{paddingVertical:16}]}>No unfinished workouts.</Text> : Object.entries(savedDraftPicker.slots).map(([slot,draft])=><TouchableOpacity key={slot} style={[styles.exerciseOptionRow,{paddingVertical:16}]} onPress={()=>{
           void switchWorkoutPath(slot,{}).then(()=>setShowSavedDrafts(false)).catch(error=>showAppAlert("Couldn't resume workout",error instanceof Error?error.message:"Your draft is preserved. Try again."));
         }}><View style={{flex:1,gap:6}}><Text style={styles.exerciseOptionText}>{String(draft.sessionTitle || (draft.routineBuilderMode?"Routine draft":"Untitled workout"))}</Text><Text style={styles.muted}>{workoutDraftContext(draft,programs.programs)}</Text></View><Ionicons name="chevron-forward" size={20} color={colors.muted}/></TouchableOpacity>)}

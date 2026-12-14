@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { directResumeSlot, homeWorkoutDraft, requestHomeResume, takeHomeResume } from "./homeDraftResume";
+
+describe("Home workout handoff", () => {
+  const raw = (fields = {}) => JSON.stringify({
+    draftSavedAt: Date.now(), exercises: [{name: "Row", sets: [{}]}], ...fields,
+  });
+  it("recognizes legacy sessions and follows the program occurrence over a stale slot", () => {
+    expect(homeWorkoutDraft(raw())?.slot).toBe("single");
+    expect(homeWorkoutDraft(raw({workoutSlot: "saved"}))?.slot).toBe("saved");
+    expect(homeWorkoutDraft(raw({workoutSlot: "saved", programLink: {
+      programId: "p", runId: "run", ordinal: 2, dayNumber: 3, routineId: "r", scheduledDateKey: "2026-10-01",
+    }}))?.slot).toBe("program:run:2");
+  });
+  it("never offers a routine, completed program day or unreadable cache as a workout", () => {
+    for (const value of [null, "{", raw({routineBuilderMode: true}), raw({completedProgramWorkoutId: "complete"})]) {
+      expect(homeWorkoutDraft(value)).toBeNull();
+    }
+  });
+  it("consumes the most recent intent once and rejects account changes", () => {
+    const old = requestHomeResume("a", "one");
+    const latest = requestHomeResume("a", "two");
+    expect(takeHomeResume(old, "a")).toBeNull();
+    expect(takeHomeResume(latest, "a")).toBe("two");
+    expect(takeHomeResume(latest, "a")).toBeNull();
+    const mismatched = requestHomeResume("a", "one");
+    expect(takeHomeResume(mismatched, "b")).toBeNull();
+    expect(takeHomeResume(mismatched, "a")).toBeNull();
+  });
+  it("targets the displayed workout and never substitutes a different one", () => {
+    expect(directResumeSlot({one: {}, two: {}}, "two")).toBe("two");
+    expect(directResumeSlot({one: {}}, "two")).toBeNull();
+    expect(directResumeSlot({one: {}, two: {}})).toBeNull();
+    expect(directResumeSlot({one: {}})).toBe("one");
+  });
+});

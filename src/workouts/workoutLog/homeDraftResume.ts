@@ -1,0 +1,40 @@
+import { parseWorkoutDraftPlan } from "../../services/decision/todayPlanContext";
+import { normalizeProgramLink } from "../programFlow";
+import { programDraftSlot, type DraftSlots } from "./workoutDraftSlots";
+
+export function homeWorkoutDraft(raw: string | null) {
+  const plan = parseWorkoutDraftPlan(raw);
+  if (!plan || !raw) return null;
+  // The parser above has already validated the JSON. Keep navigation details
+  // separate from the summary used for training guidance.
+  const draft = JSON.parse(raw);
+  if (draft.routineBuilderMode) return null;
+  const link = normalizeProgramLink(draft.programLink);
+  const slot = link ? programDraftSlot(link.runId, link.ordinal)
+    : typeof draft.workoutSlot === "string" ? draft.workoutSlot : "single";
+  return { plan, slot };
+}
+
+// Never put an account ID or a draft identifier in a deep link.
+let pending: { token: string; uid: string; slot: string } | null = null;
+let sequence = 0;
+
+export function requestHomeResume(uid: string, slot: string) {
+  const token = String(++sequence);
+  pending = { token, uid, slot };
+  return token;
+}
+
+export function takeHomeResume(token: string, uid: string) {
+  if (pending?.token !== token) return null;
+  const request = pending;
+  pending = null;
+  return request.uid === uid ? request.slot : null;
+}
+
+// Only called after filtering completed workouts and routine drafts.
+export function directResumeSlot(workouts: DraftSlots, requested?: string) {
+  if (requested !== undefined) return Object.hasOwn(workouts, requested) ? requested : null;
+  const keys = Object.keys(workouts);
+  return keys.length === 1 ? keys[0] : null;
+}

@@ -15,6 +15,7 @@ import { NotebookModal as Modal } from "../../src/ui/notebook/NotebookModal";
 import { NotebookUtilityIcon } from "../../src/ui/notebook/NotebookUtilityIcon";
 import { useNotebookStatusBar } from "../../src/ui/notebook/useNotebookStatusBar";
 import { mondayCalendarMatrix, draftWorkoutSummary, recentDailyPeriods } from "../../src/home/notebookPresentation";
+import { homeWorkoutDraft, requestHomeResume } from "../../src/workouts/workoutLog/homeDraftResume";
 import { HomeWorkoutComparison } from "../../src/home/HomeWorkoutComparison";
 import { HomeDailyComparison } from "../../src/home/HomeDailyComparison";
 import { homeSleepSummary } from "../../src/home/homeSleep";
@@ -92,7 +93,6 @@ import {
   hasHealthSleepPermission,
 } from "../../src/sleep/sleep";
 import {
-  parseWorkoutDraftPlan,
   normalizeDailyDecisionContext,
   getDailyContextSummary,
 } from "../../src/services/decision/todayPlanContext";
@@ -242,7 +242,9 @@ function Home() {
   const [sleepTargetHours, setSleepTargetHours] = useState(7);
 
   const [showAdjustInputsModal, setShowAdjustInputsModal] = useState(false);
-  const [workoutDraftPlan, setWorkoutDraftPlan] = useState<PlannedWorkoutSummary | null>(null);
+  const [draftCard, setDraftCard] = useState<{uid: string; plan: PlannedWorkoutSummary; slot: string} | null>(null);
+  const currentDraft = draftCard?.uid === uid ? draftCard : null;
+  const workoutDraftPlan = currentDraft?.plan ?? null;
   const [showProfileModal, setShowProfileModal] = useState(false);
   const calendarRef = useRef<CalendarOverlayHandle>(null);
   const historyOwner = useRef<string | null>(null);
@@ -706,14 +708,15 @@ function Home() {
   useFocusEffect(
     useCallback(() => {
       if (!uid) {
-        setWorkoutDraftPlan(null);
+        setDraftCard(null);
         return undefined;
       }
       let active = true;
       const task = scheduleAfterInteractions(async () => {
         const rawDraft = await AsyncStorage.getItem(`${WORKOUT_DRAFT_KEY_PREFIX}:${uid}`).catch(() => null);
         if (!active) return;
-        setWorkoutDraftPlan(parseWorkoutDraftPlan(rawDraft));
+        const draft = homeWorkoutDraft(rawDraft);
+        setDraftCard(draft ? { uid, ...draft } : null);
       });
       return () => {
         active = false;
@@ -1122,7 +1125,12 @@ function Home() {
     }
   };
 
-  const openWorkoutLog = async () => {
+  const openWorkoutLog = (resume = false) => {
+    if (resume && currentDraft && auth.currentUser?.uid === currentDraft.uid) {
+      const resumeHome = requestHomeResume(currentDraft.uid, currentDraft.slot);
+      router.push({ pathname: "/(tabs)/workout/log", params: { resumeHome } });
+      return;
+    }
     router.push("/(tabs)/workout/log" as Href);
   };
 
@@ -1201,7 +1209,7 @@ function Home() {
             <Text style={styles.noticeSub}>{workoutDraftPlan ? "Your workout" : "Your next session"}</Text>
             <Text style={styles.workoutTitle}>{workoutDraftPlan?.title || "Start a workout"}</Text>
             <Text style={styles.cardText}>{draftWorkoutSummary(workoutDraftPlan)}</Text>
-            <TouchableOpacity style={styles.primaryButtonWide} onPress={() => void openWorkoutLog()} accessibilityRole="button"><Text style={styles.primaryText}>{workoutDraftPlan ? "Continue workout" : "Start workout"}</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.primaryButtonWide} onPress={() => openWorkoutLog(!!currentDraft)} accessibilityRole="button"><Text style={styles.primaryText}>{workoutDraftPlan ? "Continue workout" : "Start workout"}</Text></TouchableOpacity>
           </View> : null}
             {homeContextLoaded &&
             healthSyncStatusLoaded &&
