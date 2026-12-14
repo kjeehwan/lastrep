@@ -1,3 +1,4 @@
+import { workoutChangeDialog, finishSummary, includeInWorkout } from "../../../src/workouts/workoutLog/workoutReview";
 import { WorkoutDisplayChoiceSheet } from "../../../src/workouts/workoutLog/WorkoutDisplayChoiceSheet";
 import { adjustmentSelectionKey } from "../../../src/services/decision/setGroupReview";
 import { WorkoutGuideNotes } from "../../../src/onboarding/live/WorkoutGuideNotes";
@@ -76,7 +77,7 @@ import type { Decision,LastResultPayload } from "../../../src/types/decision";
 import { AdaptiveModalCard } from "../../../src/ui/AdaptiveModalCard";
 import { showAppAlert,showAppDialog } from "../../../src/ui/appDialog";
 import { KeyboardAwareModalFrame } from "../../../src/ui/KeyboardAwareModalFrame";
-import { useNotebook,useNotebookStyles } from "../../../src/ui/notebook/Notebook";
+import { NotebookPalette, useNotebook } from "../../../src/ui/notebook/Notebook";
 import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
 import { NotebookModal as Modal } from "../../../src/ui/notebook/NotebookModal";
 import { NotebookTextInput } from "../../../src/ui/notebook/NotebookTextInput";
@@ -134,6 +135,9 @@ import { WorkoutExerciseActions } from "../../../src/workouts/workoutLog/Workout
 import { useWorkoutExerciseCards } from "../../../src/workouts/workoutLog/WorkoutExerciseCards";
 import { WorkoutExerciseDemo } from "../../../src/workouts/workoutLog/WorkoutExerciseDemo";
 import { createStyles } from "../../../src/workouts/workoutLog/workoutLogStyles";
+import { AppearanceButton, useWorkoutAppearance, VersionF2Header, WorkoutAppearanceSheet } from "../../../src/workouts/workoutLog/WorkoutAppearanceControls";
+import { workoutPalette } from "../../../src/workouts/workoutLog/workoutAppearance";
+import { useWorkoutTabAppearance } from "../../../src/workouts/workoutLog/WorkoutTabAppearance";
 import { WorkoutModalShell } from "../../../src/workouts/workoutLog/WorkoutModalShell";
 import { WorkoutRecommendationSection } from "../../../src/workouts/workoutLog/WorkoutRecommendationSection";
 import { WorkoutRoutinePreview } from "../../../src/workouts/workoutLog/WorkoutRoutinePreview";
@@ -188,8 +192,7 @@ function readSavedRoutine(id: string, data: Record<string, any>): Routine {
 
 export default function WorkoutLog() {
   const sharing = useSharing();
-  const { colors } = useNotebook();
-  const styles = useNotebookStyles(createStyles);
+  const { colors: baseColors } = useNotebook();
   const router = useRouter();
 
   const isFocused = useIsFocused();
@@ -404,6 +407,13 @@ export default function WorkoutLog() {
   const [programLink, setProgramLink] = useState<ProgramLink | null>(null);
   const [completedProgramWorkoutId, setCompletedProgramWorkoutId] = useState<string | null>(null);
   const programCompletion = useProgramDraftCompletion(activeUid, programLink);
+  const appearance = useWorkoutAppearance(auth, activeUid, workoutView === "editor" && !routineBuilderMode
+    && !completedProgramWorkoutId && !programCompletion.workoutId);
+  const { versionF2 } = appearance;
+  const useF2Palette = versionF2 || (appearance.preferredF2 && routineBuilderMode && workoutView === "editor");
+  useWorkoutTabAppearance(useF2Palette && isFocused);
+  const colors = workoutPalette(baseColors, useF2Palette);
+  const styles = useMemo(() => createStyles(colors, versionF2), [colors, versionF2]);
   const freshSessionSlot = () => "session:" + doc(collection(db, "workouts")).id;
   const [workoutSlot, setWorkoutSlot] = useState(freshSessionSlot);
   const [deloadBackup,setDeloadBackup]=useState<{id:string;before:Exercise[];after:Exercise[]}|null>(null);
@@ -594,10 +604,10 @@ export default function WorkoutLog() {
 
 
   const formatDecisionLabel = (decision?: Decision) =>
-    decision ? decision.replace("_", " ") : "";
+    decision === "MAINTAIN" ? "Maintain" : decision === "PULL_BACK" ? "Pull back" : "Push";
 
   const formatIntensityPct = (value?: number) => {
-    if (value == null) return "0%";
+    if (!value) return "no change in";
     const sign = value > 0 ? "+" : "";
     return `${sign}${value}%`;
   };
@@ -756,9 +766,10 @@ export default function WorkoutLog() {
       pathname: "/(tabs)/workout/add-exercise",
       params: {
         recent: JSON.stringify(recentExercises.slice(0, 60)),
+        ...(useF2Palette ? { appearance: "f2" } : {}),
       },
     });
-  }, [router, recentExercises]);
+  }, [router, recentExercises, useF2Palette]);
 
   const mergedCatalog = useMemo(() => {
     const map = new Map<string, ExerciseCatalogItem>();
@@ -2141,6 +2152,39 @@ export default function WorkoutLog() {
     }
   };
 
+  // A generated plan can arrive after navigation or an edit. Only the original editor can accept it.
+  const changeSource = useMemo(() => ({ activeUid, exercises, workoutSlot, sessionTitle, sessionDateText, isFocused, workoutView, routineBuilderMode, saving, workoutTimerHasStarted }),
+    [activeUid, exercises, workoutSlot, sessionTitle, sessionDateText, isFocused, workoutView, routineBuilderMode, saving, workoutTimerHasStarted]);
+  const latestSource = useRef<typeof changeSource | null>(null);
+  useLayoutEffect(() => {
+    latestSource.current = changeSource;
+    return () => { latestSource.current = null; };
+  }, [changeSource]);
+
+  const reviewChange = (title: string, incoming: { name: string; sets: readonly unknown[] }[], replace: () => void, append?: () => void) => {
+    const current = () => activeUid && auth.currentUser?.uid === activeUid && draftHydratedRef.current &&
+      latestSource.current === changeSource && isFocused && !saving && workoutView === "editor" && !routineBuilderMode;
+    if (!current()) {
+      if (latestSource.current?.isFocused && auth.currentUser?.uid === activeUid) showAppAlert("Workout changed", "Open the workout and try again.");
+      return;
+    }
+    const apply = (add: boolean) => {
+      if (!current()) return;
+      if (add && append) { append(); return; }
+      restAlerts.clear();
+      setUndoDeletedSet(null);
+      setDeloadBackup(null);
+      setBaselineDate(null);
+      replace();
+    };
+    if (!exercises.length && !sessionTitle.trim() && !workoutTimerHasStarted && !workoutTimerRunning && !programLink) {
+      apply(false);
+      return;
+    }
+    showAppDialog(workoutChangeDialog({ title: sessionTitle, exercises }, title, incoming,
+      () => apply(false), append && exercises.length ? () => apply(true) : undefined));
+  };
+
   const applyPastWorkout = (workout: PastWorkout) => {
       const nextExercises: Exercise[] = workout.exercises.map((ex) => ({
         id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
@@ -2172,13 +2216,10 @@ export default function WorkoutLog() {
     setExercises(nextExercises);
     setLastAppliedRoutineId(null); setLastAppliedRoutineName(null);
     setSessionTitle(workout.title || "Workout");
-    setSessionDateText(toLocalDateKey(workout.date));
-    restoreElapsedTimer(
-      typeof workout.durationMin === "number" && Number.isFinite(workout.durationMin)
-        ? Math.max(0, Math.round(workout.durationMin * 60))
-        : 0
-    );
+    setSessionDateText(toLocalDateKey(new Date()));
+    resetElapsedTimer();
     setBaselineDate(workout.date);
+    setRecommendationSummary([]);
     setExerciseUnits(() => {
       const next: Record<string, Unit> = {};
       nextExercises.forEach((ex) => {
@@ -2202,10 +2243,13 @@ export default function WorkoutLog() {
       });
       return next;
     });
-    setShowRepeatPicker(false);
   };
 
+  const [reviewSkipped, setReviewSkipped] = useState(false);
+  const finish = useMemo(() => showFinishModal ? finishSummary(exercises, name => getExerciseMode(name) === "cardio") : null,
+    [showFinishModal, exercises, getExerciseMode]);
   const finishWorkout = () => {
+    setReviewSkipped(false);
     if (!exercises.length) return;
     setFollowedAnswer(null);
     setHelpfulAnswer(null);
@@ -2271,16 +2315,7 @@ export default function WorkoutLog() {
       const sanitizedExercises = exercises
         .map((ex) => {
         const mode = getExerciseMode(ex.name);
-        const cleanedSets = ex.sets.filter((s) => {
-          if(!s.done)return false;
-          if (mode === "cardio") {
-            const hasDistance = typeof s.distanceKm === "number" && s.distanceKm >= 0;
-            const hasDuration = typeof s.durationSec === "number" && s.durationSec >= 0;
-            const hasZone = String(s.zone || "").trim().length > 0;
-            return hasDistance || hasDuration || hasZone;
-          }
-          return Boolean(String(s.reps || "").trim());
-        });
+        const cleanedSets = ex.sets.filter(set => includeInWorkout(set, mode === "cardio"));
           return cleanedSets.length
             ? {
                 ...ex,
@@ -2721,7 +2756,7 @@ export default function WorkoutLog() {
       });
       return next;
     });
-    setSessionTitle(options.deload ? `${routine.name} (Deload)` : routine.name);
+    if (mode === "replace") setSessionTitle(options.deload ? `${routine.name} (Deload)` : routine.name);
     if (mode === "replace") {
       setSessionDateText(toLocalDateKey(new Date()));
       resetElapsedTimer();
@@ -2729,14 +2764,17 @@ export default function WorkoutLog() {
       setLastAppliedRoutineName(options.deload ? null : routine.name);
       setUiFeedback(options.deload ? `Applied deload for "${routine.name}".` : `Applied "${routine.name}".`);
     } else {
-      setUiFeedback(`Appended "${routine.name}".`);
+      setUiFeedback(`Added "${routine.name}" to this workout.`);
       setLastAppliedRoutineId(null); setLastAppliedRoutineName(null);
     }
   };
 
   const handleApplyRoutine = (routine: Routine) => {
-    applyRoutineToEditor(routine, "replace");
-    appGuide?.event("routine-loaded");
+    const apply = (mode: "replace" | "append") => {
+      applyRoutineToEditor(routine, mode);
+      appGuide?.event("routine-loaded");
+    };
+    reviewChange(routine.name, routine.exercises, () => apply("replace"), () => apply("append"));
   };
 
   const openDeloadConfirm = (routine: Routine) => {
@@ -2747,7 +2785,9 @@ export default function WorkoutLog() {
 
   const applySelectedRoutineDeload = () => {
     if (!selectedRoutine) return;
-    applyRoutineToEditor(selectedRoutine, "replace", { deload: true });
+    reviewChange(selectedRoutine.name + " (Deload)", selectedRoutine.exercises.map(ex => ({
+      ...ex, sets: ex.sets.slice(0, Math.max(1, Math.ceil(ex.sets.length * 0.6))),
+    })), () => applyRoutineToEditor(selectedRoutine, "replace", { deload: true }));
     setShowDeloadConfirmModal(false);
     setShowMyRoutinesModal(false);
     setSelectedRoutine(null);
@@ -2794,13 +2834,6 @@ export default function WorkoutLog() {
       return;
     }
     setShowRepeatPicker(true);
-  };
-
-  const appendLastAppliedRoutine = () => {
-    if (!lastAppliedRoutineId) return;
-    const routine = routines.find((item) => item.id === lastAppliedRoutineId);
-    if (!routine) return;
-    applyRoutineToEditor(routine, "append");
   };
 
   const openRoutineActions = (routine: Routine) => {
@@ -2933,55 +2966,57 @@ export default function WorkoutLog() {
           })),
         };
       });
-      setRecommendationUsage({ recommendedWorkout: true, todayPlanReviewed: false });
-      resetGuidance();
-      setAppliedGuidance(null);
-      setExercises(recommendedExercises);
-      setExerciseUnits(() => {
-        const next: Record<string, Unit> = {};
-        recommendedExercises.forEach((exercise) => {
-          next[exercise.id] = availableWeightsPreferences.values[weightPreferenceKey(exercise.name)]?.unit ?? "kg";
+      reviewChange(pickedTemplate.name, recommendedExercises, () => {
+        setRecommendationUsage({ recommendedWorkout: true, todayPlanReviewed: false });
+        resetGuidance();
+        setAppliedGuidance(null);
+        setExercises(recommendedExercises);
+        setExerciseUnits(() => {
+          const next: Record<string, Unit> = {};
+          recommendedExercises.forEach((exercise) => {
+            next[exercise.id] = availableWeightsPreferences.values[weightPreferenceKey(exercise.name)]?.unit ?? "kg";
+          });
+          return next;
         });
-        return next;
-      });
-      setRestPreferenceByExercise(() => {
-        const next: Record<string, number> = {};
-        recommendedExercises.forEach((exercise) => {
-          next[exercise.id] = getSavedRestPreference(exercise.name);
+        setRestPreferenceByExercise(() => {
+          const next: Record<string, number> = {};
+          recommendedExercises.forEach((exercise) => {
+            next[exercise.id] = getSavedRestPreference(exercise.name);
+          });
+          return next;
         });
-        return next;
-      });
-      setRestCustomInputByExercise(() => {
-        const next: Record<string, string> = {};
-        recommendedExercises.forEach((exercise) => {
-          next[exercise.id] = "";
+        setRestCustomInputByExercise(() => {
+          const next: Record<string, string> = {};
+          recommendedExercises.forEach((exercise) => {
+            next[exercise.id] = "";
+          });
+          return next;
         });
-        return next;
-      });
-      setRestTimerByExercise(() => {
-        const next: Record<string, { remainingSec: number; running: boolean }> = {};
-        recommendedExercises.forEach((exercise) => {
-          const restSeconds = getSavedRestPreference(exercise.name);
-          next[exercise.id] = { remainingSec: restSeconds, running: false };
+        setRestTimerByExercise(() => {
+          const next: Record<string, { remainingSec: number; running: boolean }> = {};
+          recommendedExercises.forEach((exercise) => {
+            const restSeconds = getSavedRestPreference(exercise.name);
+            next[exercise.id] = { remainingSec: restSeconds, running: false };
+          });
+          return next;
         });
-        return next;
+        setSessionTitle(`${pickedTemplate.name} (Recommended)`);
+        setSessionDateText(toLocalDateKey(new Date()));
+        resetElapsedTimer();
+        const plannedHardSetCount = recommendedExercises.reduce((sum, exercise) => sum + exercise.sets.length, 0);
+        setRecommendationSummary([
+          `${selectedFocus?.label ?? pickedTemplate.name} | ${selectedLength.title} | ${plannedHardSetCount} planned hard sets.`,
+          selection.addedRoles.length
+            ? `Added ${selection.addedRoles.join(" and ")} coverage to complete the session.`
+            : null,
+          `Sets, reps, and loads use your training phase, diet phase, latest performance, effort ratings, and today's decision. New exercises start without a load.`,
+          highFatigue
+            ? "Recent effort was high, so volume and intensity were reduced from the selected plan."
+            : null,
+        ].filter((line): line is string => Boolean(line)));
+        setUiFeedback("Recommended workout applied.");
+        setLastAppliedRoutineId(null); setLastAppliedRoutineName(null);
       });
-      setSessionTitle(`${pickedTemplate.name} (Recommended)`);
-      setSessionDateText(toLocalDateKey(new Date()));
-      resetElapsedTimer();
-      const plannedHardSetCount = recommendedExercises.reduce((sum, exercise) => sum + exercise.sets.length, 0);
-      setRecommendationSummary([
-        `${selectedFocus?.label ?? pickedTemplate.name} | ${selectedLength.title} | ${plannedHardSetCount} planned hard sets.`,
-        selection.addedRoles.length
-          ? `Added ${selection.addedRoles.join(" and ")} coverage to complete the session.`
-          : null,
-        `Sets, reps, and loads use your training phase, diet phase, latest performance, effort ratings, and today's decision. New exercises start without a load.`,
-        highFatigue
-          ? "Recent effort was high, so volume and intensity were reduced from the selected plan."
-          : null,
-      ].filter((line): line is string => Boolean(line)));
-      setUiFeedback("Recommended workout applied.");
-      setLastAppliedRoutineId(null); setLastAppliedRoutineName(null);
     } catch (error) {
       console.log("Failed to recommend workout", error);
       showAppAlert("Recommendation unavailable", "Please try again in a moment.");
@@ -3010,6 +3045,10 @@ export default function WorkoutLog() {
     () => exercises.reduce((sum, ex) => sum + ex.sets.length, 0),
     [exercises]
   );
+  const completedSets = versionF2 ? exercises.reduce((sum, ex) => sum + ex.sets.filter(set => set.done).length, 0) : 0;
+  const started = workoutTimerHasStarted || workoutTimerRunning || completedSets > 0;
+  const progress = totalSets ? `${completedSets} of ${totalSets} ${totalSets === 1 ? "set" : "sets"}` : "";
+  const f2Summary = plannedTotals.volumeKg > 0 ? `${progress} \u00b7 ${plannedVolume} ${plannedVolumeUnit} planned` : progress;
   const activeRestExercise = useMemo(
     () =>
       activeRestTimerExerciseId
@@ -3149,7 +3188,7 @@ export default function WorkoutLog() {
   const targetsExercise = exerciseTargetsEditor?.uid === activeUid ? exercises.find(exercise => exercise.id === exerciseTargetsEditor.id) : null;
   const cardActions = useEventCallbacks({ changeExerciseUnit, changeEffortScale, openExerciseTargets, openWarmup, revealNote: revealNote, openExerciseDemo, openExerciseHistory, openExerciseActions, setReplaceSearch, setReplaceGroup, closeReplacement: () => setReplaceTarget(null), replaceExercise, updateExerciseNotes, openTempoEditor, openRestTimerModal, updateSetWeight, updateSetReps, updateSetRpe, toggleSetDone, removeSetWithUndo, openSetMenu, copyLastSetToCurrent, openCardioTimeModal, openCardioDistanceModal, setExercises, updateCardioSessionType, updateCardioEffortLevel, addEmptySet, duplicateLastSet, undoRemoveSet });
   // Cache unchanged card JSX so navigation and background context updates don't rebuild every row.
-  const exerciseCards = useWorkoutExerciseCards({ targetsEditorOpen: !!targetsExercise || displayChoice?.uid === activeUid, exercises, exerciseUnits, getExerciseMode, distanceUnit, effortScale, previousExerciseSetsByName, findCatalogExercise, restTimerByExercise, replaceTarget, replaceSearch, replaceGroup, replacementOptions, replacementLimit, replacementPageKey, isTabletLayout, formatLastSetSummary, scrollNativeGesture, getExerciseZone, undoDeletedSet, cardActions, styles, colors, fontScale, editingSet, warmupTarget, cardioTimeTarget, cardioDistanceTarget, showCardioTimeModal, showCardioDistanceModal, setEditingSet, setReplacementPage });
+  const exerciseCards = useWorkoutExerciseCards({ versionF2, targetsEditorOpen: appearance.open || !!targetsExercise || displayChoice?.uid === activeUid, exercises, exerciseUnits, getExerciseMode, distanceUnit, effortScale, previousExerciseSetsByName, findCatalogExercise, restTimerByExercise, replaceTarget, replaceSearch, replaceGroup, replacementOptions, replacementLimit, replacementPageKey, isTabletLayout, formatLastSetSummary, scrollNativeGesture, getExerciseZone, undoDeletedSet, cardActions, styles, colors, fontScale, editingSet, warmupTarget, cardioTimeTarget, cardioDistanceTarget, showCardioTimeModal, showCardioDistanceModal, setEditingSet, setReplacementPage });
 
   const { returnFromStandaloneRoutine, cancelProgramRoutine, switchWorkoutPath, removeParkedDraft, openSavedDrafts } = useEventCallbacks({
   openSavedDrafts: async () => {
@@ -3324,6 +3363,7 @@ export default function WorkoutLog() {
 
 
   return (
+    <NotebookPalette colors={colors}>
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <KeyboardAvoidingView
         style={styles.keyboardAvoiding}
@@ -3331,7 +3371,10 @@ export default function WorkoutLog() {
         keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
       >
         <View style={styles.scrollShell}>
-        <NotebookHeader compact={keyboardHeight > 0 && width > height} title={routineBuilderMode && workoutView === "editor" ? "Routine builder" : "Workout"} onBack={handleGoBack} right={!routineBuilderMode || workoutView === "choices" ? <SharingInboxButton /> : undefined} disabled={saving} />
+        {versionF2 ? <VersionF2Header appearance={appearance} colors={colors} back={handleGoBack}
+          label={started ? "Finish" : "Start"} action={exercises.length ? (started ? finishWorkout : startWorkoutTimer) : undefined} disabled={saving} />
+          : <NotebookHeader compact={keyboardHeight > 0 && width > height} title={routineBuilderMode && workoutView === "editor" ? "Routine builder" : "Workout"} onBack={handleGoBack} right={appearance.enabled ? <View style={{ flexDirection: "row", alignItems: "center" }}><AppearanceButton appearance={appearance} colors={colors} disabled={saving} /><SharingInboxButton /></View> : !routineBuilderMode || workoutView === "choices" ? <SharingInboxButton /> : undefined} disabled={saving} />}
+        <WorkoutAppearanceSheet appearance={appearance} colors={colors} />
       <AppGuideNavigation />
         <GestureDetector gesture={scrollNativeGesture}>
           <ScrollView
@@ -3378,7 +3421,8 @@ export default function WorkoutLog() {
         timerRunning={workoutTimerRunning}
         timerStarted={workoutTimerHasStarted}
         trainingPhase={`${phaseName(phaseData, "trainingPhase")}${currentPhaseWeek(phaseData, "trainingPhase", guidanceNowMs) == null ? "" : ` / Week ${currentPhaseWeek(phaseData, "trainingPhase", guidanceNowMs)}`}`}
-        plannedSummary={plannedSummary}
+        versionF2={versionF2}
+        plannedSummary={versionF2 ? f2Summary : plannedSummary}
         onTitleChange={setSessionTitle}
         onDatePress={openDatePicker}
         onTimerPress={workoutTimerRunning ? openDurationAdjustModal : startWorkoutTimer}
@@ -3388,6 +3432,7 @@ export default function WorkoutLog() {
 
       {!routineBuilderMode && sessionDateText === toLocalDateKey(new Date()) ? (
         <WorkoutTodayPlan
+          versionF2={versionF2}
           recoveryContent={todayPlan.contextVisible && activeUid ? <RecoveryCheckInSheet embedded uid={activeUid} plan={guidanceWorkout} requiredForReview
         onClose={() => { todayPlan.setContextVisible(false); setShowTodayGuidance(Boolean(todayGuidance)); }}
         onSaved={async () => { todayPlan.setContextVisible(false); await todayPlan.review(); }} /> : null}
@@ -3433,17 +3478,17 @@ export default function WorkoutLog() {
         />
       ) : null}
 
-      {baselineDate ? (
+      {baselineDate && !routineBuilderMode ? (
         <View style={styles.baselineBanner}>
           <Text style={styles.baselineText}>
-            Baseline copied from{" "}
+            Repeated from{" "}
             {baselineDate.toLocaleDateString(undefined, { year: "numeric", month: "2-digit", day: "2-digit" })}
           </Text>
           <Text style={styles.baselineSub}>
-            Adjust per today&apos;s decision:{" "}
+            Today’s plan ·{" "}
             {latestDecision?.decision
               ? `${formatDecisionLabel(latestDecision.decision)} (${formatIntensityPct(latestDecision.adjustments?.intensityPct)} weight)`
-              : "??"}
+              : "Review your workout for suggestions."}
           </Text>
         </View>
       ) : null}
@@ -3456,15 +3501,11 @@ export default function WorkoutLog() {
               <Text style={styles.feedbackBannerActionText}>Undo</Text>
             </TouchableOpacity>
           ) : null}
-          {!undoDeletedSet && lastAppliedRoutineId ? (
-            <TouchableOpacity onPress={appendLastAppliedRoutine} style={styles.feedbackBannerAction}>
-              <Text style={styles.feedbackBannerActionText}>Append instead</Text>
-            </TouchableOpacity>
-          ) : null}
         </View>
       ) : null}
 
       {!routineBuilderMode ? <WorkoutActionGrid
+        versionF2={versionF2}
         hasWorkout={exercises.length > 0}
         onRoutines={openRoutineLibrary}
         onCreate={beginCreateRoutine}
@@ -3486,7 +3527,7 @@ export default function WorkoutLog() {
         <Text style={styles.secondaryText}>Add exercise</Text>
       </TouchableOpacity>
 
-      {!routineBuilderMode && exercises.length ? <TouchableOpacity accessibilityRole="button" disabled={saving} style={[styles.primaryButton, { marginTop: 16 }]} onPress={finishWorkout}><Text style={styles.primaryText}>Finish</Text></TouchableOpacity> : null}
+      {!versionF2 && !routineBuilderMode && exercises.length ? <TouchableOpacity accessibilityRole="button" disabled={saving} style={[styles.primaryButton, { marginTop: 16 }]} onPress={finishWorkout}><Text style={styles.primaryText}>Finish</Text></TouchableOpacity> : null}
       {exercises.length || routineBuilderMode ? <TouchableOpacity disabled={!exercises.length || routineSaving} style={[routineBuilderMode ? styles.primaryButton : styles.secondaryButton, { marginTop: 12 },!exercises.length&&{opacity:0.5}]} onPress={openCreateRoutineModal}><Text style={routineBuilderMode ? styles.primaryText : styles.secondaryText}>{routineBuilderMode ? "Save routine" : "Save as routine"}</Text></TouchableOpacity> : null}
       </> : null}
       <WorkoutModalShell visible={showSavedDrafts} onRequestClose={closeSavedDrafts} backdropStyle={styles.modalBackdrop} cardStyle={styles.modalCard}>
@@ -3500,7 +3541,6 @@ export default function WorkoutLog() {
         <TouchableOpacity style={styles.textAction} onPress={closeSavedDrafts}><Text style={styles.linkText}>Cancel</Text></TouchableOpacity>
       </WorkoutModalShell>
       <WorkoutModalShell visible={showSetup} onRequestClose={() => setShowSetup(false)} backdropStyle={styles.modalBackdrop} cardStyle={styles.modalCard}>
-        <Text style={styles.modalTitle}>Recommend workout</Text>
         <WorkoutRecommendationSection styles={styles} focuses={RECOMMENDATION_FOCUSES} selectedFocus={recommendationFocus} recommending={recommending} summary={recommendationSummary} onSelectFocus={setRecommendationFocus} onOpenLengthPicker={() => { setShowSetup(false); setShowWorkoutLengthModal(true); }} />
         <TouchableOpacity style={styles.secondaryButton} onPress={() => setShowSetup(false)}><Text style={styles.secondaryText}>Back to workout</Text></TouchableOpacity>
       </WorkoutModalShell>
@@ -3513,7 +3553,7 @@ export default function WorkoutLog() {
                 <TouchableOpacity
                   key={w.id}
                   style={styles.pickerRow}
-                  onPress={() => applyPastWorkout(w)}
+                  onPress={() => { setShowRepeatPicker(false); reviewChange(w.title || "Repeat workout", w.exercises, () => applyPastWorkout(w)); }}
                 >
                   <Ionicons name="repeat-outline" size={18} color={colors.accent} />
                   <View>
@@ -3637,7 +3677,7 @@ export default function WorkoutLog() {
           <View style={styles.modalBackdrop}>
             <TouchableWithoutFeedback onPress={() => {}}>
               <AdaptiveModalCard style={styles.modalCard}>
-                <WorkoutExerciseActions openProgressionSettings={(name,unit) => setProgressionTarget({name,unit})} openExerciseTargets={openExerciseTargets} effortScale={effortScale} styles={styles} colors={colors} activeActionExercise={activeActionExercise} activeActionMode={activeActionMode} activeActionUnit={activeActionUnit} activeExerciseActionId={activeExerciseActionId} activeActionIndex={activeActionIndex} exercises={exercises} availableWeightsPreferences={availableWeightsPreferences} setAvailableWeightsTarget={setAvailableWeightsTarget} closeExerciseActions={closeExerciseActions} moveExercise={moveExercise} setReplaceTarget={setReplaceTarget} setReplaceSearch={setReplaceSearch} setReplaceGroup={setReplaceGroup} toggleFavoriteExercise={toggleFavoriteExercise} activeActionIsFavorite={activeActionIsFavorite} deleteExercise={deleteExercise} />
+                <WorkoutExerciseActions openHistory={openExerciseHistory} openProgressionSettings={(name,unit) => setProgressionTarget({name,unit})} openExerciseTargets={openExerciseTargets} effortScale={effortScale} styles={styles} colors={colors} activeActionExercise={activeActionExercise} activeActionMode={activeActionMode} activeActionUnit={activeActionUnit} activeExerciseActionId={activeExerciseActionId} activeActionIndex={activeActionIndex} exercises={exercises} availableWeightsPreferences={availableWeightsPreferences} setAvailableWeightsTarget={setAvailableWeightsTarget} closeExerciseActions={closeExerciseActions} moveExercise={moveExercise} setReplaceTarget={setReplaceTarget} setReplaceSearch={setReplaceSearch} setReplaceGroup={setReplaceGroup} toggleFavoriteExercise={toggleFavoriteExercise} activeActionIsFavorite={activeActionIsFavorite} deleteExercise={deleteExercise} />
               </AdaptiveModalCard>
             </TouchableWithoutFeedback>
           </View>
@@ -3733,7 +3773,7 @@ export default function WorkoutLog() {
         onRequestClose={() => setShowWorkoutLengthModal(false)}
       >
             <Text style={styles.modalTitle}>Build workout</Text>
-            <Text style={styles.modalText}>Choose the amount of work you want today.</Text>
+            <Text style={styles.modalText}>{exercises.length ? "Choose a length to preview a workout." : "Choose how much you want to do today."}</Text>
             <View style={styles.recommendationLengthList}>
               {RECOMMENDATION_LENGTHS.map((option) => {
                 const selected = option.id === recommendationLength;
@@ -4226,7 +4266,17 @@ export default function WorkoutLog() {
           <AdaptiveModalCard style={styles.modalCard}>
             <Text style={styles.modalTitle}>Finish workout</Text>
             <AppGuideTip inDialog topic="workout" id="finish-real" title="Review before saving">Only completed sets will be saved to your account. Feedback is optional. Tap Save workout when ready. Cancel returns to your session without finishing it.</AppGuideTip>
-            <Text style={styles.modalText}>{totalSets} sets planned. Only completed sets are saved.</Text>
+            {finish && <>
+              <Text style={styles.modalText}>{finish.saved} of {totalSets} {totalSets === 1 ? "set" : "sets"} will be saved.</Text>
+              {!!finish.skipped.length && <>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: reviewSkipped }}
+                  style={{ minHeight: 44, justifyContent: "center" }} onPress={() => setReviewSkipped(value => !value)}>
+                  <Text style={styles.linkText}>{reviewSkipped ? "Hide skipped sets" : "Review skipped sets"}</Text>
+                </TouchableOpacity>
+                {reviewSkipped && <Text style={styles.modalText}>{finish.skipped.join("\n")}</Text>}
+              </>}
+              {!finish.saved && <Text style={styles.modalText}>Complete at least one set with its details before saving.</Text>}
+            </>}
             {feedbackQuestions.map(question => <View key={question.id}>
               <Text style={[styles.modalText, { marginTop: 12 }]}>{question.label} (optional)</Text>
               <View style={styles.answerRow}>
@@ -4269,9 +4319,10 @@ export default function WorkoutLog() {
                 <Text style={styles.secondaryText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.primaryButton, styles.modalActionButton, styles.modalPrimaryButton]}
+                style={[styles.primaryButton, styles.modalActionButton, styles.modalPrimaryButton, !finish?.saved && styles.disabled]}
                 onPress={saveWorkout}
-                disabled={saving}
+                disabled={saving || !finish?.saved}
+                accessibilityState={{ disabled: saving || !finish?.saved }}
               >
                 <Text style={styles.primaryText}>{saving ? "Saving..." : "Save workout"}</Text>
               </TouchableOpacity>
@@ -4461,5 +4512,6 @@ export default function WorkoutLog() {
       {progressionTarget ? <ProgressionSettingsSheet name={progressionTarget.name} unit={progressionTarget.unit} initial={normalizeProgressionPreferences(progressionPreferences.values[weightPreferenceKey(progressionTarget.name)])} onClose={() => setProgressionTarget(null)} onSave={value => progressionPreferences.save(progressionTarget.name,value)} /> : null}
 
     </SafeAreaView>
+    </NotebookPalette>
   );
 }

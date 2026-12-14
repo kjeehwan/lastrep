@@ -6,15 +6,23 @@ import { StyleSheet, View, ActivityIndicator, type TextStyle, type ViewStyle, ty
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { notebookDark, notebookPaper, notebookFonts, type NotebookColors } from "./tokens";
 
-const NotebookContext = createContext({ colors: notebookPaper, fontsLoaded: false });
-export function NotebookProvider({ children }: { children: React.ReactNode }) {
+// Tabs and dialogs mounted outside the editor share its palette only while it is focused.
+export const NotebookOverlayPalette = createContext<NotebookColors | undefined>(undefined);
+export const useOverlayPalette = () => useContext(NotebookOverlayPalette);
+const NotebookContext = createContext({ colors: notebookPaper, fontsLoaded: false, dark: false });
+export function NotebookPalette({ colors, children }: { colors: NotebookColors; children: React.ReactNode }) {
+  const parent = useNotebook();
+  const value = useMemo(() => parent.colors === colors ? parent : { ...parent, colors }, [parent, colors]);
+  return <NotebookContext.Provider value={value}>{children}</NotebookContext.Provider>;
+}
+export function NotebookProvider({ children, palette }: { palette?: NotebookColors; children: React.ReactNode }) {
   const dark = useAppTheme().colorScheme === "dark";
   const [loaded, error] = useFonts({
     NotebookSans: require("../../../assets/fonts/source-sans-3.ttf"),
     NotebookSansSemibold: require("../../../assets/fonts/source-sans-3-semibold.ttf"),
     NotebookSerif: require("../../../assets/fonts/source-serif-4.ttf"),
   });
-  const value = useMemo(() => ({ colors: dark ? notebookDark : notebookPaper, fontsLoaded: loaded }), [dark, loaded]);
+  const value = useMemo(() => ({ colors: palette ?? (dark ? notebookDark : notebookPaper), fontsLoaded: loaded, dark }), [dark, loaded, palette]);
   const pathname = usePathname();
   const focused = useIsFocused();
   // Home waits for its initial data too. Auth/onboarding and direct links can

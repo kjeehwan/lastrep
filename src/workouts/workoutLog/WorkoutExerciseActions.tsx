@@ -7,6 +7,7 @@ import type { createStyles } from "./workoutLogStyles";
 import { exerciseTargetsText } from "../exerciseTargets";
 import type { EffortScale } from "../effortScale";
 type Props = {
+  openHistory?: (name: string) => void;
   openProgressionSettings?: (name: string, unit: "kg" | "lbs") => void;
   openExerciseTargets?: (id: string) => void;
   effortScale?: EffortScale;
@@ -33,6 +34,7 @@ type Props = {
   deleteExercise: (id: string) => void;
 };
 export function WorkoutExerciseActions({
+  openHistory,
   openProgressionSettings,
   openExerciseTargets,
   effortScale = "rpe",
@@ -61,7 +63,11 @@ export function WorkoutExerciseActions({
         {activeActionExercise ? activeActionExercise.name : "Exercise Options"}
       </Text>
 
-
+      {openHistory && activeActionExercise && <TouchableOpacity accessibilityRole="button" style={styles.exerciseOptionRow}
+        onPress={() => { closeExerciseActions(); openHistory(activeActionExercise.name); }}>
+        <Ionicons name="time-outline" size={18} color={colors.muted} />
+        <Text style={styles.exerciseOptionText}>Exercise history</Text>
+      </TouchableOpacity>}
 
       {activeActionMode === "resistance" && activeActionExercise && openExerciseTargets ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Exercise targets" style={styles.exerciseOptionRow} onPress={() => { closeExerciseActions(); openExerciseTargets(activeActionExercise.id); }}>
         <Ionicons name="locate-outline" size={18} color={colors.muted} />

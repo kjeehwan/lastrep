@@ -7,7 +7,8 @@ import { auth } from "../../config/firebaseConfig";
 import { getProfileLeaveGuard } from "../../profile/leaveGuard";
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { NotebookModal } from "../../ui/notebook/NotebookModal";
-import { notebookDark, notebookPaper, notebookFonts } from "../../ui/notebook/tokens";
+import { useOverlayPalette } from "../../ui/notebook/Notebook";
+import { notebookDark, notebookPaper, notebookFonts, notebookHeadingFont } from "../../ui/notebook/tokens";
 import { scheduleAfterInteractions } from "../../utils/scheduleAfterInteractions";
 import { showAppAlert } from "../../ui/appDialog";
 import { emptyGuide, guideReducer, guideTopics, guideTopicOnPath, type GuideState, type GuideTopic } from "./guideState";
@@ -55,10 +56,14 @@ export function AppGuideProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={value}>{children}{menu ? <GuideMenu onClose={() => setMenu(false)} onChoose={start} /> : null}</Context.Provider>;
 }
 export function useAppGuide() { return useContext(Context); }
+function useGuideColors() {
+  const scheme = useAppTheme().colorScheme;
+  return useOverlayPalette() ?? (scheme === "dark" ? notebookDark : notebookPaper);
+}
 function GuideMenu({ onClose, onChoose }: { onClose: () => void; onChoose: (topic: GuideTopic) => void }) {
-  const colors = useAppTheme().colorScheme === "dark" ? notebookDark : notebookPaper;
+  const colors = useGuideColors();
   return <NotebookModal visible transparent animationType="fade" onRequestClose={onClose}><View style={{ flex: 1, justifyContent: "center", padding: 20, backgroundColor: colors.overlay }}><View style={{ maxHeight: "85%", backgroundColor: colors.surface, borderRadius: 8, maxWidth: 560, width: "100%", alignSelf: "center", padding: 20 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}><Text style={{ flex: 1, color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 24 }}>Explore Lastrep</Text><Pressable onPress={onClose} accessibilityLabel="Close guide topics" style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><X color={colors.ink} size={22} /></Pressable></View>
+    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}><Text style={{ flex: 1, color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: 24 }}>Explore Lastrep</Text><Pressable onPress={onClose} accessibilityLabel="Close guide topics" style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><X color={colors.ink} size={22} /></Pressable></View>
     <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 12 }}>Choose a topic. You can switch topics from the guide bar.</Text>
     <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled">
     {guideTopics.map((topic, index) => <Pressable key={topic.id} accessibilityRole="button" onPress={() => onChoose(topic.id)} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 16, gap: 12, borderBottomWidth: index < guideTopics.length - 1 ? 1 : 0, borderColor: colors.rule }}><Text style={{ flex: 1, color: colors.ink, fontSize: 16, fontFamily: notebookFonts.body }}>{topic.title}</Text><ChevronRight size={18} color={colors.muted} /></Pressable>)}
@@ -73,7 +78,7 @@ export function AppGuideTip({ topic, id, title, children, inDialog = false }: { 
   return <TipBody id={id} title={title} guide={guide} inDialog={inDialog}>{children}</TipBody>;
 }
 function TipBody({ id, title, children, guide, inDialog }: { id: string; title: string; children: ReactNode; guide: Guide; inDialog: boolean }) {
-  const colors = useAppTheme().colorScheme === "dark" ? notebookDark : notebookPaper;
+  const colors = useGuideColors();
   return <View style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 16, gap: 4, marginVertical: 12, elevation: 4, shadowColor: "#000", shadowOpacity: 0.12, shadowOffset: { width: 0, height: 3 }, shadowRadius: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><Text style={{ flex: 1, color: colors.ink, fontSize: 16, fontFamily: notebookFonts.body, fontWeight: "500" }}>{title}</Text><Pressable accessibilityRole="button" accessibilityLabel="Dismiss tip" onPress={() => guide.dismiss(id)} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><X size={18} color={colors.muted} /></Pressable></View>
     <Text style={{ color: colors.muted, fontFamily: notebookFonts.body, fontSize: 14, lineHeight: 21 }}>{children}</Text>
@@ -84,7 +89,7 @@ function TipBody({ id, title, children, guide, inDialog }: { id: string; title: 
 /** Kept outside page scrolling so topic navigation survives a dismissed tip. */
 export function AppGuideNavigation() {
   const guide = useAppGuide();
-  const colors = useAppTheme().colorScheme === "dark" ? notebookDark : notebookPaper;
+  const colors = useGuideColors();
   if (!guide?.state.active) return null;
   const selected = guideTopics.find(topic => topic.id === guide.state.topic);
   return <View style={{ paddingHorizontal: 20, paddingVertical: 8, backgroundColor: colors.canvas }}>

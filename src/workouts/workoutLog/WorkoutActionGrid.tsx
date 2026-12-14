@@ -5,6 +5,7 @@ import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook
 import type { NotebookColors } from "../../ui/notebook/tokens";
 
 type Props = {
+  versionF2?: boolean;
   hasWorkout: boolean;
   onRoutines: () => void;
   onCreate: () => void;
@@ -14,7 +15,7 @@ type Props = {
   onDiscard: () => void;
 };
 
-export function WorkoutActionGrid({ hasWorkout, onRoutines, onCreate, onRepeat, onRecommend, onShare, onDiscard }: Props) {
+export function WorkoutActionGrid({ versionF2 = false, hasWorkout, onRoutines, onCreate, onRepeat, onRecommend, onShare, onDiscard }: Props) {
   const { colors } = useNotebook();
   const styles = useNotebookStyles(createStyles);
   const { fontScale } = useWindowDimensions();
@@ -23,20 +24,20 @@ export function WorkoutActionGrid({ hasWorkout, onRoutines, onCreate, onRepeat, 
     { label: "My routines", name: "My routines", Icon: BookOpen, onPress: onRoutines },
     { label: "Create routine", name: "Create routine", Icon: FilePlus2, onPress: onCreate },
     { label: "Repeat workout", name: "Repeat workout", Icon: RotateCcw, onPress: onRepeat },
-    { label: "Recommend", name: "Recommend workout", Icon: Sparkles, onPress: onRecommend },
+    { label: "Build workout", name: "Build workout", Icon: Sparkles, onPress: onRecommend },
     ...(hasWorkout ? [
       { label: "Share", name: "Share workout", Icon: Share2, onPress: onShare },
       { label: "Discard", name: "Discard workout", Icon: Trash2, onPress: onDiscard },
     ] : []),
   ];
-  return <View style={styles.grid}>
-    {Array.from({ length: Math.ceil(actions.length / columns) }, (_, index) => <View key={index} style={styles.row}>
+  return <View style={[styles.grid, versionF2 && { gap: 4, paddingVertical: 6 }]}>
+    {Array.from({ length: Math.ceil(actions.length / columns) }, (_, index) => <View key={index} style={[styles.row, versionF2 && { gap: 4 }]}>
       {Array.from({ length: columns }, (_, column) => {
         const action = actions[index * columns + column];
         if (!action) return <View key={column} style={styles.spacer} />;
         const destructive = action.name === "Discard workout";
-        return <TouchableOpacity key={action.name} style={styles.action} accessibilityRole="button" accessibilityLabel={action.name} onPress={action.onPress}>
-          <action.Icon accessible={false} size={24} strokeWidth={1.5} color={destructive ? colors.danger : colors.muted} />
+        return <TouchableOpacity key={action.name} style={[styles.action, versionF2 && { justifyContent: "center", gap: 5, paddingHorizontal: 0, minHeight: 57 }]} accessibilityRole="button" accessibilityLabel={action.name} onPress={action.onPress}>
+          <action.Icon accessible={false} size={versionF2 ? 21 : 24} strokeWidth={1.5} color={destructive ? colors.danger : colors.muted} />
           <Text style={[styles.label, destructive && { color: colors.danger }]}>{action.label}</Text>
         </TouchableOpacity>;
       })}

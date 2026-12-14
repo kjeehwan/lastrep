@@ -1,11 +1,12 @@
 import { NotebookTextInput } from "../../ui/notebook/NotebookTextInput";
 import React, { useRef, useState } from "react";
 import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook/Notebook";
-import { notebookFonts, type NotebookColors } from "../../ui/notebook/tokens";
+import { notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
 import { Text, TextInput, TouchableOpacity, View } from "react-native";
 import { ElapsedTimerText } from "./TimerText";
 import { Play, Clock3, Pencil } from "lucide-react-native";
 type WorkoutSessionCardProps = {
+  versionF2?: boolean;
   titleEditable?: boolean;
   routine?: boolean;
   title: string;
@@ -22,6 +23,7 @@ type WorkoutSessionCardProps = {
   onChangePhase: () => void;
 };
 export function WorkoutSessionCard({
+  versionF2 = false,
   titleEditable = true,
   routine = false,
   title,
@@ -42,25 +44,33 @@ export function WorkoutSessionCard({
   const titleRef = useRef<TextInput>(null);
   const [titleSelection, setTitleSelection] = useState<{ start: number; end: number }>();
   const styles = useNotebookStyles(createStyles);
-  return <View style={styles.session}>
-    <View style={styles.topRow}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Change workout date" onPress={onDatePress} style={styles.dateButton}><Text style={styles.muted}>{dateLabel}</Text></TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={timerRunning ? "Adjust workout timer" : timerStarted ? "Resume workout timer" : "Start workout timer"} onPress={onTimerPress} style={styles.timerButton}>
+  const date = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Change workout date" onPress={onDatePress} style={styles.dateButton}><Text style={styles.muted}>{dateLabel}</Text></TouchableOpacity>;
+  const timer = <TouchableOpacity accessibilityRole="button" accessibilityLabel={timerRunning ? "Adjust workout timer" : timerStarted ? "Resume workout timer" : "Start workout timer"} onPress={onTimerPress} style={[styles.timerButton, versionF2 && { backgroundColor: colors.accentSoft, borderWidth: 0, borderRadius: 9 }]}>
         {timerRunning ? <Clock3 size={16} strokeWidth={1.5} color={colors.accent} /> : <Play size={16} strokeWidth={1.5} color={colors.accent} />}
-        <Text style={styles.timer}><ElapsedTimerText seconds={elapsedSeconds} startedAtMs={startedAtMs} /></Text>
-      </TouchableOpacity>
-    </View>
-    <View style={styles.titleRow}>
+        <Text style={[styles.timer, versionF2 && { color: colors.accent, fontSize: 18 }]}><ElapsedTimerText seconds={elapsedSeconds} startedAtMs={startedAtMs} /></Text>
+      </TouchableOpacity>;
+  const titleRow = <View style={styles.titleRow}>
       <View style={styles.titleField}>
         <Text accessible={false} importantForAccessibility="no" style={[styles.sessionTitle, styles.titleMeasure]}>{title || placeholder}</Text>
         <NotebookTextInput ref={titleRef} editable={titleEditable} surface="canvas" disableFullscreenUI accessibilityLabel={routine ? "Routine title" : "Workout title"} placeholder={placeholder} value={title} onChangeText={value => { setTitleSelection(undefined); onTitleChange(value); }} style={[styles.sessionTitle, styles.titleInput]} multiline selection={titleSelection} onTouchStart={() => setTitleSelection(undefined)} onBlur={() => setTitleSelection(undefined)} onSelectionChange={({ nativeEvent: { selection } }) => { if (titleSelection && selection.start === titleSelection.start && selection.end === titleSelection.end) setTitleSelection(undefined); }} />
       </View>
       <TouchableOpacity disabled={!titleEditable} accessibilityRole="button" accessibilityLabel={routine ? "Edit routine title" : "Edit workout title"} style={styles.pencil} onPress={() => { titleRef.current?.focus(); setTitleSelection({ start: 0, end: title.length }); }}><Pencil size={18} strokeWidth={1.5} color={colors.muted} /></TouchableOpacity>
-    </View>
-    <View style={styles.sessionMeta}>
+    </View>;
+  const meta = <View style={styles.sessionMeta}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Change training phase in Profile" onPress={onChangePhase} style={styles.phase}><Text style={styles.muted}>{trainingPhase}</Text></TouchableOpacity>
-      {plannedSummary ? <Text style={styles.muted} accessibilityLabel={`Planned: ${plannedSummary} weighted volume`}>{"\u00b7 "}{plannedSummary}</Text> : null}
+      {plannedSummary ? <Text style={styles.muted} accessibilityLabel={versionF2 ? plannedSummary : `Planned: ${plannedSummary} weighted volume`}>{"\u00b7 "}{plannedSummary}</Text> : null}
+    </View>;
+  if (versionF2) return <View style={{ paddingTop: 4 }}>
+    <View style={styles.topRow}>
+      <View style={{ flex: 1 }}>{date}{titleRow}</View>
+      {timer}
     </View>
+    {meta}
+  </View>;
+  return <View style={styles.session}>
+    <View style={styles.topRow}>{date}{timer}</View>
+    {titleRow}
+    {meta}
   </View>;
 }
 const createStyles = (colors: NotebookColors) => notebookSheet({
@@ -70,7 +80,7 @@ const createStyles = (colors: NotebookColors) => notebookSheet({
   timerButton: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1, borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: 4, paddingHorizontal: 12 },
   muted: { color: colors.muted, fontSize: 14 },
   timer: { color: colors.ink, fontSize: 16, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  sessionTitle: { color: colors.ink, fontSize: 26, lineHeight: 32, fontFamily: notebookFonts.editorial, fontWeight: "600", padding: 0, minHeight: 44, borderWidth: 0, borderRadius: 0 },
+  sessionTitle: { color: colors.ink, fontSize: 26, lineHeight: 32, fontFamily: notebookHeadingFont(colors), fontWeight: "600", padding: 0, minHeight: 44, borderWidth: 0, borderRadius: 0 },
   titleField: { flexShrink: 1, minWidth: 40 },
   titleMeasure: { opacity: 0 },
   titleInput: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },

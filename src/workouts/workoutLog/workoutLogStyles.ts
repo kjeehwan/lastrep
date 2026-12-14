@@ -1,7 +1,7 @@
 import { StyleSheet } from "react-native";
 import { notebookSheet } from "../../ui/notebook/Notebook";
-import { notebookFonts, type NotebookColors } from "../../ui/notebook/tokens";
-export const createStyles = (colors: NotebookColors) => {
+import { notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
+export const createStyles = (colors: NotebookColors, versionF2 = false) => {
   const base = notebookSheet({
     screen: { flex: 1, backgroundColor: colors.canvas },
     keyboardAvoiding: { flex: 1 },
@@ -42,7 +42,7 @@ export const createStyles = (colors: NotebookColors) => {
     headerSpacer: { width: 22 },
     title: {
       color: colors.ink,
-      fontFamily: notebookFonts.editorial,
+      fontFamily: notebookHeadingFont(colors),
       fontSize: 22,
       fontWeight: "800",
     },
@@ -232,10 +232,10 @@ export const createStyles = (colors: NotebookColors) => {
       justifyContent: "center",
     },
     calendarDayOutside: { opacity: 0.45 },
-    calendarDaySelected: { backgroundColor: colors.primary },
+    calendarDaySelected: { backgroundColor: colors.primary, opacity: 1 },
     calendarDayText: { color: colors.muted, fontWeight: "600" },
     calendarDayTextOutside: { color: colors.muted },
-    calendarDayTextSelected: { color: colors.ink, fontWeight: "700" },
+    calendarDayTextSelected: { color: colors.onPrimary, fontWeight: "700" },
     setHeaderRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -637,7 +637,7 @@ export const createStyles = (colors: NotebookColors) => {
     },
     modalTitle: {
       color: colors.ink,
-      fontFamily: notebookFonts.editorial,
+      fontFamily: notebookHeadingFont(colors),
       fontSize: 18,
       fontWeight: "800",
       marginBottom: 8,
@@ -768,11 +768,12 @@ export const createStyles = (colors: NotebookColors) => {
   });
   return {
     ...base,
+    content: { ...base.content, paddingHorizontal: versionF2 ? 14 : 20 },
     ...notebookSheet({
       card: {
         backgroundColor: colors.canvas,
         borderRadius: 0,
-        paddingVertical: 24,
+        paddingVertical: versionF2 ? 12 : 24,
         paddingHorizontal: 0,
         marginTop: 0,
         borderWidth: 0,
@@ -837,7 +838,7 @@ export const createStyles = (colors: NotebookColors) => {
       modalActions: { flexDirection: "column", gap: 12, marginTop: 20 },
       modalActionButton: { flex: 0, width: "100%" },
       exerciseOrdinal: { color: colors.muted, fontSize: 13, minWidth: 24 },
-      exerciseName: { color: colors.ink, fontWeight: "600", fontSize: 20 },
+      exerciseName: { color: colors.ink, fontWeight: "600", fontSize: versionF2 ? 23 : 20 },
       exerciseNameButton: {
         flex: 1,
         flexShrink: 1,
@@ -860,13 +861,13 @@ export const createStyles = (colors: NotebookColors) => {
         minHeight: 44,
         gap: 6,
       },
-      restTimerInlineText: { color: colors.muted, fontSize: 13 },
+      restTimerInlineText: { color: colors.muted, fontSize: versionF2 ? 15 : 13 },
       exerciseMetaNotesSingle: { marginTop: 4, marginBottom: 8 },
       noteLabel: { color: colors.muted, fontSize: 13, marginBottom: 4 },
       emptyHeading: { paddingVertical: 24, gap: 12 },
       sessionTitle: {
         color: colors.ink,
-        fontFamily: notebookFonts.editorial,
+        fontFamily: notebookHeadingFont(colors),
         fontSize: 26,
         fontWeight: "600",
       },
@@ -955,6 +956,11 @@ export const createStyles = (colors: NotebookColors) => {
         borderLeftColor: colors.accent,
       },
       setHelp: { gap: 8, paddingVertical: 12 },
+      ...(versionF2 && {
+        // The 20-point separator and two 8-point gaps match the label row gap.
+        durationFieldColon: { ...base.durationFieldColon, width: 20, textAlign: "center" },
+        durationFieldLabel: { ...base.durationFieldLabel, width: 112, minWidth: 88, flexShrink: 1, textAlign: "center" },
+      }),
       durationFieldInput: {
         ...base.durationFieldInput,
         width: 112,
