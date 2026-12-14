@@ -5,14 +5,14 @@ import { normalizeProgramRecord, sortPrograms, type ProgramRecord, type ProgramR
 import { migrateLegacyProgram, reconcileStoredProgramCalendar, runRef } from "./programStore";
 
 export function useWorkoutPrograms(uid: string | null) {
-  const [snapshot,setSnapshot] = useState<{uid:string;programs:ProgramRecord[];loaded:boolean;activeId:string|null;error:string|null}|null>(null);
+  const [snapshot,setSnapshot] = useState<{uid:string;programs:ProgramRecord[];loaded:boolean;activeKnown:boolean;activeId:string|null;error:string|null}|null>(null);
   const [runSnapshot,setRunSnapshot] = useState<{key:string;run:ProgramRun|null}|null>(null);
   const [attempt,retry] = useState(0);
   useEffect(() => {
     if (!uid) return;
     let alive = true;
     let stopPrograms = () => undefined as void, stopUser = () => undefined as void;
-    const initial = {uid,programs:[] as ProgramRecord[],loaded:false,activeId:null as string|null,error:null as string|null};
+    const initial = {uid,programs:[] as ProgramRecord[],loaded:false,activeKnown:false,activeId:null as string|null,error:null as string|null};
     const error = (message:string) => { if(alive) setSnapshot(previous=>({...previous?.uid===uid?previous:initial,error:message})); };
     void migrateLegacyProgram(uid).then(() => {
       if (!alive) return;
@@ -21,10 +21,10 @@ export function useWorkoutPrograms(uid: string | null) {
         const programs = documents.docs.flatMap(item=>{
           const program=normalizeProgramRecord(item.id,item.data());return program?[program]:[];
         });
-        setSnapshot(previous=>({...previous?.uid===uid?previous:initial,programs,loaded:true,error:null}));
+        setSnapshot(previous=>({...previous?.uid===uid?previous:initial,programs,loaded:true}));
       },()=>error("Couldn't load your programs. Try again."));
       stopUser = onSnapshot(doc(db,"users",uid),document=>{
-        if(alive)setSnapshot(previous=>({...previous?.uid===uid?previous:initial,activeId:document.data()?.activeWorkoutProgramId??null}));
+        if(alive)setSnapshot(previous=>({...previous?.uid===uid?previous:initial,activeKnown:true,activeId:document.data()?.activeWorkoutProgramId??null}));
       },()=>error("Couldn't load your active program."));
     }).catch(()=>error("Couldn't load your programs. Your saved data is unchanged."));
     return()=>{alive=false;stopPrograms();stopUser();};
@@ -52,5 +52,8 @@ export function useWorkoutPrograms(uid: string | null) {
     return()=>{alive=false;stop();};
   },[uid,active?.id,active?.runId,runKey,attempt]);
   return {programs:sortPrograms(current?.programs??[],current?.activeId??null),activeId:current?.activeId??null,active,
-    run:runSnapshot?.key===runKey?runSnapshot?.run??null:null,error:current?.error??null,loaded:current?.loaded??false,retry:()=>retry(value=>value+1)};
+    run:runSnapshot?.key===runKey?runSnapshot?.run??null:null,error:current?.error??null,loaded:Boolean(current?.loaded && current.activeKnown),retry: () => {
+      setSnapshot(previous => previous?.uid === uid ? { ...previous, error: null } : previous);
+      retry(value => value + 1);
+    }};
 }

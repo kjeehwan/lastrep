@@ -1,6 +1,15 @@
 import { describe,it,expect } from "vitest";
-import { programContinueOrdinal,programDayDisplayStatus,completedProgramCalendar,emptyProgramDays,newProgramRun,programOccurrence,currentProgramOrdinal,resumeProgramRun,completeProgramOccurrence,programDayLink,changeProgramSchedule,sortPrograms,type ProgramRecord } from "./programFlow";
+import { programSetupError, programContinueOrdinal,programDayDisplayStatus,completedProgramCalendar,emptyProgramDays,newProgramRun,programOccurrence,currentProgramOrdinal,resumeProgramRun,completeProgramOccurrence,programDayLink,changeProgramSchedule,sortPrograms,type ProgramRecord } from "./programFlow";
 const program:ProgramRecord={id:"program",name:"Seven days",status:"saved",runId:"run",updatedAt:0,days:emptyProgramDays().map((d,i)=>i===2||i===6?{...d,type:"rest",title:"Rest"}:{type:"workout",title:"Same name",routineId:`routine-${i}`})};
+it("revalidates the current assignment after an incomplete start attempt", () => {
+  const days = emptyProgramDays(2);
+  days[0] = program.days[0];
+  expect(programSetupError({name: "Cycle", days})).toMatch(/Assign/);
+  days[1] = {type: "rest", title: "Rest", routineId: null};
+  expect(programSetupError({name: "Cycle", days})).toBeNull();
+  expect(programSetupError({name: "", days})).toMatch(/Name/);
+});
+
 describe("explicit program occurrence identity",()=>{
  it("dates late completions by the saved workout and keeps the following rest day",()=>{
   let run=newProgramRun(program,"run","2026-11-04");

@@ -22,7 +22,7 @@ import { useEventCallbacks } from "../hooks/useEventCallbacks";
 import { useNow } from "../hooks/useNow";
 
 type Programs = ReturnType<typeof useWorkoutPrograms>;
-type Props = { effortScale?: "rpe" | "rir"; uid: string; data: Programs; routines: Routine[]; choices: boolean; hasDraft: boolean;
+type Props = { effortScale?: "rpe" | "rir"; uid: string; data: Programs; routines: Routine[]; choices: boolean; draftsReady: boolean; hasDraft: boolean; resumeDetail: string; hasRoutineDraft: boolean;
   managerRequest?: {programId?:string;action?:"library"|"create"|"start";token:number}|null;
   onManagerOpened?: () => void;
   onResume: () => void; onStandalone: () => Promise<void>; onStandaloneRoutine: () => Promise<void>; onRoutines: () => void;
@@ -42,6 +42,16 @@ export function WorkoutProgramPanel(props: Props) {
   const actionColumns = fontScale >= 1.5 ? 2 : 3;
   const [page, setPage] = useState<"library" | "edit" | "details" | "assign" | "schedule" | "schedule-help" | "resume" | "history" | null>(null);
   const [draft, setDraft] = useState<ProgramRecord | null>(null);
+  const [validateSetup, setValidateSetup] = useState(false);
+  const setupWarning = validateSetup && page === "edit" && draft ? programSetupError(draft) : null;
+  const [programsSlow, setProgramsSlow] = useState(false);
+  const programsPending = !props.data.loaded && !props.data.error;
+  useEffect(() => {
+    if (!programsPending) return;
+    // Don't block local workouts indefinitely on a slow or offline connection.
+    const timer = setTimeout(() => setProgramsSlow(true), 2000);
+    return () => clearTimeout(timer);
+  }, [programsPending]);
   const [selectedDay, setSelectedDay] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,8 +82,25 @@ export function WorkoutProgramPanel(props: Props) {
     try { await action(); } catch (failure) { setError(failure instanceof Error ? failure.message : "Couldn't save. Try again."); }
     finally { setBusy(false); }
   };
-  const close = () => { if (!busy) { setPage(page === "schedule-help" ? "schedule" : null); setError(null); } };
-  const open = (program: ProgramRecord, next: "edit" | "details") => { setDraft({ ...program, days: program.days.map(day => ({ ...day })) }); setPage(next); setError(null); };
+  const [original, setOriginal] = useState<ProgramRecord | null>(null);
+  const close = () => {
+    if (busy) return;
+    if (page === "edit" && original && draft &&
+        (draft.name !== original.name || JSON.stringify(draft.days) !== JSON.stringify(original.days))) {
+      showAppDialog({
+        title: "Discard program changes?",
+        message: "Your changes to this program haven't been saved.",
+        buttons: [
+          { text: "Keep editing", role: "cancel" },
+          { text: "Discard changes", role: "destructive", onPress: () => { setPage(null); setError(null); } },
+        ],
+      });
+      return;
+    }
+    setPage(page === "assign" ? "edit" : page === "schedule-help" ? "schedule" : null);
+    setError(null);
+  };
+  const open = (program: ProgramRecord, next: "edit" | "details") => { setValidateSetup(false); setOriginal(program); setDraft({ ...program, days: program.days.map(day => ({ ...day })) }); setPage(next); setError(null); };
   const { newProgram } = useEventCallbacks({ newProgram: () => open({ id: doc(collection(db, "users", props.uid, "workoutPrograms")).id, name: "", days: emptyProgramDays(), status: "draft", runId: null, updatedAt: Date.now() }, "edit") });
   const { openManager } = useEventCallbacks({openManager:()=>{
     const request=props.managerRequest;if(!request)return;
@@ -172,17 +199,18 @@ export function WorkoutProgramPanel(props: Props) {
   </ScrollView>;
   };
   return <>
-    {props.choices ? <View>
-      {props.hasDraft ? row("Resume workout", "Open saved workout drafts", props.onResume, true) : null}
-      {active ? row("Continue program", `${active.name} · Day ${continueDay?.dayNumber ?? ordinal % active.days.length + 1}${continueDay?.status === "completed" ? " · Completed" : continueDay?.status === "skipped" ? " · Skipped" : ""}`, () => void execute(continueProgram), !props.hasDraft) : null}
-      {row("Start workout", "Log exercises now. A routine is optional.", () => void execute(props.onStandalone), !props.hasDraft && !active)}
-      {row("Create routine", "Save exercises you plan to repeat", () => void execute(props.onStandaloneRoutine))}
+    {props.choices && (!props.draftsReady || (programsPending && !programsSlow)) ? (
+      <ActivityIndicator accessibilityLabel="Loading workouts" color={colors.ink} style={{ paddingVertical: 24 }} />
+    ) : props.choices ? <View>
+      {props.hasDraft ? row("Resume workout", props.resumeDetail, props.onResume, true) : null}
+      {programsPending ? <ActivityIndicator accessibilityLabel="Loading programs" color={colors.ink} style={{ minHeight: 80 }} /> : active ? row("Continue program", `${active.name} · Day ${continueDay?.dayNumber ?? ordinal % active.days.length + 1}${continueDay?.status === "completed" ? " · Completed" : continueDay?.status === "skipped" ? " · Skipped" : ""}`, () => void execute(continueProgram), !props.hasDraft) : null}
+      {row("Start workout", props.hasDraft ? "Start fresh and keep your saved drafts" : "Add exercises as you go.", () => void execute(props.onStandalone), !props.hasDraft && !active)}
+      {row("Create routine", props.hasRoutineDraft ? "Continue a draft or start a new routine" : "Save exercises you plan to repeat", () => void execute(props.onStandaloneRoutine))}
       {props.onAssistantDraft ? row("Draft with Claude", props.assistantDraftPending ? "Draft ready to review" : "Create or revise a routine with Claude", props.onAssistantDraft) : null}
       {row("Create program", "Schedule routines and rest days", newProgram)}
-      {row("My routines", "View saved routines", props.onRoutines)}
+      {row("My routines", props.hasRoutineDraft ? "View drafts and saved routines" : "View saved routines", props.onRoutines)}
       {row("My programs", props.data.programs.length ? `${props.data.programs.length} saved` : "Your saved programs", () => setPage("library"))}
       {row("Workout history", "Find past workouts by date", props.onHistory)}
-      {!props.data.loaded && !props.data.error ? <ActivityIndicator color={colors.ink} /> : null}
       {props.data.error ? <><Text style={styles.error}>{props.data.error}</Text>{button("Try again", props.data.retry)}</> : null}
     </View> : active && run ? <View style={styles.strip}>
       <View style={styles.heading}><Pressable accessibilityRole="button" accessibilityLabel="Edit program title" style={styles.titleAction} onPress={() => open(active, "edit")}><Text style={[styles.rowTitle, styles.programName]}>{active.name}</Text><View style={styles.titlePencil}><Pencil size={18} strokeWidth={1.5} color={colors.muted} /></View></Pressable><Text style={styles.muted}>Week {Math.max(1, Math.floor((Date.parse(dateKey()) - Date.parse(run.startedDateKey)) / 604800000) + 1)}</Text></View>
@@ -190,7 +218,7 @@ export function WorkoutProgramPanel(props: Props) {
     </View> : null}
     {error && !page ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     <WorkoutModalShell compactLandscape androidBehavior="padding" visible={page !== null} onRequestClose={close} backdropStyle={styles.overlay} cardStyle={styles.card}>
-      <View style={styles.heading}><View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}><Text style={[styles.title, page === "schedule" && { flex: 0, flexShrink: 1 }]}>{page === "library" ? "My programs" : page === "assign" ? `Routine for Day ${selectedDay + 1}` : page === "edit" ? "Program" : page === "schedule" ? "Change schedule" : page === "schedule-help" ? "Schedule changes" : page === "resume" ? "Resume program" : page === "history" ? "Previous runs" : draft?.name}</Text>{page === "schedule" ? <NotebookInfoButton label="About schedule changes" onPress={() => setPage("schedule-help")} /> : null}</View><Pressable accessibilityLabel="Close" hitSlop={12} onPress={close} disabled={busy}><Ionicons name="close" size={24} color={colors.ink} /></Pressable></View>
+      <View style={styles.heading}><View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}><Text style={[styles.title, page === "schedule" && { flex: 0, flexShrink: 1 }]}>{page === "library" ? "My programs" : page === "assign" ? `Routine for Day ${selectedDay + 1}` : page === "edit" ? "Program" : page === "schedule" ? "Change schedule" : page === "schedule-help" ? "Schedule changes" : page === "resume" ? "Resume program" : page === "history" ? "Previous runs" : draft?.name}</Text>{page === "schedule" ? <NotebookInfoButton label="About schedule changes" onPress={() => setPage("schedule-help")} /> : null}</View><Pressable accessibilityLabel={page === "assign" ? "Back" : "Close"} hitSlop={12} onPress={close} disabled={busy}><Ionicons name={page === "assign" ? "arrow-back" : "close"} size={24} color={colors.ink} /></Pressable></View>
       {page === "schedule-help" ? <View style={{ gap: 16 }}>
         <Text style={styles.muted}>Change your next pending day.</Text>
         <View>{[
@@ -200,14 +228,14 @@ export function WorkoutProgramPanel(props: Props) {
           {label:"Tomorrow",detail:"Start this day tomorrow. Shift following days too.",Icon:CalendarClock},
         ].map(({label,detail,Icon},index)=><View key={label} style={{flexDirection:"row",alignItems:"center",gap:16,paddingVertical:14,borderBottomWidth:index===3?0:1,borderBottomColor:colors.rule}}><Icon size={22} strokeWidth={1.5} color={colors.ink}/><View style={{flex:1,gap:4}}><Text style={styles.rowTitle}>{label}</Text><Text style={styles.muted}>{detail}</Text></View></View>)}</View>
       </View> : null}
-      {page === "library" ? <>{props.data.programs.map(program => row(program.name || "Untitled program", `${program.days.length} days${program.deleting ? " - Deletion unfinished" : program.id === props.data.activeId ? " · Active" : program.status === "draft" ? " · Draft" : ""}`, () => void execute(() => showDetails(program)),false,true,program.id))}{button("Create program", newProgram)}</> : null}
+      {page === "library" ? <>{props.data.loaded && !props.data.error && !props.data.programs.length ? <Text style={styles.muted}>No programs saved yet.</Text> : null}{props.data.programs.map(program => row(program.name || "Untitled program", `${program.days.length} days${program.deleting ? " - Deletion unfinished" : program.id === props.data.activeId ? " · Active" : program.status === "draft" ? " · Draft" : ""}`, () => void execute(() => showDetails(program)),false,true,program.id))}{button("Create program", newProgram, "primary")}</> : null}
       {page === "edit" && draft ? <>
         <AppGuideTip inDialog topic="programs" id="program-edit-real" title="Arrange your program">Name the program and choose its length. Open each day to assign a routine or Rest. Start program begins the cycle; Save program keeps it for later, including unfinished drafts. You can edit in any order.</AppGuideTip>
         <NotebookTextInput disableFullscreenUI accessibilityLabel="Program name" placeholder="Program name" value={draft.name} onChangeText={name => setDraft({ ...draft, name })} style={styles.input} maxLength={100} />
         <View style={styles.heading}><Text style={styles.rowTitle}>Days</Text><View style={styles.days}>{button("−", () => setDraft({ ...draft, days: draft.days.slice(0, Math.max(1, draft.days.length - 1)) }))}<Text style={styles.buttonText}>{draft.days.length}</Text>{button("+", () => setDraft({ ...draft, days: [...draft.days, ...emptyProgramDays(1)].slice(0,14) }))}</View></View>
         {draft.days.map((day, index) => row(`Day ${index + 1}`, day.title, () => { setSelectedDay(index); setPage("assign"); }))}
         {button("Save program", () => void execute(async () => { await saveProgram(props.uid, { ...draft, status: programSetupError(draft) ? "draft" : "saved" }); setPage(null); }), "primary")}
-        {!draft.runId ? button("Start program", () => { const problem = programSetupError(draft); if (problem) setError(problem); else startConfirmation("start"); }) : null}
+        {!draft.runId ? button("Start program", () => { setValidateSetup(true); if (!programSetupError(draft)) startConfirmation("start"); }) : null}
       </> : null}
       {page === "assign" && draft ? <>
         <AppGuideTip inDialog topic="programs" id="program-assignment-real" title="Assign this day">Choose an existing routine or Rest below. If you need a new routine, use Create routine; after saving it you return to program setup.</AppGuideTip>
@@ -222,7 +250,7 @@ export function WorkoutProgramPanel(props: Props) {
           const actions = [
             { label: isActive ? "Continue" : draft.runId ? "Resume" : "Start", Icon: Play, color: colors.ink,
               onPress: () => isActive ? void execute(async () => { setPage(null); await continueProgram(); }) : draft.runId ? setPage("resume") : startConfirmation("start") },
-            { label: "Edit", Icon: Pencil, color: colors.ink, onPress: () => setPage("edit") },
+            { label: "Edit", Icon: Pencil, color: colors.ink, onPress: () => open(draft, "edit") },
             ...(isActive ? [{ label: "Stop", Icon: Square, color: colors.ink, onPress: () => void execute(() => stopStoredProgram(props.uid, draft.id)) }] : []),
             ...(draft.runId ? [{ label: "Restart", Icon: RotateCcw, color: colors.ink, onPress: () => startConfirmation("restart") }] : []),
             { label: "Share", Icon: Share2, color: colors.ink, onPress: () => { try { const plan=programToSharingPlan(draft,props.routines,props.effortScale??"rpe");setPage(null);sharing.open(plan); } catch(e) {setError(e instanceof Error ? e.message : "Could not prepare this program.");} } },
@@ -276,6 +304,7 @@ export function WorkoutProgramPanel(props: Props) {
           {restWorkouts.titles.map((title, index) => <Text key={index} style={styles.muted}>{title}</Text>)}
         </View> : null : null}
       </> : null}
+      {setupWarning ? <Text accessibilityRole="alert" style={styles.error}>{setupWarning}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {busy ? <ActivityIndicator color={colors.ink} /> : null}
     </WorkoutModalShell>
