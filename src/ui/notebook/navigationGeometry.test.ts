@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { notebookDialogTabHeight, notebookTabBarHeight, usesNotebookDesign } from "./navigationGeometry";
+import { notebookDialogTabHeight, notebookTabBarHeight, offlineBannerLayout, usesNotebookDesign } from "./navigationGeometry";
+
+it("keeps offline notices in the auth layout and clear of side navigation and tabs", () => {
+  const insets = { left: 32, right: 48, bottom: 24 };
+  expect(offlineBannerLayout(false, insets)).toEqual({ marginLeft: 44, marginRight: 60, marginBottom: 36 });
+  expect(offlineBannerLayout(true, insets)).toEqual({ marginLeft: 44, marginRight: 60, marginBottom: 12 });
+});
 
 it("themes shared dialogs only on migrated screens", () => {
   for (const path of ["/w/example-token", "/shared-workout", "/auth/sign-in", "/auth/sign-up", "/home", "/workout", "/workout/log", "/nutrition", "/nutrition/meal/search", "/sleep", "/profile", "/settings", "/settings/revenuecat-dev"]) expect(usesNotebookDesign(path)).toBe(true);

@@ -6,6 +6,10 @@ export function notebookTabBarHeight(bottomInset: number, fontScale: number): nu
   return (fontScale >= 1.5 ? 40 + 14 * fontScale : 60) + Math.max(bottomInset, 12) + 8;
 }
 
+export function offlineBannerLayout(inTabs: boolean, insets: { left: number; right: number; bottom: number }) {
+  return { marginLeft: insets.left + 12, marginRight: insets.right + 12, marginBottom: 12 + (inTabs ? 0 : insets.bottom) };
+}
+
 export function notebookDialogTabHeight(pathname: string, bottomInset: number, fontScale: number): number | undefined {
   return usesNotebookDesign(pathname) && pathname !== "/shared-workout" && !pathname.startsWith("/w/") && !pathname.startsWith("/auth/") && !pathname.startsWith("/onboarding/") ? notebookTabBarHeight(bottomInset, fontScale) : undefined;
 }

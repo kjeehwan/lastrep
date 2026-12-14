@@ -14,7 +14,7 @@ import { notebookDark, notebookPaper } from "../src/ui/notebook/tokens";
 import { LogBox, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import OfflineBanner from '@/components/OfflineBanner';
+import { OfflineBannerProvider } from '@/components/OfflineBanner';
 import AppDialogHost from '@/components/AppDialogHost';
 import { auth } from '@/src/config/firebaseConfig';
 import { initializeRevenueCat, isDevBillingBuild, syncRevenueCatIdentity } from '@/src/billing/revenuecat';
@@ -135,8 +135,9 @@ function RootContent() {
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <WorkoutTabAppearance.Provider value={setWorkoutEditorActive}>
           <NotebookOverlayPalette.Provider value={overlayPalette}>
-            <AppGuideProvider><SharingProvider><Stack>{stackScreens}</Stack></SharingProvider></AppGuideProvider>
-            <OfflineBanner />
+            <OfflineBannerProvider>
+              <AppGuideProvider><SharingProvider><Stack>{stackScreens}</Stack></SharingProvider></AppGuideProvider>
+            </OfflineBannerProvider>
             <AppDialogHost />
           </NotebookOverlayPalette.Provider>
         </WorkoutTabAppearance.Provider>
