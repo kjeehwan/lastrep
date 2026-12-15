@@ -6,6 +6,41 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const { cleanup, relativeInside, sha256 } = require("./local-storage-files.cjs");
 const { manifestVersion } = require("./local-storage.cjs");
+const { collectWarnings, checkReleaseWarnings } = require("./android-warnings.cjs");
+
+test("separate app, toolchain, compatibility and external warnings without guessing a source", () => {
+  const groups = collectWarnings([
+    "Build file 'D:\\lastrep\\android\\app\\build.gradle': line 43",
+    "Properties should be assigned using =. The old syntax is deprecated.",
+    "Using toolchain 'JDK 17' without toolchain repositories. This behavior has been deprecated.",
+    "WARNING: The option setting 'android.newDsl=false' is deprecated.",
+    "WARNING: API 'applicationVariants' is obsolete.",
+    "Build file '/repo/node_modules/@expo/foo/android/build.gradle': line 17",
+    "Properties syntax is deprecated.",
+    "Another syntax is deprecated.",
+    "  at build_fn.run(D:\\repo\\node_modules\\bar\\android\\build.gradle:14)",
+    "w: file:///D:/repo/android/app/src/main/java/X.kt:12:1 function is deprecated.",
+    "w: file:///repo/node_modules/mod/android/app/src/X.kt:3:1 function is deprecated.",
+    "  (Run with --stacktrace to get the full stack trace of this deprecation warning.)",
+    "Unidentified plugin is obsolete.",
+    "Deprecated Gradle features were used in this build.",
+  ].join("\r\n"));
+  assert.equal(groups.app.length, 2);
+  assert.equal(groups.toolchain.length, 1);
+  assert.equal(groups.compatibility.length, 2);
+  assert.equal(groups.dependencies.length, 3);
+  assert.deepEqual(groups.other, ["Unidentified plugin is obsolete."]);
+});
+
+test("versioned preflight requires a production environment before launching Gradle", (t) => {
+  const original = process.env.APP_VARIANT;
+  t.after(() => {
+    if (original === undefined) delete process.env.APP_VARIANT;
+    else process.env.APP_VARIANT = original;
+  });
+  process.env.APP_VARIANT = "dev";
+  assert.throws(() => checkReleaseWarnings(".", "57"), /production environment/);
+});
 
 const cli = require.resolve("./local-storage.cjs");
 const bundlePath = "android/app/build/outputs/bundle/prodRelease/app-prod-release.aab";
@@ -92,7 +127,13 @@ test("release launcher and finalizer archive a signed fixture and remove only th
   git(root, "-c", "user.name=Storage Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "Seed");
   const workspace = path.join(root, ".dev-tools/local-release");
   git(root, "worktree", "add", "--detach", workspace);
-  write(workspace, "android/gradlew.bat", "@echo off\r\necho BUILD SUCCESSFUL\r\nexit /b 0\r\n");
+  write(workspace, "android/gradlew.bat", [
+    "@echo off",
+    "echo %*",
+    "echo WARNING: API 'libraryVariants' is obsolete.",
+    "echo BUILD SUCCESSFUL",
+    "exit /b 0", "",
+  ].join("\r\n"));
   const output = write(workspace, bundlePath, "");
   fs.copyFileSync(bundle, output);
   const outputMapping = write(workspace, mappingPath, "");
@@ -103,7 +144,11 @@ test("release launcher and finalizer archive a signed fixture and remove only th
   const fingerprint = keytool.match(/SHA256:\s*([0-9a-f:]+)/i)?.[1];
   assert.ok(fingerprint);
   const env = { ...process.env, APP_VARIANT: "prod", NODE_ENV: "production", EAS_BUILD: "false", LASTREP_EXPECTED_UPLOAD_CERT_SHA256: fingerprint };
-  assert.match(run(workspace, ["build", "--version", "56"], env), /BUILD SUCCESSFUL/);
+  assert.match(run(workspace, ["preflight", "--version", "56"], env), /compatibility: 1/);
+  const buildOutput = run(workspace, ["build", "--version", "56"], env);
+  assert.match(buildOutput, /BUILD SUCCESSFUL/);
+  assert.match(buildOutput, /compatibility: 1/);
+  assert.match(buildOutput, /--warning-mode all/);
   const finish = ["finish", "--version", "56", "--bundletool", bundletool, "--verified-content"];
   assert.match(run(workspace, [...finish, "--dry-run"], env), /Would remove/);
   assert.ok(fs.existsSync(output));

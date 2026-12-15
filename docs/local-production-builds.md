@@ -48,13 +48,28 @@ It prints no passwords. Local production release signing depends on this check.
 Missing credentials, an absent/invalid version code or a mismatched certificate
 stop the release. Dev releases retain their existing debug signing.
 
-An offline dry-run can additionally check the task graph without compiling:
+Before every local production build, check disk space and the Gradle release
+task graph with the production environment loaded. This offline dry run does
+not compile, sign, or allocate a version.
 
 ```powershell
-Push-Location android
-try { .\gradlew.bat :app:bundleProdRelease --dry-run --offline --console=plain }
-finally { Pop-Location }
+npm.cmd run storage -- preflight --version $env:LASTREP_ANDROID_VERSION_CODE
+if ($LASTEXITCODE -ne 0) { throw 'Release preflight failed' }
 ```
+
+Review the warning summary. Investigate new app, toolchain and unclassified
+messages before proceeding. The Android settings use the same Foojay resolver
+as React Native for Gradle-managed JDKs. If the offline cache is incomplete,
+resolve the missing dependency before retrying. Keep Expo's built-in Kotlin
+and new DSL compatibility flags until the plugins support the change. Track
+obsolete variant APIs and dependency Gradle syntax against upstream updates
+before upgrading Gradle or AGP. Avoid patching installed packages.
+
+The dry run only checks configuration. The build launcher uses full warning
+mode and prints a second summary from the build log, including compiler
+diagnostics for tasks that ran. Counts vary with the task cache. A successful
+exit alone does not establish Gradle 10 compatibility. This check is separate
+from Google Play's edge-to-edge guidance.
 
 ## Production release procedure
 
@@ -121,10 +136,12 @@ same volume. The default extra reserve is 2 GiB and can be changed with
 `--reserve-gib`.
 
 ```powershell
-npm.cmd run storage -- preflight
+npm.cmd run storage -- preflight --version $versionCode
+if ($LASTEXITCODE -ne 0) { throw 'Release preflight failed' }
 npm.cmd run storage -- build --version $versionCode
 ```
 
+Calling preflight without a version checks disk space alone.
 The build command repeats the disk preflight, prints Gradle output, and writes
 a live log at `.dev-tools/local-builds/<version>/build-<attempt>.log` in the
 primary checkout. The user can follow the absolute path printed by the
