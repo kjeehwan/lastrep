@@ -33,7 +33,7 @@ class SamsungHealthBodyCompositionModule(
 
   private fun rejectWithResolutionIfNeeded(error: Throwable, promise: Promise) {
     if (error is ResolvablePlatformException) {
-      val activity = getCurrentActivity()
+      val activity = reactApplicationContext.currentActivity
       if (error.hasResolution && activity != null) {
         try {
           error.resolve(activity)
@@ -93,7 +93,7 @@ class SamsungHealthBodyCompositionModule(
 
   @ReactMethod
   fun requestBodyCompositionPermission(promise: Promise) {
-    val activity = getCurrentActivity()
+    val activity = reactApplicationContext.currentActivity
     if (activity == null) {
       promise.reject("SAMSUNG_HEALTH_ACTIVITY_REQUIRED", "Current activity is unavailable.")
       return

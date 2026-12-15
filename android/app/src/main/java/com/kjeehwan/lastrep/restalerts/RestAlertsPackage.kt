@@ -12,9 +12,10 @@ import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import com.facebook.react.ReactPackage
+import com.facebook.react.BaseReactPackage
+import com.facebook.react.module.model.ReactModuleInfo
+import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.bridge.*
-import com.facebook.react.uimanager.ViewManager
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -252,7 +253,11 @@ class RestAlertReceiver : BroadcastReceiver() {
 }
 
 class RestAlertsModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
-  override fun getName() = "WorkoutRestAlerts"
+  override fun getName() = NAME
+
+  companion object {
+    const val NAME = "WorkoutRestAlerts"
+  }
   @ReactMethod fun setOwner(owner: String, promise: Promise) { try { RestAlerts.setOwner(context, owner); promise.resolve(null) } catch (e: Exception) { promise.reject("REST_ALERTS", e) } }
   @ReactMethod fun status(promise: Promise) {
     try { promise.resolve(Arguments.createMap().apply { putBoolean("notifications", RestAlerts.notificationsAllowed(context)); putBoolean("exact", RestAlerts.exactAllowed(context)); putString("soundPolicy", "media"); putBoolean("soundEnabled", RestAlerts.soundEnabled(context)); putBoolean("alertsEnabled", RestAlerts.alertsEnabled(context)) }) }
@@ -279,7 +284,16 @@ class RestAlertsModule(private val context: ReactApplicationContext) : ReactCont
   }
 }
 
-class RestAlertsPackage : ReactPackage {
-  override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> = listOf(RestAlertsModule(context))
-  override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
+class RestAlertsPackage : BaseReactPackage() {
+  override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
+    if (name == RestAlertsModule.NAME) RestAlertsModule(reactContext) else null
+
+  override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
+    val name = RestAlertsModule.NAME
+    mapOf(name to ReactModuleInfo(
+      name, RestAlertsModule::class.java.name,
+      canOverrideExistingModule = false, needsEagerInit = false,
+      isCxxModule = false, isTurboModule = false
+    ))
+  }
 }

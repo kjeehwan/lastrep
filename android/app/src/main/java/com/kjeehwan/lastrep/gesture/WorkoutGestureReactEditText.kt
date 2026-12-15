@@ -11,18 +11,18 @@ class WorkoutGestureReactEditText(context: Context) : ReactEditText(context) {
   private var downY = 0f
   private var handedDragToParent = false
 
-  override fun onTouchEvent(event: MotionEvent): Boolean {
-    when (event.actionMasked) {
+  override fun onTouchEvent(ev: MotionEvent): Boolean {
+    when (ev.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        downX = event.x
-        downY = event.y
+        downX = ev.x
+        downY = ev.y
         handedDragToParent = false
         parent?.requestDisallowInterceptTouchEvent(true)
       }
       MotionEvent.ACTION_MOVE -> {
         if (!handedDragToParent) {
-          val dx = kotlin.math.abs(event.x - downX)
-          val dy = kotlin.math.abs(event.y - downY)
+          val dx = kotlin.math.abs(ev.x - downX)
+          val dy = kotlin.math.abs(ev.y - downY)
           if (dx > touchSlop || dy > touchSlop) {
             handedDragToParent = true
             parent?.requestDisallowInterceptTouchEvent(false)
@@ -36,7 +36,7 @@ class WorkoutGestureReactEditText(context: Context) : ReactEditText(context) {
       }
     }
 
-    return if (handedDragToParent) false else super.onTouchEvent(event)
+    return if (handedDragToParent) false else super.onTouchEvent(ev)
   }
 }
 

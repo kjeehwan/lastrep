@@ -7,9 +7,8 @@ import android.view.ViewGroup
 import android.widget.NumberPicker
 import android.widget.EditText
 import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.ThemedReactContext
-import com.facebook.react.uimanager.events.RCTEventEmitter
+import com.kjeehwan.lastrep.events.emitLastrepEvent
 import java.util.Locale
 
 /** Android owns the fling, wrap and snap; JS receives only gesture boundaries. */
@@ -106,8 +105,7 @@ class MealTimeWheelView(context: ThemedReactContext) : NumberPicker(context) {
       putInt("value", value)
       putBoolean("scrolling", scrolling)
     }
-    (context as ReactContext).getJSModule(RCTEventEmitter::class.java)
-      .receiveEvent(id, "topWheelChange", data)
+    emitLastrepEvent(id, "topWheelChange", data)
   }
 
   // NumberPicker owns its internal EditText layout, outside Yoga's child tree.

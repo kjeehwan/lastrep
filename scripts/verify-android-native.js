@@ -57,6 +57,7 @@ if (!mainApplication) {
 }
 
 const requiredNativeFiles = [
+  "events/LastrepViewEvent.kt",
   "gesture/WorkoutGestureReactEditText.kt",
   "gesture/WorkoutGestureTextInputManager.kt",
   "gesture/WorkoutGestureTextInputPackage.kt",
@@ -76,11 +77,9 @@ for (const rel of requiredNativeFiles) {
     fail(`Missing native file: ${full}`);
   } else {
     ok(`Native file present: ${rel}`);
-    if (rel.startsWith("timewheel/") || rel.startsWith("systembars/") || rel.startsWith("restalerts/")) {
-      const template = read(path.join(projectRoot, "native-overrides", "android-kotlin", rel));
-      const expected = template?.replaceAll("__PACKAGE__", packageName).replace(/\r\n/g, "\n");
-      if (read(full).replace(/\r\n/g, "\n") !== expected) fail(`Native override differs from its prebuild template: ${rel}`);
-    }
+    const template = read(path.join(projectRoot, "native-overrides", "android-kotlin", rel));
+    const expected = template?.replaceAll("__PACKAGE__", packageName).replace(/\r\n/g, "\n");
+    if (read(full).replace(/\r\n/g, "\n") !== expected) fail(`Native override differs from its prebuild template: ${rel}`);
   }
 }
 
