@@ -3,6 +3,7 @@ const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
 const { parseArgs } = require("node:util");
 const { checkReleaseWarnings, reportWarnings } = require("./android-warnings.cjs");
+const { checkDex } = require("./android-quality.cjs");
 const { GiB, checkPath, cleanup, formatBytes, freeBytes, readJson, relativeInside, sha256, treeBytes, writeJson } = require("./local-storage-files.cjs");
 
 const packageId = "com.kjeehwan.lastrep";
@@ -207,6 +208,7 @@ function verifiedVersionName(bundle, run, bundletool) {
   }
   command("java", ["-jar", bundletool, "validate", `--bundle=${bundle}`]);
   verifyRestGong(bundle, bundletool);
+  checkDex(bundle);
   const xml = command("java", ["-jar", bundletool, "dump", "manifest", `--bundle=${bundle}`]);
   return manifestVersion(xml, run.version);
 }
