@@ -1,13 +1,19 @@
 import { Timestamp } from "firebase/firestore";
 import { describe, expect, it } from "vitest";
 import type { NutritionMeal } from "../contracts";
-import { dateMealLabels, DEFAULT_MEAL_IDS, formatMealTime, initialMealTime, mealLabel, mealSectionId, mealSectionsForDate, normalizeMealLabels, parseMealTime, reconcileMealLabelDraft, sectionMealTime } from "./mealOrganization";
+import { dateMealLabels, DEFAULT_MEAL_IDS, formatMealTime, initialMealTime, mealLabel, mealSectionId, mealSectionsForDate, mealTimeFields, normalizeMealLabels, parseMealTime, reconcileMealLabelDraft, sectionMealTime } from "./mealOrganization";
 
 function entry(minutes?: number | null, hour = 8): NutritionMeal {
   const timestamp = Timestamp.fromDate(new Date(2026, 9, 15, hour));
   return { id: String(hour), name: "Oats", calories: 100, proteinGrams: 5, loggedAt: timestamp, updatedAt: timestamp,
     mealSection: "Breakfast", ...(minutes === undefined ? {} : { mealTimeMinutes: minutes }) };
 }
+
+it("initializes both picker fields from the current section time, including midnight", () => {
+  expect(mealTimeFields([])).toEqual({ hours: "00", minutes: "00" });
+  expect(mealTimeFields([entry(727)])).toEqual({ hours: "12", minutes: "07" });
+  expect(mealTimeFields([entry(0)])).toEqual({ hours: "00", minutes: "00" });
+});
 
 describe("meal labels and stable identities", () => {
   it("defaults to existing named IDs without migrating or changing entries", () => {
