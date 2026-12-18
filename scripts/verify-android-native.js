@@ -99,6 +99,9 @@ for (const permission of ["POST_NOTIFICATIONS", "SCHEDULE_EXACT_ALARM", "WAKE_LO
 if (!/<receiver\b[^>]*android:name="\.restalerts\.RestAlertReceiver"[^>]*android:exported="false"/.test(stepsManifest ?? "")) fail("Rest alert receiver must be registered and non-exported");
 const restGong = path.join(projectRoot, "android", "app", "src", "main", "res", "raw", "rest_gong.wav");
 const originalGong = path.join(projectRoot, "assets", "sounds", "gong.wav");
+if (!read(path.join(javaBase, "restalerts/RestAlertsPackage.kt"))?.includes("R.raw.rest_gong")) {
+  fail("Use a direct raw resource reference so release shrinking retains the rest gong");
+}
 if (!fs.existsSync(restGong) || !fs.readFileSync(restGong).equals(fs.readFileSync(originalGong))) fail("Rest alert sound must match the bundled gong");
 
 try {

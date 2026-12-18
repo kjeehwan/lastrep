@@ -187,6 +187,15 @@ async function build(context, options) {
   });
 }
 
+function verifyRestGong(bundle, bundletool) {
+  // A lookup for an absent resource exits successfully with an empty result.
+  const resource = command("java", ["-jar", bundletool, "dump", "resources",
+    `--bundle=${bundle}`, "--resource=raw/rest_gong", "--values"]);
+  if (!/\braw\/rest_gong\b/.test(resource) || !/\(default\)\s*-\s*\[FILE\]\s+\S+/.test(resource)) {
+    throw new Error("The release is missing the default raw/rest_gong audio resource. Do not upload it.");
+  }
+}
+
 function verifiedVersionName(bundle, run, bundletool) {
   const jdkLanguage = ["-J-Duser.language=en", "-J-Duser.country=US"];
   if (!/jar verified\./i.test(command("jarsigner", [...jdkLanguage, "-verify", bundle]))) {
@@ -197,6 +206,7 @@ function verifiedVersionName(bundle, run, bundletool) {
     throw new Error("The bundle does not have the expected upload certificate.");
   }
   command("java", ["-jar", bundletool, "validate", `--bundle=${bundle}`]);
+  verifyRestGong(bundle, bundletool);
   const xml = command("java", ["-jar", bundletool, "dump", "manifest", `--bundle=${bundle}`]);
   return manifestVersion(xml, run.version);
 }
@@ -371,4 +381,4 @@ if (require.main === module) main().catch((error) => {
   process.exitCode = 1;
 });
 
-module.exports = { manifestVersion };
+module.exports = { manifestVersion, verifyRestGong };

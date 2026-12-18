@@ -2,9 +2,16 @@
 
 Rest timers use a native Android AlarmManager alarm and notification, so their
 deadline does not depend on JavaScript running while another app is open or the
-screen is locked. The notification uses the bundled gong, follows notification
-volume and Do Not Disturb, and opens Workout when tapped. Lock-screen public
+screen is locked. The notification channel is silent. When rest sounds are
+enabled, Lastrep plays the bundled gong separately using media volume.
+The notification opens Workout when tapped. Lock-screen public
 content says only that rest finished; exercise names remain private.
+
+Keep a direct R.raw.rest_gong reference in the player and its prebuild template.
+The v57 release lost the name-only resource during optimization even though
+the separate JavaScript audio asset was present. Release verification checks
+the default Android resource in the actual bundle. Check audibility on a phone
+with the screen locked as well as in the foreground.
 
 The first timer offers notification and Alarms & reminders setup. Declining
 keeps the foreground timer usable. Enable background alerts remains available
@@ -22,6 +29,24 @@ Force-stopping the app or rebooting can remove Android alarms. Reopening
 reconciles future timers; already missed timers do not replay a late gong.
 No continuous background service, background network work or full-screen
 notification is introduced.
+
+## December 18, 2026 phone checks
+
+Samsung Galaxy A51 5G (SM-A516N), Android 13, Lastrep Dev 1.0.1-dev
+(ARM64 devDebug, December 15 APK). A disposable local account used a
+15-second Treadmill timer in each check.
+
+- **Skip** canceled the scheduled alarm. No notification or native playback
+  appeared after the original deadline.
+- **Music playing** produced one notification and one native playback start.
+  The listener heard one gong and confirmed the music continued.
+- **Screen locked, music paused** produced one notification and one native
+  playback start. The listener heard one gong while locked. Neither event
+  repeated after unlocking and returning to the workout.
+
+Android reported a low-memory process exit while switching apps before the
+music test. The saved draft reopened. No active timer spanned that restart.
+Repeat these checks on the optimized Play build after verifying its resource table.
 
 ## Verification — October 28, 2026
 

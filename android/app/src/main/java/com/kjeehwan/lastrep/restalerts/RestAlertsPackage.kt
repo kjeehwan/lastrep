@@ -1,5 +1,6 @@
 package com.kjeehwan.lastrep.restalerts
 
+import com.kjeehwan.lastrep.R
 import android.Manifest
 import android.app.*
 import android.content.*
@@ -235,7 +236,7 @@ private object RestGong {
       try {
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
         player.setWakeMode(c, PowerManager.PARTIAL_WAKE_LOCK)
-        player.setDataSource(c, Uri.parse("android.resource://${c.packageName}/raw/rest_gong"))
+        player.setDataSource(c, Uri.parse("android.resource://${c.packageName}/${R.raw.rest_gong}"))
         player.setOnPreparedListener { if (!released) { try { it.start() } catch (_: Exception) { cleanup() } } }
         player.setOnCompletionListener { cleanup() }
         player.setOnErrorListener { _, _, _ -> cleanup(); true }

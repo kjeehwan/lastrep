@@ -161,7 +161,9 @@ npm.cmd run storage -- finish --version $versionCode --bundletool $bundletoolJar
 ```
 
 The finalizer verifies the signature, upload certificate, bundle structure,
-package, version and debug flag. It writes the AAB, R8 mapping, build log,
+default Android rest gong resource, package, version and debug flag. Run it
+before uploading. The separate JavaScript audio asset is insufficient for
+background alerts. It writes the AAB, R8 mapping, build log,
 source commit, and SHA-256 checksums under `.dev-tools/releases`. For an
 intentionally dirty release worktree, archive the source patch and added files
 as part of the source record. Continue recording the production configuration,

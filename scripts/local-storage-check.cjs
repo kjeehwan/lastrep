@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const { cleanup, relativeInside, sha256 } = require("./local-storage-files.cjs");
-const { manifestVersion } = require("./local-storage.cjs");
+const { manifestVersion, verifyRestGong } = require("./local-storage.cjs");
 const { collectWarnings, checkReleaseWarnings } = require("./android-warnings.cjs");
 
 test("separate app, toolchain, compatibility and external warnings without guessing a source", () => {
@@ -119,6 +119,12 @@ test("bundle metadata accepts the intended release and rejects debug and wrong v
 const bundle = process.env.LASTREP_STORAGE_TEST_AAB;
 const mapping = process.env.LASTREP_STORAGE_TEST_MAPPING;
 const bundletool = process.env.LASTREP_STORAGE_TEST_BUNDLETOOL;
+const missingGongBundle = process.env.LASTREP_STORAGE_TEST_MISSING_GONG_AAB;
+test("reject a bundle missing the native gong even if bundletool exits successfully", {
+  skip: !missingGongBundle || !bundletool,
+}, () => {
+  assert.throws(() => verifyRestGong(missingGongBundle, bundletool), /missing the default raw\/rest_gong/);
+});
 test("release launcher and finalizer archive a signed fixture and remove only the dedicated outputs", {
   skip: process.platform !== "win32" || !bundle || !mapping || !bundletool,
 }, (t) => {
