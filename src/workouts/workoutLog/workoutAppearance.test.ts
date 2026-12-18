@@ -1,28 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { notebookDark, notebookPaper, notebookFonts, notebookHeadingFont } from "../../ui/notebook/tokens";
-import { isWorkoutPilot, appearanceKey, nextWorkoutSet, setPalette, workoutPalette } from "./workoutAppearance";
+import { isWorkoutPilot, appearanceKey, nextWorkoutSet, prefersWorkoutPilot, setPalette, workoutPalette } from "./workoutAppearance";
 
 const exercise = (id: string, done: boolean[]) => ({
   id, name: id, sets: done.map(checked => ({ weightKg: 70, reps: "8", done: checked })),
 });
 
 describe("workout appearance", () => {
-  it("limits the opt-in switch to the selected account in the v57 production package", () => {
+  it("limits the opt-in switch to the original pilot account in the v58 production package", () => {
     const app = "com.kjeehwan.lastrep", project = "lastrep-ebac5";
     const fixture = "027a48c8a8727885a0aa7936d0d7e668b683c423";
-    expect(isWorkoutPilot("fixture", app, project, "57", fixture)).toBe(true);
-    expect(isWorkoutPilot("other", app, project, "57", fixture)).toBe(false);
-    expect(isWorkoutPilot("fixture", app, project, "57", undefined)).toBe(false);
-    expect(isWorkoutPilot("fixture", app, project, "58", fixture)).toBe(false);
-    expect(isWorkoutPilot("fixture", app, "demo-other", "57", fixture)).toBe(false);
-    expect(isWorkoutPilot("fixture", app + ".dev", project, "57", fixture)).toBe(false);
+    expect(isWorkoutPilot("fixture", app, project, "58", fixture)).toBe(true);
+    expect(isWorkoutPilot("other", app, project, "58", fixture)).toBe(false);
+    expect(isWorkoutPilot("fixture", app, project, "58", undefined)).toBe(false);
+    for (const build of [null, "57", "59"]) {
+      expect(isWorkoutPilot("fixture", app, project, build, fixture)).toBe(false);
+    }
+    expect(isWorkoutPilot("fixture", app, "demo-other", "58", fixture)).toBe(false);
+    expect(isWorkoutPilot("fixture", app + ".dev", project, "58", fixture)).toBe(false);
+  });
+  it("keeps Current by default and carries an existing opt-in forward to F3", () => {
+    for (const choice of [null, "current", "unknown"]) expect(prefersWorkoutPilot(choice)).toBe(false);
+    for (const choice of ["D", "F2", "F3"]) expect(prefersWorkoutPilot(choice)).toBe(true);
   });
   it("keeps local preferences separate and ignores unavailable accounts", () => {
     expect(appearanceKey(null, true)).toBeNull();
     expect(appearanceKey("one", false)).toBeNull();
     expect(appearanceKey("one", true)).not.toBe(appearanceKey("two", true));
   });
-  it.each([notebookPaper, notebookDark])("only replaces the palette in F2", base => {
+  it("uses warm surfaces with blue actions in F3 and keeps the existing dark colors", () => {
+    const light = workoutPalette(notebookPaper, true);
+    expect(light).toMatchObject({ canvas: "#F7F4ED", surface: "#FFFDF8", primary: "#2454C6" });
+    expect(workoutPalette(notebookDark, true)).toMatchObject({
+      canvas: "#11151E", surface: "#1C2331", primary: "#91B6FF",
+    });
+  });
+  it.each([notebookPaper, notebookDark])("only replaces the palette in the pilot", base => {
     expect(workoutPalette(base, false)).toBe(base);
     expect(setPalette(base)).toBe(base);
     const d = workoutPalette(base, true);

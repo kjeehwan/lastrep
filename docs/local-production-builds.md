@@ -94,13 +94,15 @@ An actual AAB build remains a separate user-authorized step.
    Load/verify the production environment, including Firebase, Google sign-in and
    RevenueCat. Local `.env.local` can override other dotenv files. Do not assume
    a dev environment is suitable for production.
-   For the v57 closed test only, load `EXPO_PUBLIC_WORKOUT_V57_PILOT` from
-   the ignored release environment. It is the lowercase hex SHA-1 digest of
+   For the v58 closed test only, load `EXPO_PUBLIC_WORKOUT_V58_PILOT` from
+   the ignored release environment. Reuse the existing pilot digest unchanged
+   under the new flag. It is the lowercase hex SHA-1 digest of
    `workout-v57:` followed by the selected Firebase UID. This public value
    selects a local appearance option and grants no data access. Keep identifiers
    and per-account values out of source control. Verify the flag in the release
    bundle and test the selected account and an ordinary account on Play.
-   Current is the default. Other builds and missing flags hide the switch.
+   Current is the default. A saved F2 choice opens F3 for the pilot account.
+   Other production builds and missing flags hide the switch.
 4. Run `npm.cmd run postinstall` to apply the current compatibility patches. Do not run
    clean prebuild over this manually maintained native project.
 5. Verify signing as above. Once the build is authorized, launch it with the

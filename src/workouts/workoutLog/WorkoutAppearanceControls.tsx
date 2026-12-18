@@ -7,7 +7,7 @@ import { Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { NotebookModal } from "../../ui/notebook/NotebookModal";
 import { SharingInboxButton } from "../../sharing/SharingProvider";
 import { notebookFonts, type NotebookColors } from "../../ui/notebook/tokens";
-import { appearanceKey, isWorkoutPilot } from "./workoutAppearance";
+import { appearanceKey, isWorkoutPilot, prefersWorkoutPilot } from "./workoutAppearance";
 
 export function workoutAppearanceKey(auth: Auth, uid: string | null) {
   if (!uid || auth.currentUser?.uid !== uid) return null;
@@ -15,7 +15,7 @@ export function workoutAppearanceKey(auth: Auth, uid: string | null) {
   const demo = __DEV__ && applicationId === "com.kjeehwan.lastrep.dev"
     && project?.startsWith("demo-") === true && !!auth.emulatorConfig;
   const pilot = !__DEV__ && !auth.emulatorConfig && isWorkoutPilot(uid, applicationId, project,
-    nativeBuildVersion, process.env.EXPO_PUBLIC_WORKOUT_V57_PILOT);
+    nativeBuildVersion, process.env.EXPO_PUBLIC_WORKOUT_V58_PILOT);
   return appearanceKey(uid, demo || pilot);
 }
 
@@ -39,7 +39,7 @@ export function useWorkoutAppearance(auth: Auth, uid: string | null, editor: boo
     busy.current = false;
     if (!key) return;
     void AsyncStorage.getItem(key).catch(() => null).then(value => {
-      if (id === epoch.current) setChoice({ key, versionF2: value === "D" || value === "F2" });
+      if (id === epoch.current) setChoice({ key, versionF2: prefersWorkoutPilot(value) });
     });
     return () => { epoch.current = id + 1; };
   }, [key]);
@@ -51,7 +51,7 @@ export function useWorkoutAppearance(auth: Auth, uid: string | null, editor: boo
     const id = epoch.current;
     busy.current = true;
     try {
-      await AsyncStorage.setItem(key, versionF2 ? "F2" : "current");
+      await AsyncStorage.setItem(key, versionF2 ? "F3" : "current");
       if (id !== epoch.current || auth.currentUser?.uid !== uid) return;
       setChoice({ key, versionF2 });
       setOpen(false);
@@ -104,7 +104,7 @@ export function WorkoutAppearanceSheet({ appearance, colors }: { appearance: App
         backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18 }}
         contentContainerStyle={{ padding: 20 }}>
         <Text accessibilityRole="header" style={{ fontSize: 21, fontFamily: notebookFonts.semibold, color: colors.ink, marginBottom: 12 }}>Workout appearance</Text>
-        {["Current", "Version F2"].map((label, index) => {
+        {["Current", "Version F3"].map((label, index) => {
           const checked = appearance.versionF2 === (index === 1);
           return <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked }}
             onPress={() => void appearance.select(index === 1)}
