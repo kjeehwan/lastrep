@@ -3,8 +3,8 @@ import { notebookDark, notebookPaper, notebookFonts, type NotebookColors } from 
 import type { Exercise } from "./workoutLogModel";
 
 const light: NotebookColors = {
-  ...notebookPaper, headingFont: notebookFonts.semibold, canvas: "#FAFBFF", surface: "#FFFFFF", input: "#FFFFFF", subtle: "#EFF3FC",
-  ink: "#141E34", muted: "#516078", rule: "#D5DCEC", border: "#ABB9D1",
+  ...notebookPaper, headingFont: notebookFonts.semibold, canvas: "#F7F4ED", surface: "#FFFDF8", input: "#FFFDF8", subtle: "#EEEAE1",
+  ink: "#141E34", muted: "#516078", rule: "#DEDAD1", border: "#B9B6AF",
   accent: "#2454C6", accentSoft: "#E8EEFF", primary: "#2454C6", onPrimary: "#FFFFFF",
 };
 const dark: NotebookColors = {
@@ -34,10 +34,15 @@ export function nextWorkoutSet(exercises: Exercise[], editing: string | null) {
 // the public bundle. It never authorizes access to records or services.
 export function isWorkoutPilot(uid: string, app: string | null, project: string | undefined,
   build: string | null, fingerprint: string | undefined) {
-  if (app !== "com.kjeehwan.lastrep" || project !== "lastrep-ebac5" || build !== "57" || !fingerprint) return false;
+  if (!uid || app !== "com.kjeehwan.lastrep" || project !== "lastrep-ebac5" || build !== "58" || !fingerprint) return false;
   const hash = new Sha1();
+  // Keep the original pilot identity stable. The build check above limits each release.
   hash.update("workout-v57:" + uid);
   return hash.digest().map(byte => byte.toString(16).padStart(2, "0")).join("") === fingerprint;
+}
+
+export function prefersWorkoutPilot(value: string | null) {
+  return value === "D" || value === "F2" || value === "F3";
 }
 
 export function appearanceKey(uid: string | null, enabled: boolean) {

@@ -2,7 +2,7 @@ import { NotebookTextInput } from "../../ui/notebook/NotebookTextInput";
 import React, { useRef, useState } from "react";
 import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook/Notebook";
 import { notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
-import { Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Keyboard, Platform, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { ElapsedTimerText } from "./TimerText";
 import { Play, Clock3, Pencil } from "lucide-react-native";
 type WorkoutSessionCardProps = {
@@ -43,13 +43,35 @@ export function WorkoutSessionCard({
   const placeholder = routine ? "Your routine" : "Workout session";
   const titleRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [titleSelection, setTitleSelection] = useState<{ start: number; end: number }>();
+  const [editingTitle, setEditingTitle] = useState(false);
+  React.useEffect(() => {
+    if (!editingTitle || Platform.OS !== "android") return;
+    const subscription = Keyboard.addListener("keyboardDidHide", () => titleRef.current?.blur());
+    return () => subscription.remove();
+  }, [editingTitle]);
   const styles = useNotebookStyles(createStyles);
   const date = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Change workout date" onPress={onDatePress} style={styles.dateButton}><Text style={styles.muted}>{dateLabel}</Text></TouchableOpacity>;
   const timer = <TouchableOpacity accessibilityRole="button" accessibilityLabel={timerRunning ? "Adjust workout timer" : timerStarted ? "Resume workout timer" : "Start workout timer"} onPress={onTimerPress} style={[styles.timerButton, versionF2 && { backgroundColor: colors.accentSoft, borderWidth: 0, borderRadius: 9 }]}>
         {timerRunning ? <Clock3 size={16} strokeWidth={1.5} color={colors.accent} /> : <Play size={16} strokeWidth={1.5} color={colors.accent} />}
         <Text style={[styles.timer, versionF2 && { color: colors.accent, fontSize: 18 }]}><ElapsedTimerText seconds={elapsedSeconds} startedAtMs={startedAtMs} /></Text>
       </TouchableOpacity>;
-  const titleRow = <View style={styles.titleRow}>
+  const titleRow = versionF2 ? (
+    editingTitle && titleEditable ? (
+      <NotebookTextInput ref={titleRef} autoFocus selectTextOnFocus multiline disableFullscreenUI
+        accessibilityLabel={routine ? "Routine title" : "Workout title"}
+        surface="canvas" placeholder={placeholder} value={title} onChangeText={onTitleChange}
+        style={[styles.sessionTitle, styles.titleInput]} onBlur={() => setEditingTitle(false)} />
+    ) : (
+      <TouchableOpacity disabled={!titleEditable} accessibilityRole={titleEditable ? "button" : "text"}
+        accessibilityLabel={titleEditable ? `Edit ${routine ? "routine" : "workout"} title, ${title || placeholder}` : title || placeholder}
+        style={styles.titleTarget} onPress={() => setEditingTitle(true)}>
+        <Text style={[styles.sessionTitle, !title && styles.placeholder]}>
+          {title || placeholder}
+          {titleEditable && <Text>{"\u00a0\u00a0"}<Pencil size={18} strokeWidth={1.5} color={colors.muted} /></Text>}
+        </Text>
+      </TouchableOpacity>
+    )
+  ) : <View style={styles.titleRow}>
       <View style={styles.titleField}>
         <NotebookTextInput ref={titleRef} editable={titleEditable} surface="canvas" disableFullscreenUI accessibilityLabel={routine ? "Routine title" : "Workout title"} placeholder={placeholder} value={title} onChangeText={value => { setTitleSelection(undefined); onTitleChange(value); }} style={[styles.sessionTitle, styles.titleInput]} multiline selection={titleSelection} onTouchStart={() => setTitleSelection(undefined)} onBlur={() => setTitleSelection(undefined)} onSelectionChange={({ nativeEvent: { selection } }) => { if (titleSelection && selection.start === titleSelection.start && selection.end === titleSelection.end) setTitleSelection(undefined); }} />
       </View>
@@ -81,6 +103,8 @@ const createStyles = (colors: NotebookColors) => notebookSheet({
   timer: { color: colors.ink, fontSize: 16, fontWeight: "600", fontVariant: ["tabular-nums"] },
   sessionTitle: { color: colors.ink, fontSize: 26, lineHeight: 32, fontFamily: notebookHeadingFont(colors), fontWeight: "600", padding: 0, minHeight: 44, borderWidth: 0, borderRadius: 0 },
   titleField: { flex: 1, minWidth: 40 },
+  titleTarget: { minHeight: 48, justifyContent: "center" },
+  placeholder: { color: colors.muted },
   // The editable control and a separate Text can wrap at different widths on Android.
   titleInput: { textAlignVertical: "top", width: "100%" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 4 },

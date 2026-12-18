@@ -230,7 +230,7 @@ export function useWorkoutExerciseCards({
         const mode = getExerciseMode(ex.name);
         const unit = exerciseDisplayUnit(mode, exerciseUnits[ex.id], distanceUnit);
         const isCardio = mode === "cardio";
-        const compact = versionF2 && !isCardio;
+        const compact = versionF2;
         const showNote = !compact || (openNotes[ex.id] ?? !!ex.notes);
         const largeText = fontScale >= 1.5;
         const usesNativeSetRows = Platform.OS === "android" && !isCardio;
@@ -944,12 +944,14 @@ export function useWorkoutExerciseCards({
               </>
             ) : null}
             <View style={[styles.setActionsRow, compact && { flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", marginTop: 2 }]}>
-              {compact && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Add warm-up sets for ${ex.name}`}
-                onPress={() => cardActions.openWarmup(ex.id)} style={styles.textAction}>
-                <Text style={styles.linkText}>+ Warm-up</Text>
-              </TouchableOpacity>}
+              {compact && <View style={styles.setActionButton}>
+                {!isCardio && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Add warm-up sets for ${ex.name}`}
+                  onPress={() => cardActions.openWarmup(ex.id)} style={styles.textAction}>
+                  <Text style={styles.linkText}>+ Warm-up</Text>
+                </TouchableOpacity>}
+              </View>}
               <TouchableOpacity
-                style={[styles.textAction, !compact && styles.setActionButton]}
+                style={[styles.textAction, compact ? { minWidth: 56, alignItems: "center" } : styles.setActionButton]}
                 onPress={() => cardActions.addEmptySet(ex.id)}
               >
                 <Text style={styles.linkText}>{compact ? "+ Set" : "+ Add set"}</Text>
@@ -958,7 +960,7 @@ export function useWorkoutExerciseCards({
                 <TouchableOpacity
                   style={[
                     styles.textAction,
-                    !compact && styles.setActionButton,
+                    styles.setActionButton,
                     { alignItems: "flex-end" },
                   ]}
                   onPress={() => cardActions.duplicateLastSet(ex.id)}
