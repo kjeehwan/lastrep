@@ -1,8 +1,9 @@
 # Lastrep product backlog
 
-Last reviewed December 18, 2026
+Last reviewed December 19, 2026
 
-**Next action** — Review the v58 PRs and their CI results before merging.
+**Next action** — Repeat production preflight on the final merged source
+and build v58 for closed testing.
 Keep v56 public while we verify
 the replacement. The v57 closed-test bundle is missing the native gong.
 
@@ -26,10 +27,12 @@ environment.
 - [ ] **Pilot access on Play** — Verify the designated account can switch to
   F3, an ordinary account cannot, and switching preserves a draft. Confirm
   that a saved F2 preference opens F3 after the upgrade.
-- [ ] **Integrate the changes** — Review the local commits and remaining edits.
-  Separate Android maintenance, workout and Home fixes, meal-time fixes, rest
-  alerts and F3 into focused changes. Run the relevant checks, review PRs and
-  merge approved changes into main before building.
+- [x] **Integrate the app changes** — PRs #126–131 merged through `9836e3e`.
+  Expo Doctor passed all 19 enabled checks on that release source.
+- [ ] **Compare Play memory and DEX** — Repeat the
+  [v57 baseline](android-release-optimization.md#play-v57-baseline)
+  on the Play-installed v58 build and check both P90 metrics when available.
+  Profile nutrition catalog retention if repeated searches cause sustained growth.
 - [ ] **Build and inspect the AAB** — Follow the [release procedure](local-production-builds.md).
   Confirm the highest Play code across tracks and drafts, coordinate EAS, run
   fresh Expo Doctor and versioned preflight, then verify the signed, optimized

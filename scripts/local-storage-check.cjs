@@ -7,6 +7,28 @@ const { execFileSync, spawnSync } = require("node:child_process");
 const { cleanup, relativeInside, sha256 } = require("./local-storage-files.cjs");
 const { manifestVersion, verifyRestGong } = require("./local-storage.cjs");
 const { collectWarnings, checkReleaseWarnings } = require("./android-warnings.cjs");
+const { dexReport, memoryReport } = require("./android-quality.cjs");
+
+test("DEX review uses uncompressed size and each individual R8 exclusion", () => {
+  const stats = { noOptimizationPercentage: 75, noShrinkingPercentage: 40, noObfuscationPercentage: 0 };
+  const report = dexReport({ bytes: 10_000_001, stats });
+  assert.deepEqual(report.coverage, { Optimization: 25, Shrinking: 60, Obfuscation: 100 });
+  assert.equal(report.review, false);
+  assert.equal(dexReport({ bytes: 10_000_000 }).review, false);
+  assert.equal(dexReport({ bytes: 10_000_001 }).review, true);
+  for (const noShrinkingPercentage of [75.01, -1, null]) {
+    assert.equal(dexReport({ bytes: 11_000_000, stats: { ...stats, noShrinkingPercentage } }).review, true);
+  }
+  assert.throws(() => dexReport({ bytes: 0 }), /Missing DEX/);
+});
+
+test("memory samples keep anonymous RAM plus swap separate from graphics and PSS", () => {
+  const status = "RssAnon:  2048 kB\r\nVmSwap:\t512 kB";
+  const summary = "  Graphics:   1024  1024\n TOTAL PSS: 4096 TOTAL RSS: 7000 TOTAL SWAP PSS: 123";
+  assert.deepEqual(memoryReport(status, summary), { anonPlusSwapMiB: 2.5, pssMiB: 4, graphicsPssMiB: 1 });
+  assert.throws(() => memoryReport("RssAnon: 10 kB", summary), /VmSwap/);
+  assert.throws(() => memoryReport(status, ""), /PSS/);
+});
 
 test("separate app, toolchain, compatibility and external warnings without guessing a source", () => {
   const groups = collectWarnings([
@@ -156,7 +178,9 @@ test("release launcher and finalizer archive a signed fixture and remove only th
   assert.match(buildOutput, /compatibility: 1/);
   assert.match(buildOutput, /--warning-mode all/);
   const finish = ["finish", "--version", "56", "--bundletool", bundletool, "--verified-content"];
-  assert.match(run(workspace, [...finish, "--dry-run"], env), /Would remove/);
+  const preview = run(workspace, [...finish, "--dry-run"], env);
+  assert.match(preview, /Would remove/);
+  assert.match(preview, /Uncompressed DEX bytes/);
   assert.ok(fs.existsSync(output));
 
   const record = path.join(root, ".dev-tools/local-builds/56/build.json");

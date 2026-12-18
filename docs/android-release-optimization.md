@@ -36,9 +36,8 @@ exclusions. See `docs/expo-doctor-exceptions.md` for the existing intentional
 native-config synchronization exception. This preflight requirement was added
 on October 20, 2026 after EAS build 34 reported six SDK 57 patch mismatches.
 
-Build the production variant from `android/` with `APP_VARIANT=prod` and
-`NODE_ENV=production`: `./gradlew :app:bundleProdRelease` (`gradlew.bat` on Windows).
-This compiles a bundle; it does not install over the Play-distributed production app.
+Use the [local release workflow](local-production-builds.md) to build and
+verify the production upload certificate, package and version before distribution.
 
 Inspect the following build outputs:
 
@@ -53,15 +52,76 @@ Preserve the exact mapping for each published version. Do not substitute mapping
 from a different build. Inspect the R8 metadata for actual optimization percentages;
 merely enabling R8 is not proof that the Play threshold is met.
 
-A local build uses the project's local signing configuration, not necessarily
-the Play upload key. Build through the production EAS profile for distribution.
-Do not upload the locally signed verification bundle to replace the EAS artifact.
-
 Test an optimized release build before rollout: cold launch, authentication,
 navigation/animations, native workout inputs, health sync, barcode camera,
 cloud profile photos and purchases/subscription restoration. A Metro debug-app
-smoke test cannot validate release obfuscation. Check the uploaded EAS bundle's
+smoke test cannot validate release obfuscation. Check the uploaded bundle's
 scores and mapping availability in Play Console before publishing it.
+
+## Play and device checks
+
+On Windows, run these from the checkout with the appropriate bundle and
+connected phone. The memory command reads the running Play-installed app.
+It does not start the app or interact with records.
+
+```powershell
+npm.cmd run quality:android -- dex $bundlePath
+npm.cmd run quality:android -- memory $adbSerial
+```
+
+- Compare each uploaded version in Play Console under Latest releases and
+  bundles. Sum uncompressed DEX bytes across modules. Above 10 MB, check each
+  available optimization, shrinking and obfuscation figure against 25%.
+  Local estimates subtract R8 exclusions from 100. Investigate discrepancies
+  against Play, which can report different percentages or omit a metric.
+- Record the app version, device RAM tier and Android version. Sample a settled
+  cold Home, workout editor, exercise picker, charts, food searches, repeated
+  scanner open/close, and a canceled photo preview. Use a disposable account
+  for edits. Sample again after switching to music, locking for 30 seconds and
+  returning. Compare the same screens and delays across builds. A PID change
+  means a restart. Verify draft and timer recovery separately.
+- Compare anonymous RSS plus swap across repeated cycles. PSS apportions
+  shared memory and graphics PSS includes more than bitmaps. Never add these
+  figures together. Investigate sustained growth, lost edits or missed alerts.
+  If a device denies access to counters, record the gap and use Android vitals.
+- Check Android vitals → Overview → Memory for both daily P90 metrics over
+  seven days, by RAM tier and process state. A dash means unavailable. Local
+  samples cannot establish compliance. See [Google's thresholds](https://support.google.com/googleplay/android-developer/answer/18852573).
+
+### Play v57 baseline
+
+December 19, 2026. One Android 13 phone in the 6 GB tier, one process,
+no active timer. Approximate anonymous RSS plus swap in MiB, in test order.
+
+| Check | MiB |
+| --- | ---: |
+| Settled Home after cold launch | 155 |
+| Workout menu and history calendar | 171–188 |
+| Nutrition and meal editor | 191–193 |
+| Food search before query | 220 |
+| First search and five further queries | 282–316 |
+| Five scanner previews | 266–274 |
+| After closing scanner | 261–269 |
+| Home body composition chart after searches | 283 |
+| Empty workout editor and exercise list | 292–315 |
+| Spotify foreground after 8 seconds | 276 |
+| Screen locked after 36 seconds | 276 |
+| Return to same workout editor | 280 |
+| Cropped profile photo preview | 335 |
+| Profile after canceling the preview | 285 |
+
+Photo graphics PSS rose from 29.4 to 83.7 MiB and settled at 29.9 MiB after
+canceling. Graphics PSS returned to 33.4 MiB after each scanner dismissal. View counts
+increased by four per dismissal across the short run. Check a longer sequence
+if growth persists. Graphics PSS fell to 2.5 MiB in the background. The same
+process survived. The first query used 301 MiB and the repeated query 282 MiB.
+The food search module retains the catalog, derived index and loaded chunks
+for the process lifetime. Separate expected caching from leaks with a heap
+profile before changing the cache. No Android vitals P90 data was displayed.
+
+Play reported High DEX optimization for v56 (22.7 MB, 62% obfuscation) and
+v57 (18.9 MB, 53% obfuscation). Play omitted optimization and shrinking
+percentages. Local v57 R8 estimates were 53.81% and 54.13% respectively.
 
 ### Local verification on October 12, 2026
 

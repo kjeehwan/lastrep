@@ -162,6 +162,11 @@ to cleanup.
 npm.cmd run storage -- finish --version $versionCode --bundletool $bundletoolJar --verified-content
 ```
 
+The finalizer reports uncompressed DEX bytes and estimated R8 coverage on
+initial verification, including a dry run. Review any missing or low figures
+and follow the [Play and device checks](android-release-optimization.md#play-and-device-checks)
+before promotion. The report is advisory and does not certify compliance.
+
 The finalizer verifies the signature, upload certificate, bundle structure,
 default Android rest gong resource, package, version and debug flag. Run it
 before uploading. The separate JavaScript audio asset is insufficient for
