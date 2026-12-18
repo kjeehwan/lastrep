@@ -15,6 +15,18 @@ export function homeWorkoutDraft(raw: string | null) {
   return { plan, slot };
 }
 
+export type HomeDraftRead = {
+  uid: string;
+  draft: ReturnType<typeof homeWorkoutDraft> | "unavailable";
+};
+
+export function homeWorkoutCard(read: HomeDraftRead | null, uid: string | null, firstTime: boolean) {
+  if (!read || read.uid !== uid) return { kind: "loading" } as const;
+  if (read.draft === "unavailable") return { kind: "unavailable" } as const;
+  if (read.draft) return { kind: "continue", draft: { uid: read.uid, ...read.draft } } as const;
+  return { kind: firstTime ? "onboarding" : "start" } as const;
+}
+
 // Never put an account ID or a draft identifier in a deep link.
 let pending: { token: string; uid: string; slot: string } | null = null;
 let sequence = 0;

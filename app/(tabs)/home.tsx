@@ -15,7 +15,7 @@ import { NotebookModal as Modal } from "../../src/ui/notebook/NotebookModal";
 import { NotebookUtilityIcon } from "../../src/ui/notebook/NotebookUtilityIcon";
 import { useNotebookStatusBar } from "../../src/ui/notebook/useNotebookStatusBar";
 import { mondayCalendarMatrix, draftWorkoutSummary, recentDailyPeriods } from "../../src/home/notebookPresentation";
-import { homeWorkoutDraft, requestHomeResume } from "../../src/workouts/workoutLog/homeDraftResume";
+import { homeWorkoutCard, homeWorkoutDraft, requestHomeResume, type HomeDraftRead } from "../../src/workouts/workoutLog/homeDraftResume";
 import { HomeWorkoutComparison } from "../../src/home/HomeWorkoutComparison";
 import { HomeDailyComparison } from "../../src/home/HomeDailyComparison";
 import { homeSleepSummary } from "../../src/home/homeSleep";
@@ -242,9 +242,7 @@ function Home() {
   const [sleepTargetHours, setSleepTargetHours] = useState(7);
 
   const [showAdjustInputsModal, setShowAdjustInputsModal] = useState(false);
-  const [draftCard, setDraftCard] = useState<{uid: string; plan: PlannedWorkoutSummary; slot: string} | null>(null);
-  const currentDraft = draftCard?.uid === uid ? draftCard : null;
-  const workoutDraftPlan = currentDraft?.plan ?? null;
+  const [draftRead, setDraftRead] = useState<HomeDraftRead | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const calendarRef = useRef<CalendarOverlayHandle>(null);
   const historyOwner = useRef<string | null>(null);
@@ -276,6 +274,10 @@ function Home() {
   const [workoutsLoading, setWorkoutsLoading] = useState(false);
   const [workouts, setWorkouts] = useState<WorkoutSummary[]>([]);
   const [workoutHistoryStatus, setWorkoutHistoryStatus] = useState<{ uid: string; hasWorkouts: boolean } | null>(null);
+  const workoutCard = homeWorkoutCard(draftRead, uid,
+    showFirstTimeBanner && workoutHistoryStatus?.uid === uid && !workoutHistoryStatus.hasWorkouts);
+  const currentDraft = workoutCard.kind === "continue" ? workoutCard.draft : null;
+  const workoutDraftPlan = currentDraft?.plan ?? null;
   const programs = useWorkoutPrograms(uid);
   const [insightsError, setInsightsError] = useState<string | null>(null);
   const [seedLoading, setSeedLoading] = useState(false);
@@ -707,20 +709,18 @@ function Home() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!uid) {
-        setDraftCard(null);
-        return undefined;
-      }
+      if (!uid) return;
       let active = true;
-      const task = scheduleAfterInteractions(async () => {
-        const rawDraft = await AsyncStorage.getItem(`${WORKOUT_DRAFT_KEY_PREFIX}:${uid}`).catch(() => null);
-        if (!active) return;
-        const draft = homeWorkoutDraft(rawDraft);
-        setDraftCard(draft ? { uid, ...draft } : null);
-      });
+      void AsyncStorage.getItem(`${WORKOUT_DRAFT_KEY_PREFIX}:${uid}`)
+        .then(raw => {
+          if (active) setDraftRead({ uid, draft: homeWorkoutDraft(raw) });
+        })
+        .catch(() => {
+          if (active) setDraftRead({ uid, draft: "unavailable" });
+        });
       return () => {
         active = false;
-        task.cancel();
+        setDraftRead(null);
       };
     }, [uid])
   );
@@ -1140,7 +1140,6 @@ function Home() {
 
   const contextPlan: PlannedWorkoutSummary = workoutDraftPlan ?? { source: "none", title: null, exerciseNames: [] };
   const dailyContext = normalizeDailyDecisionContext(rawDailyContext, contextPlan, new Date(nowMs));
-  const shouldShowFirstTimeBanner = showFirstTimeBanner && workoutHistoryStatus?.uid === uid && !workoutHistoryStatus.hasWorkouts;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -1174,7 +1173,7 @@ function Home() {
           })}
         </View>
 
-        {shouldShowFirstTimeBanner ? (
+        {workoutCard.kind === "onboarding" ? (
           <View style={styles.section}>
             <View style={[styles.card, styles.firstTimeBannerCard]}>
               <View style={styles.firstTimeBannerHeader}>
@@ -1205,9 +1204,18 @@ function Home() {
         ) : null}
 
         <View style={styles.section}>
-          {!shouldShowFirstTimeBanner ? <View style={styles.workoutSection}>
+          {workoutCard.kind === "loading" ? (
+            <ActivityIndicator accessibilityLabel="Checking for a saved workout" color={colors.accent} style={{ minHeight: 140 }} />
+          ) : workoutCard.kind === "unavailable" ? (
+            <View style={styles.workoutSection}>
+              <Text style={styles.cardText}>Couldn’t check for a saved workout.</Text>
+              <TouchableOpacity style={styles.primaryButtonWide} onPress={() => openWorkoutLog()} accessibilityRole="button">
+                <Text style={styles.primaryText}>Open Workout</Text>
+              </TouchableOpacity>
+            </View>
+          ) : workoutCard.kind !== "onboarding" ? <View style={styles.workoutSection}>
             <Text style={styles.noticeSub}>{workoutDraftPlan ? "Your workout" : "Your next session"}</Text>
-            <Text style={styles.workoutTitle}>{workoutDraftPlan?.title || "Start a workout"}</Text>
+            <Text style={styles.workoutTitle}>{workoutDraftPlan ? workoutDraftPlan.title || "Workout session" : "Start a workout"}</Text>
             <Text style={styles.cardText}>{draftWorkoutSummary(workoutDraftPlan)}</Text>
             <TouchableOpacity style={styles.primaryButtonWide} onPress={() => openWorkoutLog(!!currentDraft)} accessibilityRole="button"><Text style={styles.primaryText}>{workoutDraftPlan ? "Continue workout" : "Start workout"}</Text></TouchableOpacity>
           </View> : null}

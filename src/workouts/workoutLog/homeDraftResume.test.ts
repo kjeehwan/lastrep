@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { directResumeSlot, homeWorkoutDraft, requestHomeResume, takeHomeResume } from "./homeDraftResume";
+import { directResumeSlot, homeWorkoutCard, homeWorkoutDraft, requestHomeResume, takeHomeResume } from "./homeDraftResume";
 
 describe("Home workout handoff", () => {
   const raw = (fields = {}) => JSON.stringify({
     draftSavedAt: Date.now(), exercises: [{name: "Row", sets: [{}]}], ...fields,
+  });
+  it("resumes a first workout before offering setup and only shows start after a completed read", () => {
+    const read = { uid: "a", draft: homeWorkoutDraft(raw()) };
+    expect(homeWorkoutCard(null, "a", false).kind).toBe("loading");
+    expect(homeWorkoutCard(read, "b", true).kind).toBe("loading");
+    expect(homeWorkoutCard(read, "a", true)).toMatchObject({ kind: "continue", draft: { slot: "single" } });
+    expect(homeWorkoutCard({ uid: "a", draft: null }, "a", true).kind).toBe("onboarding");
+    expect(homeWorkoutCard({ uid: "a", draft: null }, "a", false).kind).toBe("start");
+    expect(homeWorkoutCard({ uid: "a", draft: "unavailable" }, "a", true).kind).toBe("unavailable");
   });
   it("recognizes legacy sessions and follows the program occurrence over a stale slot", () => {
     expect(homeWorkoutDraft(raw())?.slot).toBe("single");
