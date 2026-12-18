@@ -61,6 +61,11 @@ export function formatMealTime(minutes: number | null): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+export function mealTimeFields(meals: NutritionMeal[]) {
+  const [hours, minutes] = formatMealTime(sectionMealTime(meals) ?? 0).split(":");
+  return { hours, minutes };
+}
+
 export function parseMealTime(value: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
   if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return null;

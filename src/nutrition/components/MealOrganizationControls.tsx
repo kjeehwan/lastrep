@@ -11,7 +11,7 @@ import type { NutritionMeal } from "../../contracts";
 import { AdaptiveModalCard } from "../../ui/AdaptiveModalCard";
 import { KeyboardAwareModalFrame } from "../../ui/KeyboardAwareModalFrame";
 import { showAppDialog } from "../../ui/appDialog";
-import { formatMealTime, mealLabel, parseMealTime, sectionMealTime, type MealLabelMode, type MealLabels } from "../mealOrganization";
+import { mealTimeFields, mealLabel, parseMealTime, type MealLabelMode, type MealLabels } from "../mealOrganization";
 import { saveSectionMealTime } from "../meals";
 import { useMealLabels } from "../useMealLabels";
 
@@ -61,9 +61,15 @@ export function MealOrganizationEditor({ uid, section, sections, meals, dateKey,
   const { labels, ready, saveName } = useMealLabels(uid, dateKey);
   const [mode, setMode] = useState<"menu" | "name" | "time">(initialMode);
   const [name, setName] = useState<string | null>(null);
-  const clock = formatMealTime(sectionMealTime(meals));
-  const [hours, setHours] = useState(() => clock === "Set time" ? "00" : clock.split(":")[0]);
-  const [minutesText, setMinutesText] = useState(() => clock === "Set time" ? "00" : clock.split(":")[1]);
+  const [time, setTime] = useState(() => mealTimeFields(meals));
+  const { hours, minutes: minutesText } = time;
+  const setHours = useCallback((hours: string) => setTime(previous => ({ ...previous, hours })), []);
+  const setMinutesText = useCallback((minutes: string) => setTime(previous => ({ ...previous, minutes })), []);
+  const openTime = () => {
+    // Meals can sync while the menu is open. Freeze the picker value only once editing starts.
+    setTime(mealTimeFields(meals));
+    setMode("time");
+  };
   const [pending, setPending] = useState(false);
   const [hourScrolling, setHourScrolling] = useState(false);
   const [minuteScrolling, setMinuteScrolling] = useState(false);
@@ -94,7 +100,7 @@ export function MealOrganizationEditor({ uid, section, sections, meals, dateKey,
         <Text style={styles.title}>{mode === "name" ? "Rename meal" : mode === "time" ? "Meal time" : mealLabel(section, labels)}</Text>
         {mode === "menu" ? <>
           <Pressable disabled={!ready} style={styles.button} onPress={() => setMode("name")}><Text style={styles.text}>Rename meal</Text></Pressable>
-          <Pressable disabled={!meals.length} style={[styles.button, !meals.length && { opacity: 0.45 }]} onPress={() => setMode("time")}><Text style={styles.text}>Edit meal time</Text></Pressable>
+          <Pressable disabled={!meals.length} style={[styles.button, !meals.length && { opacity: 0.45 }]} onPress={openTime}><Text style={styles.text}>Edit meal time</Text></Pressable>
           {!meals.length ? <Text style={styles.description}>Add food before setting a meal time.</Text> : null}
           {onMoveUp ? <Pressable style={styles.button} onPress={onMoveUp}><Text style={styles.text}>Move up</Text></Pressable> : null}
           {onMoveDown ? <Pressable style={styles.button} onPress={onMoveDown}><Text style={styles.text}>Move down</Text></Pressable> : null}
