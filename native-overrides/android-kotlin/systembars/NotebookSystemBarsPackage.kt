@@ -4,7 +4,6 @@ import android.os.Build
 import android.view.View
 import android.view.WindowInsetsController
 import com.facebook.react.ReactPackage
-import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.uimanager.SimpleViewManager
 import com.facebook.react.uimanager.ThemedReactContext
@@ -59,6 +58,5 @@ class NotebookSystemBarsManager : SimpleViewManager<NotebookSystemBarsView>() {
 }
 
 class NotebookSystemBarsPackage : ReactPackage {
-  override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> = emptyList()
-  override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> = listOf(NotebookSystemBarsManager())
+  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = listOf(NotebookSystemBarsManager())
 }

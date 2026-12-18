@@ -33,7 +33,8 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.facebook.react.bridge.Arguments
-import com.facebook.react.uimanager.events.RCTEventEmitter
+import com.kjeehwan.lastrep.events.emitLastrepEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.abs
 
 data class WorkoutSetItem(
@@ -129,7 +130,7 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
       reportedContentHeight = contentHeight
       val payload = Arguments.createMap().apply { putDouble("height", contentHeight / resources.displayMetrics.density.toDouble()) }
       post {
-        (context as? com.facebook.react.bridge.ReactContext)?.getJSModule(RCTEventEmitter::class.java)?.receiveEvent(reactTagForEvents, "topContentSizeChange", payload)
+        emitLastrepEvent(reactTagForEvents, "topContentSizeChange", payload)
       }
     }
   }
@@ -184,7 +185,7 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
     setActiveSetIndex(index)
     if (reactTagForEvents == View.NO_ID) return
     val payload = Arguments.createMap().apply { putInt("index", index) }
-    (context as? com.facebook.react.bridge.ReactContext)?.getJSModule(RCTEventEmitter::class.java)?.receiveEvent(reactTagForEvents, "topSetActivate", payload)
+    emitLastrepEvent(reactTagForEvents, "topSetActivate", payload)
   }
 
   init {
@@ -289,9 +290,7 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
     payload.putInt("index", index)
     payload.putString("field", field)
     payload.putString("value", value)
-    (context as? com.facebook.react.bridge.ReactContext)
-      ?.getJSModule(RCTEventEmitter::class.java)
-      ?.receiveEvent(reactTagForEvents, "topSetChange", payload)
+    emitLastrepEvent(reactTagForEvents, "topSetChange", payload)
   }
 
   private fun emitToggleDone(index: Int, done: Boolean) {
@@ -299,36 +298,28 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
     val payload = Arguments.createMap()
     payload.putInt("index", index)
     payload.putBoolean("done", done)
-    (context as? com.facebook.react.bridge.ReactContext)
-      ?.getJSModule(RCTEventEmitter::class.java)
-      ?.receiveEvent(reactTagForEvents, "topToggleDone", payload)
+    emitLastrepEvent(reactTagForEvents, "topToggleDone", payload)
   }
 
   private fun emitDelete(index: Int) {
     if (reactTagForEvents == View.NO_ID) return
     val payload = Arguments.createMap()
     payload.putInt("index", index)
-    (context as? com.facebook.react.bridge.ReactContext)
-      ?.getJSModule(RCTEventEmitter::class.java)
-      ?.receiveEvent(reactTagForEvents, "topDeleteSet", payload)
+    emitLastrepEvent(reactTagForEvents, "topDeleteSet", payload)
   }
 
   private fun emitSetLabelPress(index: Int) {
     if (reactTagForEvents == View.NO_ID) return
     val payload = Arguments.createMap()
     payload.putInt("index", index)
-    (context as? com.facebook.react.bridge.ReactContext)
-      ?.getJSModule(RCTEventEmitter::class.java)
-      ?.receiveEvent(reactTagForEvents, "topSetLabelPress", payload)
+    emitLastrepEvent(reactTagForEvents, "topSetLabelPress", payload)
   }
 
   private fun emitLastPress(index: Int) {
     if (reactTagForEvents == View.NO_ID) return
     val payload = Arguments.createMap()
     payload.putInt("index", index)
-    (context as? com.facebook.react.bridge.ReactContext)
-      ?.getJSModule(RCTEventEmitter::class.java)
-      ?.receiveEvent(reactTagForEvents, "topLastPress", payload)
+    emitLastrepEvent(reactTagForEvents, "topLastPress", payload)
   }
 
   private fun dp(value: Float): Int =
@@ -589,7 +580,12 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
             super.onInitializeAccessibilityNodeInfo(host, info)
             info.className = "android.widget.CheckBox"
             info.isCheckable = true
-            info.isChecked = localDone
+            if (android.os.Build.VERSION.SDK_INT >= 36) {
+              info.setChecked(if (localDone) AccessibilityNodeInfo.CHECKED_STATE_TRUE else AccessibilityNodeInfo.CHECKED_STATE_FALSE)
+            } else {
+              @Suppress("DEPRECATION")
+              info.isChecked = localDone
+            }
           }
         }
         binding.last.setOnClickListener {
@@ -738,7 +734,9 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
                 down.recycle()
                 input.onTouchEvent(event)
                 input.selectAll()
-                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                @Suppress("DEPRECATION")
+                val flags = if (android.os.Build.VERSION.SDK_INT >= 36) 0 else InputMethodManager.SHOW_IMPLICIT
+                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(input, flags)
                 input.postDelayed({ keepEditorVisible() }, 120)
               }
             }

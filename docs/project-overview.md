@@ -164,6 +164,9 @@ resolve current progress; do not rewrite history by assuming everything passed.
    Resolve unexpected Doctor failures and rerun affected checks before building;
    a previous Doctor result or green CI does not replace this preflight.
    Preserve the documented intentional native-config exception.
+   For a local AAB, run the versioned storage preflight in
+   [local production builds](local-production-builds.md#verify-without-building)
+   and review the Android warning summary before launching Gradle.
    Submit EAS cloud builds with `--no-wait`. Once EAS accepts the build, save its
    ID, URL, source commit, allocated version and remaining artifact checks in a
    checkpoint. Give the user the build link, ask them to tell us when it finishes,

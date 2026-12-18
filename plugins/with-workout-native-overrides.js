@@ -39,6 +39,7 @@ module.exports = function withWorkoutNativeOverrides(config) {
       const targetBase = path.join(projectRoot, "android", "app", "src", "main", "java", packagePath);
 
       const templates = [
+        "events/LastrepViewEvent.kt",
         "gesture/WorkoutGestureReactEditText.kt",
         "gesture/WorkoutGestureTextInputManager.kt",
         "gesture/WorkoutGestureTextInputPackage.kt",

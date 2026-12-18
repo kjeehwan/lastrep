@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
 const { parseArgs } = require("node:util");
+const { checkReleaseWarnings, reportWarnings } = require("./android-warnings.cjs");
 const { GiB, checkPath, cleanup, formatBytes, freeBytes, readJson, relativeInside, sha256, treeBytes, writeJson } = require("./local-storage-files.cjs");
 
 const packageId = "com.kjeehwan.lastrep";
@@ -153,7 +154,7 @@ async function build(context, options) {
       output.write(chunk);
     };
     try {
-      const child = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "gradlew.bat :app:bundleProdRelease --console=plain"], {
+      const child = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "gradlew.bat :app:bundleProdRelease --console=plain --warning-mode all"], {
         cwd: path.join(context.workspace, "android"), windowsHide: true,
         env: { ...process.env, LASTREP_ANDROID_VERSION_CODE: version },
         stdio: ["ignore", "pipe", "pipe"],
@@ -174,6 +175,8 @@ async function build(context, options) {
     } finally {
       clearInterval(timer);
       fs.closeSync(logHandle);
+      try { reportWarnings(fs.readFileSync(log, "utf8")); }
+      catch (error) { console.error("Review the raw Gradle log. Warning summary failed.", error.message); }
       if (run.status !== "complete") run.status = "failed";
       sampleOrReport();
       run.peakUsedBytes = available - lowestFree;
@@ -182,6 +185,15 @@ async function build(context, options) {
       console.log(`Measured build disk increase: ${formatBytes(run.peakUsedBytes)}.`);
     }
   });
+}
+
+function verifyRestGong(bundle, bundletool) {
+  // A lookup for an absent resource exits successfully with an empty result.
+  const resource = command("java", ["-jar", bundletool, "dump", "resources",
+    `--bundle=${bundle}`, "--resource=raw/rest_gong", "--values"]);
+  if (!/\braw\/rest_gong\b/.test(resource) || !/\(default\)\s*-\s*\[FILE\]\s+\S+/.test(resource)) {
+    throw new Error("The release is missing the default raw/rest_gong audio resource. Do not upload it.");
+  }
 }
 
 function verifiedVersionName(bundle, run, bundletool) {
@@ -194,6 +206,7 @@ function verifiedVersionName(bundle, run, bundletool) {
     throw new Error("The bundle does not have the expected upload certificate.");
   }
   command("java", ["-jar", bundletool, "validate", `--bundle=${bundle}`]);
+  verifyRestGong(bundle, bundletool);
   const xml = command("java", ["-jar", bundletool, "dump", "manifest", `--bundle=${bundle}`]);
   return manifestVersion(xml, run.version);
 }
@@ -351,7 +364,10 @@ async function main() {
   if (extra) throw new Error("Supply only one storage command.");
   switch (action) {
     case "report": return report(context);
-    case "preflight": return preflight(context, values);
+    case "preflight":
+      preflight(context, values);
+      if (values.version !== undefined) checkReleaseWarnings(context.workspace, versionFrom(values));
+      return;
     case "build": return build(context, values);
     case "finish": return finish(context, values);
     case "qa-start":
@@ -365,4 +381,4 @@ if (require.main === module) main().catch((error) => {
   process.exitCode = 1;
 });
 
-module.exports = { manifestVersion };
+module.exports = { manifestVersion, verifyRestGong };

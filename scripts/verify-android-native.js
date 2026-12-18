@@ -57,6 +57,7 @@ if (!mainApplication) {
 }
 
 const requiredNativeFiles = [
+  "events/LastrepViewEvent.kt",
   "gesture/WorkoutGestureReactEditText.kt",
   "gesture/WorkoutGestureTextInputManager.kt",
   "gesture/WorkoutGestureTextInputPackage.kt",
@@ -76,11 +77,9 @@ for (const rel of requiredNativeFiles) {
     fail(`Missing native file: ${full}`);
   } else {
     ok(`Native file present: ${rel}`);
-    if (rel.startsWith("timewheel/") || rel.startsWith("systembars/") || rel.startsWith("restalerts/")) {
-      const template = read(path.join(projectRoot, "native-overrides", "android-kotlin", rel));
-      const expected = template?.replaceAll("__PACKAGE__", packageName).replace(/\r\n/g, "\n");
-      if (read(full).replace(/\r\n/g, "\n") !== expected) fail(`Native override differs from its prebuild template: ${rel}`);
-    }
+    const template = read(path.join(projectRoot, "native-overrides", "android-kotlin", rel));
+    const expected = template?.replaceAll("__PACKAGE__", packageName).replace(/\r\n/g, "\n");
+    if (read(full).replace(/\r\n/g, "\n") !== expected) fail(`Native override differs from its prebuild template: ${rel}`);
   }
 }
 
@@ -100,6 +99,9 @@ for (const permission of ["POST_NOTIFICATIONS", "SCHEDULE_EXACT_ALARM", "WAKE_LO
 if (!/<receiver\b[^>]*android:name="\.restalerts\.RestAlertReceiver"[^>]*android:exported="false"/.test(stepsManifest ?? "")) fail("Rest alert receiver must be registered and non-exported");
 const restGong = path.join(projectRoot, "android", "app", "src", "main", "res", "raw", "rest_gong.wav");
 const originalGong = path.join(projectRoot, "assets", "sounds", "gong.wav");
+if (!read(path.join(javaBase, "restalerts/RestAlertsPackage.kt"))?.includes("R.raw.rest_gong")) {
+  fail("Use a direct raw resource reference so release shrinking retains the rest gong");
+}
 if (!fs.existsSync(restGong) || !fs.readFileSync(restGong).equals(fs.readFileSync(originalGong))) fail("Rest alert sound must match the bundled gong");
 
 try {
