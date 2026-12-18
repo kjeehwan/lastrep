@@ -6,6 +6,9 @@ This is the entry point for a new development thread, not a replacement for the
 code, design specification, or current task checkpoint. Status below is dated;
 inspect Git and relevant implementation before treating it as current.
 
+Use the [product backlog](product-backlog.md) for current priorities, deferred
+work and the next verification step. Update it when priorities or status change.
+
 ## Product Purpose
 
 Lastrep is a fitness logging and planning app focused on serious strength
