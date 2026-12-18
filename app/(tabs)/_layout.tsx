@@ -1,6 +1,8 @@
 import { notebookTabBarHeight, usesNotebookDesign } from "../../src/ui/notebook/navigationGeometry";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, usePathname } from "expo-router";
+import { BottomTabBar } from "expo-router/js-tabs";
+import { TabOfflineBanner } from "../../components/OfflineBanner";
 import { onAuthStateChanged } from "firebase/auth";
 import React, { useEffect, useRef } from "react";
 import { Text, TouchableOpacity, useWindowDimensions, type TouchableOpacityProps } from "react-native";
@@ -99,6 +101,7 @@ export default function TabsLayout() {
   return (
     <Tabs
       backBehavior="initialRoute"
+      tabBar={props => <><TabOfflineBanner /><BottomTabBar {...props} /></>}
       screenOptions={({ route }) => ({
         headerShown: false,
         lazy: false,

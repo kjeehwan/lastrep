@@ -16,7 +16,8 @@ export function draftWorkoutSummary(plan: { exerciseNames: string[]; exercises?:
   if (!plan) return "Choose a routine or build today's workout.";
   const exercises = plan.exercises?.length ?? plan.exerciseNames.length;
   const sets = plan.exercises?.reduce((total, exercise) => total + exercise.sets.length, 0);
-  return `${exercises} exercise${exercises === 1 ? "" : "s"}${sets == null ? "" : ` / ${sets} planned sets`}`;
+  const count = `${exercises} exercise${exercises === 1 ? "" : "s"}`;
+  return sets == null ? count : `${count} / ${sets} planned set${sets === 1 ? "" : "s"}`;
 }
 
 /** Match the existing homeInsights rolling windows rather than calendar weeks. */

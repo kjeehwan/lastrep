@@ -35,6 +35,8 @@ describe("notebook Home presentation", () => {
   });
   it("describes only actual draft exercises and sets, without inventing completion", () => {
     expect(draftWorkoutSummary(null)).toBe("Choose a routine or build today's workout.");
+    expect(draftWorkoutSummary({ exerciseNames: ["Row"], exercises: [{ sets: [{}] }] })).toBe("1 exercise / 1 planned set");
+    expect(draftWorkoutSummary({ exerciseNames: ["Row"], exercises: [{ sets: [] }] })).toBe("1 exercise / 0 planned sets");
     expect(draftWorkoutSummary({ exerciseNames: ["Bench Press"], exercises: [{ sets: [{}, {}, {}] }] })).toBe("1 exercise / 3 planned sets");
     expect(draftWorkoutSummary({ exerciseNames: ["Bench Press", "Treadmill"] })).toBe("2 exercises");
   });
