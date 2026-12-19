@@ -6,6 +6,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo
 import { StatusBar } from 'expo-status-bar';
 import { onAuthStateChanged } from 'firebase/auth';
 import { setRestAlertOwner } from '../src/workouts/workoutLog/restAlertsNative';
+import { useRestAlertNavigation } from '../src/workouts/workoutLog/useRestAlertNavigation';
 import { useEffect, useState } from 'react';
 import { WorkoutTabAppearance } from "../src/workouts/workoutLog/WorkoutTabAppearance";
 import { workoutPalette } from "../src/workouts/workoutLog/workoutAppearance";
@@ -61,6 +62,7 @@ export default function RootLayout() {
   return <AppThemeProvider><RootContent /></AppThemeProvider>;
 }
 function RootContent() {
+  useRestAlertNavigation();
   const colorScheme = useColorScheme();
   const pathname = usePathname();
   const [workoutEditorActive, setWorkoutEditorActive] = useState(false);

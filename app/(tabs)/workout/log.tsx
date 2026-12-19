@@ -65,6 +65,7 @@ import { useEventCallbacks } from "../../../src/hooks/useEventCallbacks";
 import { directResumeSlot, takeHomeResume } from "../../../src/workouts/workoutLog/homeDraftResume";
 import { useNow } from "../../../src/hooks/useNow";
 import { useRestAlerts } from "../../../src/workouts/workoutLog/useRestAlerts";
+import { matchesRestAlertExercise, takeRestAlertWorkout } from "../../../src/workouts/workoutLog/restAlertLink";
 import { currentPhaseWeek, phaseName } from "../../../src/profile/phaseState";
 import { safeParseDecisionOutput } from "../../../src/services/decision/decisionValidation";
 import { getDailyContextSummary,parseWorkoutDraftPlan } from "../../../src/services/decision/todayPlanContext";
@@ -355,6 +356,7 @@ export default function WorkoutLog() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const routerParams = useLocalSearchParams<{
     resumeHome?: string;
+    restAlert?: string;
     guideEntry?: string;
     sharedIntent?: string;
     showSharedRoutines?: string;
@@ -1453,7 +1455,7 @@ export default function WorkoutLog() {
   }, [restTimerByExercise]);
 
   const stopGong = useCallback(() => { gongPlayerRef.current?.pause(); }, []);
-  const restAlerts = useRestAlerts(activeUid, draftReadyUid === activeUid, restTimerByExercise, exercises, playGong, stopGong);
+  const restAlerts = useRestAlerts(activeUid, workoutSlot, draftReadyUid === activeUid, restTimerByExercise, exercises, playGong, stopGong);
   const { reconcileProgramCompletion } = useEventCallbacks({ reconcileProgramCompletion: () => {
     if (!activeUid || auth.currentUser?.uid !== activeUid || draftReadyUid !== activeUid || !draftHydratedRef.current || !programCompletion.workoutId || saving) return;
     setCompletedProgramWorkoutId(programCompletion.workoutId);
@@ -3192,7 +3194,35 @@ export default function WorkoutLog() {
   // Cache unchanged card JSX so navigation and background context updates don't rebuild every row.
   const exerciseCards = useWorkoutExerciseCards({ versionF2, targetsEditorOpen: appearance.open || !!targetsExercise || displayChoice?.uid === activeUid, exercises, exerciseUnits, getExerciseMode, distanceUnit, effortScale, previousExerciseSetsByName, findCatalogExercise, restTimerByExercise, replaceTarget, replaceSearch, replaceGroup, replacementOptions, replacementLimit, replacementPageKey, isTabletLayout, formatLastSetSummary, scrollNativeGesture, getExerciseZone, undoDeletedSet, cardActions, styles, colors, fontScale, editingSet, warmupTarget, cardioTimeTarget, cardioDistanceTarget, showCardioTimeModal, showCardioDistanceModal, setEditingSet, setReplacementPage });
 
-  const { returnFromStandaloneRoutine, cancelProgramRoutine, switchWorkoutPath, removeParkedDraft, openSavedDrafts } = useEventCallbacks({
+  const { returnFromStandaloneRoutine, cancelProgramRoutine, switchWorkoutPath, removeParkedDraft, openSavedDrafts, openRestAlertWorkout } = useEventCallbacks({
+  openRestAlertWorkout: async (token: string, uid: string) => {
+    const target = takeRestAlertWorkout(token, uid);
+    if (auth.currentUser?.uid !== uid) return;
+    const request = ++savedDraftPickerRequest.current;
+    const stillCurrent = () => auth.currentUser?.uid === uid && savedDraftPickerRequest.current === request;
+    setShowSavedDrafts(false);
+    if (target && draftHydratedRef.current && !saving) {
+      try {
+        // Keep the current editor's live timers and edits when the alert belongs to it.
+        if (target.slot === workoutSlot &&
+            !programCompletion.workoutId && matchesRestAlertExercise(workoutDraftPayload, target.exerciseId)) {
+          const checked = await annotateCompletedProgramDrafts(uid, { [workoutSlot]: workoutDraftPayload });
+          if (!stillCurrent()) return;
+          if (matchesRestAlertExercise(checked[workoutSlot], target.exerciseId)) {
+            setWorkoutView("editor");
+            return;
+          }
+        } else if (target.slot !== workoutSlot) {
+          await switchWorkoutPath(target.slot, {}, "editor", target.exerciseId);
+          return;
+        }
+      } catch {
+        // A stale alert or unreadable draft leaves its data alone.
+        if (auth.currentUser?.uid !== uid) return;
+      }
+    }
+    if (stillCurrent() && !saving) setWorkoutView("choices");
+  },
   openSavedDrafts: async (requestedSlot?: string) => {
     const uid=activeUid;if(!uid)return;
     const request=++savedDraftPickerRequest.current;
@@ -3259,18 +3289,21 @@ export default function WorkoutLog() {
       setProgramManagerRequest({programId:assignment.programId,token:guidanceNowMs});
     }catch{setUiFeedback("Couldn't restore your workout. Your drafts are preserved; try again.");}
   },
-  switchWorkoutPath: async (destination: string, seed: Record<string, unknown>, nextView: "choices" | "editor" = "editor") => {
+  switchWorkoutPath: async (destination: string, seed: Record<string, unknown>, nextView: "choices" | "editor" = "editor", restExerciseId?: string) => {
     const uid = auth.currentUser?.uid;
     if (!uid || uid !== activeUid || !draftHydratedRef.current) throw new Error("Wait for your workout draft to load.");
-    savedDraftPickerRequest.current++;
+    const request = ++savedDraftPickerRequest.current;
     draftHydratedRef.current = false;
+    let reloading = false;
     try {
       const key = `workout-draft-slots-v1:${uid}`;
       const slots = readDraftSlots(await AsyncStorage.getItem(key));
+      if (restExerciseId && !matchesRestAlertExercise(slots[destination], restExerciseId)) throw new Error("This draft is no longer available.");
       const result = switchDraftSlot(slots, workoutDraftPayload, destination, seed);
       if (!Array.isArray(result.draft.exercises)) throw new Error("This draft is no longer available.");
       const checked = await annotateCompletedProgramDrafts(uid, { [destination]: result.draft });
       if (checked[destination].completedProgramWorkoutId) throw new Error("This program workout is already finished. Open it from workout history instead.");
+      if (auth.currentUser?.uid !== uid || savedDraftPickerRequest.current !== request) return;
       // Park first: failure must never replace the only copy of an unfinished workout.
       await AsyncStorage.setItem(key, JSON.stringify(result.slots));
       await AsyncStorage.setItem(getDraftKey(uid), serializeDraftSlot(inWorkoutBuilder(workoutSlot) && destination === routineBuilderReturnSlot ? result.draft : refreshResumedWorkoutDate(result.draft, toLocalDateKey(new Date()))));
@@ -3279,8 +3312,14 @@ export default function WorkoutLog() {
       resetGuidance(); setAppliedGuidance(null); restAlerts.clear();
       pendingEditorUid.current = nextView === "editor" ? uid : null;
       if (nextView === "choices") setWorkoutView("choices");
+      reloading = true;
       setDraftReload(value => value + 1);
-    } catch (failure) { draftHydratedRef.current = true; throw failure; }
+    } catch (error) {
+      if (!restExerciseId) throw error;
+      if (auth.currentUser?.uid === uid && savedDraftPickerRequest.current === request) setWorkoutView("choices");
+    } finally {
+      if (!reloading && auth.currentUser?.uid === uid) draftHydratedRef.current = true;
+    }
   },
   removeParkedDraft: async (uid: string, slot: string) => {
     const key = `workout-draft-slots-v1:${uid}`;
@@ -3289,6 +3328,12 @@ export default function WorkoutLog() {
     if(auth.currentUser?.uid===uid)setParkedDraftSnapshot({uid,slots});
   }
   });
+  useEffect(() => {
+    const token = routerParams.restAlert;
+    if (!isFocused || !token || !activeUid || draftReadyUid !== activeUid) return;
+    router.setParams({ restAlert: "" });
+    void openRestAlertWorkout(token, activeUid);
+  }, [activeUid, draftReadyUid, isFocused, openRestAlertWorkout, router, routerParams.restAlert]);
   useEffect(() => {
     const token = routerParams.resumeHome;
     if (!isFocused || !token || !activeUid || activeUid !== draftReadyUid || auth.currentUser?.uid !== activeUid) return;

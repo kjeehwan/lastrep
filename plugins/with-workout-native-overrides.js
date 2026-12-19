@@ -91,6 +91,19 @@ module.exports = function withWorkoutNativeOverrides(config) {
       fs.copyFileSync(path.join(projectRoot, "assets", "sounds", "gong.wav"), gongTarget);
       fs.writeFileSync(mainApplicationPath, mainApp, "utf8");
 
+      const mainActivityPath = path.join(targetBase, "MainActivity.kt");
+      let mainActivity = fs.readFileSync(mainActivityPath, "utf8");
+      mainActivity = injectOnce(mainActivity, "import android.os.Bundle", `import android.content.Intent\nimport ${packageName}.restalerts.RestAlerts`);
+      mainActivity = injectOnce(mainActivity, "override fun onCreate(savedInstanceState: Bundle?) {", "    RestAlerts.rememberTap(intent)");
+      mainActivity = injectOnce(mainActivity, "class MainActivity : ReactActivity() {", [
+        "  override fun onNewIntent(intent: Intent) {",
+        "    RestAlerts.rememberTap(intent)",
+        "    super.onNewIntent(intent)",
+        "  }",
+        "",
+      ].join("\n"));
+      fs.writeFileSync(mainActivityPath, mainActivity, "utf8");
+
       const buildGradlePath = path.join(projectRoot, "android", "app", "build.gradle");
       if (!fs.existsSync(buildGradlePath)) {
         throw new Error(`build.gradle not found at ${buildGradlePath}`);

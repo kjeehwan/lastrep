@@ -4,8 +4,11 @@ Rest timers use a native Android AlarmManager alarm and notification, so their
 deadline does not depend on JavaScript running while another app is open or the
 screen is locked. The notification channel is silent. When rest sounds are
 enabled, Lastrep plays the bundled gong separately using media volume.
-The notification opens Workout when tapped. Lock-screen public
-content says only that rest finished; exercise names remain private.
+Tapping the notification requests the workout that started the timer. The link
+carries an opaque token. The app checks the signed-in account and the local
+draft after restoration, then resumes the workout with its saved edits and
+clocks. A stale alert opens the Workout menu for a signed-in user. Lock-screen
+public content says only that rest finished; exercise names remain private.
 
 Keep a direct R.raw.rest_gong reference in the player and its prebuild template.
 The v57 release lost the name-only resource during optimization even though
@@ -29,6 +32,18 @@ Force-stopping the app or rebooting can remove Android alarms. Reopening
 reconciles future timers; already missed timers do not replay a late gong.
 No continuous background service, background network work or full-screen
 notification is introduced.
+
+## December 19, 2026 Android 16 notification checks
+
+The Play v58 review reproduced the notification opening Home after an Android
+process restart. Lastrep Dev on Android 16 verified the fix with a disposable
+Treadmill draft and local Firebase. The notification opened the editor while
+the existing app process was alive and after Android ended the background
+process. The cold test ended the process during rest and again after the alarm
+receiver posted the notification, so tapping it had to start a fresh process.
+The workout clock continued. Android recorded one audio playback per expiry.
+An unmatched alert link opened the Workout menu with the draft still available.
+Repeat these checks on the next Play-installed build.
 
 ## December 18, 2026 phone checks
 

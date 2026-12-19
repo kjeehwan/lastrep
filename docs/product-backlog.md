@@ -2,12 +2,12 @@
 
 Last reviewed December 19, 2026
 
-**Next action** — Repeat production preflight on the final merged source
-and build v58 for closed testing.
-Keep v56 public while we verify
-the replacement. The v57 closed-test bundle is missing the native gong.
+**Next action** — Prepare the rest notification routing fix for closed testing.
+The fix passed warm and cold notification taps in the Android 16 development
+app. Repeat both checks on the Play-installed build. Keep v56 public and v58
+in closed testing while the replacement is verified.
 
-## 1. Prepare v58 for closed testing
+## 1. v58 closed-test baseline and rollout checks
 
 Play Console and EAS both reported 57 on December 18. Recheck before building.
 The order below reflects dependencies. A checked box covers only the stated

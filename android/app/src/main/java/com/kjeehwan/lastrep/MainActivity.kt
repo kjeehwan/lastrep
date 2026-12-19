@@ -3,6 +3,8 @@ import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build
 import android.os.Bundle
+import android.content.Intent
+import com.kjeehwan.lastrep.restalerts.RestAlerts
 
 import dev.matinzd.healthconnect.permissions.HealthConnectPermissionDelegate
 import com.facebook.react.ReactActivity
@@ -13,6 +15,7 @@ import expo.modules.ReactActivityDelegateWrapper
 
 class MainActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
+    RestAlerts.rememberTap(intent)
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.
@@ -22,6 +25,11 @@ class MainActivity : ReactActivity() {
     // @generated end expo-splashscreen
     HealthConnectPermissionDelegate.setPermissionDelegate(this)
     super.onCreate(null)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    RestAlerts.rememberTap(intent)
+    super.onNewIntent(intent)
   }
 
   /**
