@@ -94,7 +94,7 @@ An actual AAB build remains a separate user-authorized step.
    Load/verify the production environment, including Firebase, Google sign-in and
    RevenueCat. Local `.env.local` can override other dotenv files. Do not assume
    a dev environment is suitable for production.
-   For the v58 closed test only, load `EXPO_PUBLIC_WORKOUT_V58_PILOT` from
+   For the v58 and v59 closed tests, load `EXPO_PUBLIC_WORKOUT_V58_PILOT` from
    the ignored release environment. Reuse the existing pilot digest unchanged
    under the new flag. It is the lowercase hex SHA-1 digest of
    `workout-v57:` followed by the selected Firebase UID. This public value
