@@ -209,3 +209,9 @@ backend validation/guardrail changes are also included as source, not deployed.
 The approved browser studies remain design references rather than claims of
 production behavior. Temporary QA helpers, fixture accounts and runtime patch
 scripts are ignored local artifacts and are excluded from the commits.
+
+## December 19 program swap and draft recovery
+
+Move and Swap are available for upcoming days, so a rest day can remain the next pending day while the user arranges two later workouts. Confirming a change shows both dates and the resulting assignments. Continue program opens the current assignment. If the local draft belongs to a different routine, Lastrep keeps its edits in a separate workout draft. If a schedule change happens before save, the transaction keeps the scheduled day intact and offers to save the workout separately.
+
+Android 16 dev verification used local Firebase and synthetic data. Both swaps saved in sequence and Day 4 kept its original date. With the reported Dec 17 through Dec 20 schedule and an edited stale Day 3 draft, Continue program opened Anterior Legs on Dec 19 and preserved the Chest + Triceps edits separately. Program and calendar unit tests cover those dates. The Firestore emulator verifies that a stale save cannot change the schedule and that a separate save leaves it intact. Existing production history requires a separate review and repair.

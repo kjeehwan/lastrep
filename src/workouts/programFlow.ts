@@ -47,6 +47,13 @@ export function programDayLink(program:ProgramRecord,run:ProgramRun,ordinal:numb
 export function normalizeProgramLink(raw:any):ProgramLink|null {
  return raw&&typeof raw.programId==="string"&&typeof raw.runId==="string"&&Number.isSafeInteger(raw.ordinal)&&raw.ordinal>=0&&typeof raw.routineId==="string"&&typeof raw.scheduledDateKey==="string"?{programId:raw.programId,runId:raw.runId,ordinal:raw.ordinal,dayNumber:Number(raw.dayNumber)||1,routineId:raw.routineId,scheduledDateKey:raw.scheduledDateKey,title:typeof raw.title==="string"?raw.title:"Workout"}:null;
 }
+export function sameProgramAssignment(saved: ProgramLink | null, scheduled: ProgramLink | null) {
+ return !!saved && !!scheduled && saved.programId === scheduled.programId &&
+   saved.runId === scheduled.runId && saved.ordinal === scheduled.ordinal && saved.routineId === scheduled.routineId;
+}
+export class ProgramScheduleChangedError extends Error {
+ constructor() { super("This day’s assignment changed. Your workout draft is still saved. Use Continue program to open the current schedule."); }
+}
 export function resumeProgramRun(program:ProgramRecord,run:ProgramRun,today=dateKey()):ProgramRun {
  const cursor=currentProgramOrdinal(program,run,today),marks={...run.marks};
  // Freeze elapsed rest dates as schedule history, without inventing workout completions.
@@ -62,7 +69,9 @@ export function completeProgramOccurrence(program:ProgramRecord,run:ProgramRun,l
  if(link.programId!==program.id||link.runId!==run.id)throw new Error("Program day does not match this run.");
  const previous=run.marks[String(link.ordinal)];
  if(previous?.status==="completed")return run;
- const marks={...run.marks,[String(link.ordinal)]:{...previous,status:"completed" as const,completionDateVersion:1 as const,dateKey:link.scheduledDateKey,dayNumber:link.dayNumber,day:{type:"workout" as const,routineId:link.routineId,title:link.title},workoutId}};
+ const scheduled=programDayLink(program,run,link.ordinal);
+ if(!scheduled||!sameProgramAssignment(link,scheduled))throw new ProgramScheduleChangedError();
+ const marks={...run.marks,[String(link.ordinal)]:{...previous,status:"completed" as const,completionDateVersion:1 as const,dateKey:scheduled.scheduledDateKey,dayNumber:scheduled.dayNumber,day:{type:"workout" as const,routineId:scheduled.routineId,title:scheduled.title},workoutId}};
  return completedProgramCalendar(program,{...run,marks},{[String(link.ordinal)]:completedDate},today);
 }
 export type ProgramScheduleAction = "skip"|"shift"|"move"|"swap";

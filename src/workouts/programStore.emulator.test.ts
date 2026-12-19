@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, getDoc, getDocs, collection, setDoc, Timestamp } from "firebase/firestore";
 import { afterAll,beforeAll,beforeEach,describe,it,expect,vi } from "vitest";
-import { newProgramRun, programDayLink, type ProgramRecord } from "./programFlow";
+import { changeProgramSchedule, newProgramRun, programDayLink, type ProgramRecord } from "./programFlow";
 import { activateStoredProgram, deleteStoredProgram, reconcileStoredProgramCalendar, saveLinkedWorkout, saveProgram } from "./programStore";
 const harness = vi.hoisted(() => ({db:null as any,auth:{currentUser:{uid:"alice"} as {uid:string}|null}}));
 vi.mock("../config/firebaseConfig",()=>({get db(){return harness.db;},auth:harness.auth}));
@@ -55,6 +55,22 @@ describe.skipIf(!enabled)("program persistence",()=>{
   await saveProgram("alice",program);const run=newProgramRun(program,"run");await setDoc(doc(harness.db,"users","alice","workoutPrograms","p","runs","run"),run);
   await saveLinkedWorkout("alice","single",{title:"Chest",date:Timestamp.now()},null);
   expect((await getDoc(doc(harness.db,"users","alice","workoutPrograms","p","runs","run"))).data()?.cursor).toBe(0);
+ });
+ it("rejects a save after a swap changed its assignment and permits an explicit separate save", async () => {
+  const p = { ...program, days: [program.days[0], { type: "workout" as const, routineId: "legs", title: "Legs" }, program.days[1]] };
+  await saveProgram("alice", p);
+  const initial = newProgramRun(p, "run", "2026-12-17");
+  const stale = programDayLink(p, initial, 0)!;
+  const changed = changeProgramSchedule(p, initial, 0, "swap", 1, "2026-12-17");
+  const runRef = doc(harness.db, "users", "alice", "workoutPrograms", "p", "runs", "run");
+  await setDoc(runRef, changed);
+  const payload = { title: "Edited workout", date: Timestamp.fromDate(new Date("2026-12-17T12:00:00")), exercises: [] };
+  const workout = doc(harness.db, "users", "alice", "workouts", "stale");
+  await expect(saveLinkedWorkout("alice", "stale", payload, stale)).rejects.toThrow(/assignment changed/);
+  expect((await getDoc(workout)).exists()).toBe(false);
+  await saveLinkedWorkout("alice", "stale", payload, null);
+  expect((await getDoc(workout)).data()?.programLink).toBeNull();
+  expect((await getDoc(runRef)).data()).toEqual(changed);
  });
  it("restart archives the old run and deletion preserves routines and workouts",async()=>{
   await saveProgram("alice",program);await setDoc(doc(harness.db,"users","alice","workoutPrograms","p","runs","run"),newProgramRun(program,"run"));

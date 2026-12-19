@@ -62,6 +62,9 @@ export function WorkoutProgramPanel(props: Props) {
   const [scheduleAction, setScheduleAction] = useState<ProgramScheduleAction | null>(null);
   const now = useNow(60_000);
   const selectedOccurrence = draft && selectedRun ? programOccurrence(draft, selectedRun, selectedDay) : null;
+  const firstPendingDay = draft && selectedRun ? currentProgramOrdinal(draft, selectedRun) : null;
+  const isFirstPendingDay = selectedDay === firstPendingDay;
+  const canChangeSelectedDay = selectedOccurrence?.status === "pending" && firstPendingDay !== null && selectedDay >= firstPendingDay;
   const restDate = page === "schedule" && selectedOccurrence?.type === "rest" ? selectedOccurrence.dateKey : null;
   const restKey = `${props.uid}:${restDate}`;
   const [restWorkouts, setRestWorkouts] = useState<{ key: string; titles: string[]; failed: boolean } | null>(null);
@@ -121,7 +124,10 @@ export function WorkoutProgramPanel(props: Props) {
   </Pressable>;
   const continueProgram = async () => {
     const active = props.data.active ?? props.data.programs.find(item=>item.id===props.data.activeId);
-    const run = props.data.run ?? (active?.runId ? (await getDoc(runRef(props.uid,active.id,active.runId))).data() as ProgramRun | undefined : undefined);
+    const observed = props.data.run;
+    const updated = selectedRun && selectedRun.programId === active?.id && selectedRun.id === active?.runId &&
+      (selectedRun.revision ?? 0) > (observed?.revision ?? -1) ? selectedRun : null;
+    const run = updated ?? observed ?? (active?.runId ? (await getDoc(runRef(props.uid,active.id,active.runId))).data() as ProgramRun | undefined : undefined);
     if (!active || !run) throw new Error("The program schedule is still loading.");
     const ordinal = programContinueOrdinal(active, run, dateKey(new Date(now)));
     const occurrence = programOccurrence(active, run, ordinal);
@@ -167,10 +173,20 @@ export function WorkoutProgramPanel(props: Props) {
   };
   const schedule = async (action: ProgramScheduleAction, target?: number) => {
     if (!draft || !selectedRun) return;
-    const ordinal = currentProgramOrdinal(draft, selectedRun);
-    const next = changeProgramSchedule(draft, selectedRun, ordinal, action, target);
+    if (!canChangeSelectedDay || ((action === "skip" || action === "shift") && !isFirstPendingDay)) {
+      throw new Error("This day can no longer be changed. Reopen the schedule and try again.");
+    }
+    const next = changeProgramSchedule(draft, selectedRun, selectedDay, action, target);
     await updateProgramRun(props.uid, draft, selectedRun, next);
     setSelectedRun({ ...next, revision: (selectedRun.revision ?? 0) + 1 }); setScheduleAction(null); setPage(null);
+  };
+  const showSwapConfirmation = (action: "move" | "swap", target: NonNullable<typeof selectedOccurrence>) => {
+    if (!selectedOccurrence) return;
+    showAppDialog({
+      title: "Change schedule?",
+      message: `Day ${selectedOccurrence.dayNumber} (${programDateLabel(selectedOccurrence.dateKey)}) becomes ${target.title}. Day ${target.dayNumber} (${programDateLabel(target.dateKey)}) becomes ${selectedOccurrence.title}. Other days keep their dates.`,
+      buttons: [{ text: "Cancel", role: "cancel" }, { text: "Confirm", onPress: () => void execute(() => schedule(action, target.ordinal)) }],
+    });
   };
   const { active, run } = props.data;
   const ordinal = active && run ? programContinueOrdinal(active, run, dateKey(new Date(now))) : 0;
@@ -220,7 +236,7 @@ export function WorkoutProgramPanel(props: Props) {
     <WorkoutModalShell compactLandscape androidBehavior="padding" visible={page !== null} onRequestClose={close} backdropStyle={styles.overlay} cardStyle={styles.card}>
       <View style={styles.heading}><View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}><Text style={[styles.title, page === "schedule" && { flex: 0, flexShrink: 1 }]}>{page === "library" ? "My programs" : page === "assign" ? `Routine for Day ${selectedDay + 1}` : page === "edit" ? "Program" : page === "schedule" ? "Change schedule" : page === "schedule-help" ? "Schedule changes" : page === "resume" ? "Resume program" : page === "history" ? "Previous runs" : draft?.name}</Text>{page === "schedule" ? <NotebookInfoButton label="About schedule changes" onPress={() => setPage("schedule-help")} /> : null}</View><Pressable accessibilityLabel={page === "assign" ? "Back" : "Close"} hitSlop={12} onPress={close} disabled={busy}><Ionicons name={page === "assign" ? "arrow-back" : "close"} size={24} color={colors.ink} /></Pressable></View>
       {page === "schedule-help" ? <View style={{ gap: 16 }}>
-        <Text style={styles.muted}>Change your next pending day.</Text>
+        <Text style={styles.muted}>Move or swap an upcoming day. Skip and Tomorrow apply to the next pending day.</Text>
         <View>{[
           {label:"Skip",detail:"Leave this day in history as skipped.",Icon:SkipForward},
           {label:"Move",detail:"Exchange it with a future rest day.",Icon:CalendarArrowUp},
@@ -282,18 +298,22 @@ export function WorkoutProgramPanel(props: Props) {
         <Text style={styles.rowTitle}>Day {selectedOccurrence?.dayNumber} · {selectedOccurrence?.type === "rest" && selectedOccurrence.title === "Rest" ? "Rest day" : selectedOccurrence?.title}</Text>
         <Text style={styles.muted}>{programDateLabel(programOccurrence(draft, selectedRun, selectedDay).dateKey)}</Text>
         {selectedOccurrence?.status === "completed" ? <Text style={styles.muted}>Completed</Text> : null}
-        {selectedDay === currentProgramOrdinal(draft, selectedRun) ? <>
+        {canChangeSelectedDay ? <>
           <View style={styles.scheduleActions}>{([
             { action: "skip", label: "Skip", Icon: SkipForward },
             { action: "move", label: "Move", Icon: CalendarArrowUp },
             { action: "swap", label: "Swap", Icon: ArrowLeftRight },
             { action: "shift", label: "Tomorrow", Icon: CalendarClock },
-          ] as const).map(({ action, label, Icon }) => <Pressable key={action} accessibilityRole="button" accessibilityState={{ selected: scheduleAction === action, disabled: busy }} disabled={busy} onPress={() => setScheduleAction(action)} style={[styles.scheduleAction, scheduleAction === action && { backgroundColor: colors.subtle }]}>
+          ] as const).filter(({ action }) => isFirstPendingDay || action === "move" || action === "swap").map(({ action, label, Icon }) => <Pressable key={action} accessibilityRole="button" accessibilityState={{ selected: scheduleAction === action, disabled: busy }} disabled={busy} onPress={() => setScheduleAction(action)} style={[styles.scheduleAction, scheduleAction === action && { backgroundColor: colors.subtle }]}>
             <Icon size={22} strokeWidth={1.5} color={colors.ink} />
             <Text style={styles.scheduleLabel}>{label}</Text>
           </Pressable>)}</View>
           {scheduleAction === "skip" || scheduleAction === "shift" ? <>{<Text style={styles.muted}>{scheduleAction === "shift" ? "Move the pending day and all following days to start tomorrow." : "Skip this day without marking a workout complete."}</Text>}{button("Confirm change", () => void execute(() => schedule(scheduleAction)), "primary")}</> : null}
-          {scheduleAction === "move" || scheduleAction === "swap" ? Array.from({ length: draft.days.length - 1 }, (_,index) => currentProgramOrdinal(draft, selectedRun) + index + 1).filter(target => scheduleAction !== "move" || programOccurrence(draft, selectedRun, target).type === "rest").map(target => { const item = programOccurrence(draft, selectedRun, target); return row(`Day ${item.dayNumber} · ${item.title}`, programDateLabel(item.dateKey), () => showAppDialog({ title: "Change schedule?", message: `${scheduleAction === "move" ? "Move" : "Swap"} with Day ${item.dayNumber} on ${programDateLabel(item.dateKey)}. Other days keep their dates.`, buttons: [{ text: "Cancel", role: "cancel" }, { text: "Confirm", onPress: () => void execute(() => schedule(scheduleAction, target)) }] })); }) : null}
+          {scheduleAction === "move" || scheduleAction === "swap" ? Array.from(
+            { length: draft.days.length - 1 }, (_, index) => programOccurrence(draft, selectedRun, selectedDay + index + 1),
+          ).filter(item => item.status === "pending" && (scheduleAction !== "move" || item.type === "rest"))
+            .map(item => row(`Day ${item.dayNumber} · ${item.title}`, programDateLabel(item.dateKey),
+              () => showSwapConfirmation(scheduleAction, item), false, true, String(item.ordinal))) : null}
         </> : <>
           <Text style={styles.muted}>{selectedOccurrence && programDayDisplayStatus(selectedOccurrence) === "elapsed" ? "This rest day has passed. Your next unfinished workout stays pending." : selectedOccurrence?.status !== "pending" ? "This day is saved in your program history." : "An earlier day is still pending. Change that day first to keep your program in order."}</Text>
         </>}

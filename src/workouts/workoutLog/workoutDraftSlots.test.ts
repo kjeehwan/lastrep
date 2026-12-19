@@ -2,6 +2,27 @@ import { describe, it, expect } from "vitest";
 import { partitionDrafts, hasResumableWorkoutDraft, programDraftSlot, readDraftSlots, switchDraftSlot, refreshResumedWorkoutDate, serializeDraftSlot, workoutDraftContext, loadWorkoutDraftCache } from "./workoutDraftSlots";
 import type { ProgramRecord } from "../programFlow";
 describe("workout path drafts", () => {
+  const day3 = { programId: "split", runId: "run", ordinal: 2, dayNumber: 3, scheduledDateKey: "2026-12-19", routineId: "chest", title: "Chest + Triceps" };
+  it.each(["active", "parked"])("preserves a %s draft as a separate workout when its program assignment changes", location => {
+    const workoutSlot = programDraftSlot(day3.runId, day3.ordinal);
+    const original = { workoutSlot, programLink: day3, sessionTitle: day3.title, exercises: [{ sets: [{ reps: "8", done: true }] }], elapsedSeconds: 150, workoutSaveId: "old-save" };
+    const scheduled = { ...day3, routineId: "legs", title: "Anterior Legs" };
+    const seed = { programLink: scheduled, sessionTitle: scheduled.title, exercises: [{ sets: [] }] };
+    const result = switchDraftSlot(location === "parked" ? { [workoutSlot]: original } : {},
+      location === "active" ? original : { workoutSlot: "other", exercises: [] }, workoutSlot, seed, () => "session:recovered");
+    expect(result.draft).toEqual({ ...seed, workoutSlot });
+    expect(result.slots[workoutSlot]).toBeUndefined();
+    expect(result.slots["session:recovered"]).toEqual({ ...original, workoutSlot: "session:recovered", programLink: null, workoutSaveId: null });
+    expect(result.preservedDraft).toBe(true);
+  });
+  it("refreshes a matching draft’s program date without losing existing edits", () => {
+    const workoutSlot = programDraftSlot(day3.runId, day3.ordinal);
+    const draft = { workoutSlot, programLink: day3, exercises: [{ sets: [{ reps: "8", done: true }] }] };
+    const updated = { ...day3, scheduledDateKey: "2026-12-20" };
+    const result = switchDraftSlot({}, draft, workoutSlot, { programLink: updated, exercises: [] }, () => "session:unused");
+    expect(result.draft).toEqual({ ...draft, programLink: updated });
+    expect(result.slots["session:unused"]).toBeUndefined();
+  });
   it("keeps legacy and program drafts separate from unfinished routines", () => {
     const single = { exercises: [{}] };
     const builder = { exercises: [], routineBuilderMode: true, sessionTitle: "Push" };
