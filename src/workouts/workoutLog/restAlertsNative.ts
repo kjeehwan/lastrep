@@ -1,4 +1,5 @@
 import { NativeModules, Platform } from "react-native";
+import type { RestAlertWorkout } from "./restAlertLink";
 
 export type RestAlertsStatus = { notifications: boolean; exact: boolean; soundPolicy?: "media"; soundEnabled?: boolean; alertsEnabled?: boolean };
 type NativeRestAlerts = {
@@ -8,6 +9,9 @@ type NativeRestAlerts = {
   setAlertsEnabled?(owner: string, enabled: boolean): Promise<void>;
   sync(owner: string, entries: string): Promise<void>;
   start(owner: string, id: string, deadline: number, name: string): Promise<void>;
+  startForWorkout?(owner: string, id: string, deadline: number, name: string, slot: string): Promise<void>;
+  getWorkoutForTap?(token: string): Promise<RestAlertWorkout | null>;
+  takePendingTap?(): Promise<string | null>;
   cancel(owner: string, id: string): Promise<void>;
   clear(owner: string): Promise<void>;
   finish(owner: string, id: string, deadline: number): Promise<boolean>;

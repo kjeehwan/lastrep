@@ -19,10 +19,24 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.bridge.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 /** PendingIntent alarms survive JS suspension. A persisted deadline is consumed once. */
 object RestAlerts {
   const val CHANNEL = "workout-rest-media-v3"
+  private val pendingTap = AtomicReference<String?>(null)
+
+  // An existing Android task can receive onNewIntent before the JS runtime is ready.
+  fun rememberTap(intent: Intent?) {
+    val uri = intent?.data ?: return
+    if (intent.action != Intent.ACTION_VIEW || uri.host != "rest-finished" ||
+      (uri.scheme != "lastrep" && uri.scheme != "lastrep-dev")) return
+    val token = uri.pathSegments.singleOrNull() ?: return
+    if (token.length == 36) pendingTap.set(token)
+  }
+
+  fun takePendingTap(): String? = pendingTap.getAndSet(null)
   fun alertsEnabled(c: Context) = prefs(c).getBoolean("alertsEnabled", true)
   fun soundEnabled(c: Context) = prefs(c).getBoolean("gongEnabled", true)
   @Synchronized fun setSoundEnabled(c: Context, owner: String, enabled: Boolean) {
@@ -45,7 +59,7 @@ object RestAlerts {
       val record = all.getJSONObject(id)
       if (!record.optBoolean("fired")) {
         if (record.getLong("deadline") <= now) record.put("fired", true)
-        else incoming.put(JSONObject().put("id", id).put("name", record.optString("name")).put("deadline", record.getLong("deadline")))
+        else incoming.put(JSONObject().put("id", id).put("name", record.optString("name")).put("deadline", record.getLong("deadline")).put("slot", record.optString("slot")))
       }
     }
     // Expired muted timers are consumed, never replayed when alerts turn on.
@@ -63,11 +77,30 @@ object RestAlerts {
       .putExtra("owner", owner).putExtra("id", id)
     return PendingIntent.getBroadcast(c, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   }
-  private fun openApp(c: Context): PendingIntent {
+  private fun openApp(c: Context, tapToken: String? = null): PendingIntent {
     val scheme = if (c.packageName.endsWith(".dev")) "lastrep-dev" else "lastrep"
+    val path = if (tapToken == null) "workout/log" else "rest-finished/$tapToken"
     val intent = c.packageManager.getLaunchIntentForPackage(c.packageName)!!.setAction(Intent.ACTION_VIEW)
-      .setData(Uri.parse("$scheme://workout/log")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      .setData(Uri.parse("$scheme://$path")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     return PendingIntent.getActivity(c, 6201, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  }
+  @Synchronized fun workoutForTap(c: Context, token: String): WritableMap? {
+    if (token.isEmpty()) return null
+    val owner = prefs(c).getString("owner", "") ?: return null
+    if (owner.isEmpty()) return null
+    val all = records(c)
+    for (id in all.keys()) {
+      val record = all.getJSONObject(id)
+      if (record.optString("tapToken") != token || record.optBoolean("cancelled")) continue
+      val slot = record.optString("slot")
+      if (slot.isEmpty()) return null
+      return Arguments.createMap().apply {
+        putString("uid", owner)
+        putString("slot", slot)
+        putString("exerciseId", id)
+      }
+    }
+    return null
   }
   fun channel(c: Context) {
     val notifications = manager(c)
@@ -122,12 +155,15 @@ object RestAlerts {
     // Never replay a missed timer when reopening a force-stopped app.
     if (!fromAlarm && System.currentTimeMillis() - deadline > 2000) return true
     if (!alertsEnabled(c) || !notificationsAllowed(c)) return true
+    val tapToken = UUID.randomUUID().toString()
+    record.put("tapToken", tapToken)
+    save(c, all)
     val public = Notification.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
       .setContentTitle("Rest finished").setContentText("Your next set is ready.").build()
     val notification = Notification.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
       .setContentTitle("Rest finished").setContentText(record.optString("name", "Your next set is ready."))
       .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(public)
-      .setContentIntent(openApp(c)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(120000).build()
+      .setContentIntent(openApp(c, tapToken)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(120000).build()
     manager(c).notify(notificationId(id), 6201, notification)
     if (soundEnabled(c)) {
       playing = true
@@ -148,7 +184,8 @@ object RestAlerts {
         val deadline = record.getLong("deadline")
         if (deadline <= System.currentTimeMillis()) {
           finish(c, owner, id, deadline, false)
-          all.put(id, record.put("fired", true))
+          // finish may also have persisted a notification tap token.
+          all.put(id, records(c).optJSONObject(id) ?: record.put("fired", true))
         } else { cancel(c, owner, id); all.remove(id) }
       }
     }
@@ -163,7 +200,8 @@ object RestAlerts {
       if (!ready && enabled) { if (old != null) cancel(c, owner, id); all.remove(id); continue }
       if (deadline <= System.currentTimeMillis()) continue
       cancel(c, owner, id)
-      val record = JSONObject().put("deadline", deadline).put("name", entry.optString("name", "Your next set is ready.")).put("fired", false)
+      val record = JSONObject().put("deadline", deadline).put("name", entry.optString("name", "Your next set is ready."))
+        .put("slot", entry.optString("slot")).put("fired", false)
       all.put(id, record)
       // Persist before registering so a very short alarm cannot beat its record.
       save(c, all)
@@ -182,16 +220,16 @@ object RestAlerts {
     if (owner == null || id == null || record == null) { finished(); return }
     finish(c, owner, id, record.optLong("deadline"), true, finished)
   }
-  @Synchronized fun start(c: Context, owner: String, id: String, deadline: Long, name: String) {
+  @Synchronized fun start(c: Context, owner: String, id: String, deadline: Long, name: String, slot: String = "") {
     if (prefs(c).getString("owner", "") != owner) return
     val all = records(c)
     if (all.optJSONObject(id)?.optBoolean("cancelled") == true) { all.remove(id); save(c, all) }
     val incoming = JSONArray()
     all.keys().forEach { key ->
       val record = all.getJSONObject(key)
-      if (key != id && !record.optBoolean("fired") && record.optLong("deadline") > System.currentTimeMillis()) incoming.put(JSONObject().put("id", key).put("name", record.optString("name")).put("deadline", record.optLong("deadline")))
+      if (key != id && !record.optBoolean("fired") && record.optLong("deadline") > System.currentTimeMillis()) incoming.put(JSONObject().put("id", key).put("name", record.optString("name")).put("deadline", record.optLong("deadline")).put("slot", record.optString("slot")))
     }
-    incoming.put(JSONObject().put("id", id).put("name", name).put("deadline", deadline))
+    incoming.put(JSONObject().put("id", id).put("name", name).put("deadline", deadline).put("slot", slot))
     sync(c, owner, incoming)
   }
   @Synchronized fun cancelOne(c: Context, owner: String, id: String) {
@@ -268,6 +306,15 @@ class RestAlertsModule(private val context: ReactApplicationContext) : ReactCont
   @ReactMethod fun setAlertsEnabled(owner: String, enabled: Boolean, promise: Promise) { try { RestAlerts.setAlertsEnabled(context, owner, enabled); promise.resolve(null) } catch (e: Exception) { promise.reject("REST_ALERTS", e) } }
   @ReactMethod fun sync(owner: String, entries: String, promise: Promise) { try { RestAlerts.sync(context, owner, JSONArray(entries)); promise.resolve(null) } catch (e: Exception) { promise.reject("REST_ALERTS", e) } }
   @ReactMethod fun start(owner: String, id: String, deadline: Double, name: String, promise: Promise) { try { RestAlerts.start(context, owner, id, deadline.toLong(), name); promise.resolve(null) } catch (e: Exception) { promise.reject("REST_ALERTS", e) } }
+  @ReactMethod fun startForWorkout(owner: String, id: String, deadline: Double, name: String, slot: String, promise: Promise) {
+    try { RestAlerts.start(context, owner, id, deadline.toLong(), name, slot); promise.resolve(null) }
+    catch (e: Exception) { promise.reject("REST_ALERTS", e) }
+  }
+  @ReactMethod fun getWorkoutForTap(token: String, promise: Promise) {
+    try { promise.resolve(RestAlerts.workoutForTap(context, token)) }
+    catch (e: Exception) { promise.reject("REST_ALERTS", e) }
+  }
+  @ReactMethod fun takePendingTap(promise: Promise) { promise.resolve(RestAlerts.takePendingTap()) }
   @ReactMethod fun cancel(owner: String, id: String, promise: Promise) { try { RestAlerts.cancelOne(context, owner, id); promise.resolve(null) } catch (e: Exception) { promise.reject("REST_ALERTS", e) } }
   @ReactMethod fun clear(owner: String, promise: Promise) { try { RestAlerts.clear(context, owner); promise.resolve(null) } catch (e: Exception) { promise.reject("REST_ALERTS", e) } }
   @ReactMethod fun finish(owner: String, id: String, deadline: Double, promise: Promise) { try { promise.resolve(RestAlerts.finish(context, owner, id, deadline.toLong(), false)) } catch (e: Exception) { promise.reject("REST_ALERTS", e) } }

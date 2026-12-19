@@ -38,6 +38,12 @@ const packagePath = packageName.split(".").join(path.sep);
 const javaBase = path.join(projectRoot, "android", "app", "src", "main", "java", packagePath);
 const mainApplicationPath = path.join(javaBase, "MainApplication.kt");
 const mainApplication = read(mainApplicationPath);
+const mainActivity = read(path.join(javaBase, "MainActivity.kt"));
+for (const lifecycle of ["onCreate", "onNewIntent"]) {
+  if (!new RegExp(`override fun ${lifecycle}\\([^\\n]+\\{\\s+RestAlerts\\.rememberTap\\(intent\\)`).test(mainActivity ?? "")) {
+    fail(`MainActivity must capture the rest alert tap before ${lifecycle} delegates to React Native`);
+  }
+}
 
 if (!mainApplication) {
   fail(`Missing MainApplication.kt at ${mainApplicationPath}`);

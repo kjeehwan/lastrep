@@ -39,10 +39,10 @@ export async function requestRestAlertPermissions(force = false) {
   return result;
 }
 
-export function useRestAlerts(uid: string | null, hydrated: boolean, clocks: Record<string, RestClock>, exercises: { id: string; name: string }[], playGong: () => Promise<void>, stopGong: () => void) {
+export function useRestAlerts(uid: string | null, slot: string, hydrated: boolean, clocks: Record<string, RestClock>, exercises: { id: string; name: string }[], playGong: () => Promise<void>, stopGong: () => void) {
   const [status, setStatus] = useState<RestAlertsStatus>({ exact: false, notifications: false });
   const [statusUid, setStatusUid] = useState<string | null>(null);
-  const entries = JSON.stringify(restAlertsPlan(clocks, exercises));
+  const entries = JSON.stringify(restAlertsPlan(clocks, exercises).map(entry => ({ ...entry, slot })));
   const alive = useRef(true);
   const revision = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -96,7 +96,11 @@ export function useRestAlerts(uid: string | null, hydrated: boolean, clocks: Rec
   }, [uid, playGong]);
   const start = (id: string, name: string, deadline: number | undefined) => {
     revision.current += 1;
-    if (uid && auth.currentUser?.uid === uid && deadline != null) void restAlertsNative?.start?.(uid, id, deadline, name).catch(() => console.warn("Could not start rest alert"));
+    if (!uid || auth.currentUser?.uid !== uid || deadline == null || !restAlertsNative) return;
+    const scheduled = restAlertsNative.startForWorkout
+      ? restAlertsNative.startForWorkout(uid, id, deadline, name, slot)
+      : restAlertsNative.start(uid, id, deadline, name);
+    void scheduled.catch(() => console.warn("Could not start rest alert"));
   };
   const cancel = (id: string) => {
     revision.current += 1;
