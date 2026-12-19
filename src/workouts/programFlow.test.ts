@@ -1,5 +1,6 @@
 import { describe,it,expect } from "vitest";
 import { programSetupError, programContinueOrdinal,programDayDisplayStatus,completedProgramCalendar,emptyProgramDays,newProgramRun,programOccurrence,currentProgramOrdinal,resumeProgramRun,completeProgramOccurrence,programDayLink,changeProgramSchedule,sortPrograms,type ProgramRecord } from "./programFlow";
+import { programCalendarEntry } from "./programCalendar";
 const program:ProgramRecord={id:"program",name:"Seven days",status:"saved",runId:"run",updatedAt:0,days:emptyProgramDays().map((d,i)=>i===2||i===6?{...d,type:"rest",title:"Rest"}:{type:"workout",title:"Same name",routineId:`routine-${i}`})};
 it("revalidates the current assignment after an incomplete start attempt", () => {
   const days = emptyProgramDays(2);
@@ -11,6 +12,28 @@ it("revalidates the current assignment after an incomplete start attempt", () =>
 });
 
 describe("explicit program occurrence identity",()=>{
+ it("keeps the three calendar dates and rejects a draft from between two swaps", () => {
+  let run = newProgramRun(program, "run", "2026-12-17");
+  run = changeProgramSchedule(program, run, 0, "swap", 2, "2026-12-17");
+  const stale = programDayLink(program, run, 2)!;
+  run = changeProgramSchedule(program, run, 1, "swap", 2, "2026-12-17");
+  expect(programContinueOrdinal(program, run, "2026-12-18")).toBe(1);
+  run = completeProgramOccurrence(program, run, programDayLink(program, run, 1)!, "chest", "2026-12-18");
+  expect(programContinueOrdinal(program, run, "2026-12-19")).toBe(2);
+  expect(() => completeProgramOccurrence(program, run, stale, "legs", "2026-12-19")).toThrow(/assignment changed/);
+  run = completeProgramOccurrence(program, run, programDayLink(program, run, 2)!, "legs", "2026-12-19");
+  expect(programCalendarEntry(program, run, "2026-12-17")).toMatchObject({ dayNumber: 1, type: "rest" });
+  expect(programCalendarEntry(program, run, "2026-12-18")).toMatchObject({ dayNumber: 2, routineId: "routine-0", workoutId: "chest" });
+  expect(programCalendarEntry(program, run, "2026-12-19")).toMatchObject({ dayNumber: 3, routineId: "routine-1", workoutId: "legs" });
+  expect(programCalendarEntry(program, run, "2026-12-20")).toMatchObject({ dayNumber: 4, routineId: "routine-3" });
+ });
+ it("uses the current scheduled date for a matching draft after a shift", () => {
+  const original = newProgramRun(program, "run", "2026-12-17");
+  const oldLink = programDayLink(program, original, 0)!;
+  const shifted = changeProgramSchedule(program, original, 0, "shift", undefined, "2026-12-17");
+  const next = completeProgramOccurrence(program, shifted, oldLink, "chest", "2026-12-18");
+  expect(programOccurrence(program, next, 1).dateKey).toBe("2026-12-19");
+ });
  it("dates late completions by the saved workout and keeps the following rest day",()=>{
   let run=newProgramRun(program,"run","2026-11-04");
   run=completeProgramOccurrence(program,run,programDayLink(program,run,0)!,"chest","2026-11-05");

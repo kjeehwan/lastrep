@@ -14,7 +14,7 @@ import { normalizeProgressionPreferences } from "../../../src/workouts/performan
 import { WorkoutProgramPanel } from "../../../src/workouts/WorkoutProgramPanel";
 import { useAssistantDraftAvailability, watchAssistantDraft } from "../../../src/workouts/assistantDraftReview";
 import { useWorkoutPrograms } from "../../../src/workouts/useWorkoutPrograms";
-import { programContinueOrdinal, programOccurrence, dateKey as programDateKey, normalizeProgramLink, type ProgramLink, type ProgramRecord } from "../../../src/workouts/programFlow";
+import { programContinueOrdinal, programOccurrence, dateKey as programDateKey, normalizeProgramLink, ProgramScheduleChangedError, type ProgramLink, type ProgramRecord } from "../../../src/workouts/programFlow";
 import { saveLinkedWorkout, saveProgram } from "../../../src/workouts/programStore";
 import { programRoutineDraft } from "../../../src/workouts/workoutLog/programRoutineDraft";
 import { partitionDrafts, inWorkoutBuilder, hasResumableWorkoutDraft, readDraftSlots, switchDraftSlot, programDraftSlot, serializeDraftSlot, refreshResumedWorkoutDate, workoutDraftContext, loadWorkoutDraftCache, type DraftSlots } from "../../../src/workouts/workoutLog/workoutDraftSlots";
@@ -77,7 +77,7 @@ import { sharingPlanToExercises,workoutToSharingPlan } from "../../../src/sharin
 import { SharingInboxButton,useSharing } from "../../../src/sharing/SharingProvider";
 import type { Decision,LastResultPayload } from "../../../src/types/decision";
 import { AdaptiveModalCard } from "../../../src/ui/AdaptiveModalCard";
-import { showAppAlert,showAppDialog } from "../../../src/ui/appDialog";
+import { confirmAppDialog, showAppAlert,showAppDialog } from "../../../src/ui/appDialog";
 import { KeyboardAwareModalFrame } from "../../../src/ui/KeyboardAwareModalFrame";
 import { NotebookPalette, useNotebook } from "../../../src/ui/notebook/Notebook";
 import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
@@ -2404,7 +2404,18 @@ export default function WorkoutLog() {
       const saveId = workoutSaveIdRef.current ?? doc(collection(db, "users", user.uid, "workouts")).id;
       workoutSaveIdRef.current = saveId; setWorkoutSaveId(saveId);
       await AsyncStorage.setItem(getDraftKey(user.uid), serializeWorkoutDraft({ ...workoutDraftPayload, workoutSaveId: saveId }));
-      await saveLinkedWorkout(user.uid, saveId, payload, programLink);
+      try {
+        await saveLinkedWorkout(user.uid, saveId, payload, programLink);
+      } catch (error) {
+        if (!(error instanceof ProgramScheduleChangedError)) throw error;
+        const saveSeparately = await confirmAppDialog(
+          "Program schedule changed",
+          "This workout’s original assignment changed. You can save what you logged as a separate workout and leave the program schedule as it is.",
+          "Save separately",
+        );
+        if (!saveSeparately || auth.currentUser?.uid !== user.uid) return;
+        await saveLinkedWorkout(user.uid, saveId, payload, null);
+      }
       appGuide?.event("workout-saved");
       await removeParkedDraft(user.uid, workoutSlot);
       setProgramLink(null); setCompletedProgramWorkoutId(null); setDeloadBackup(null); setWorkoutSaveId(null); workoutSaveIdRef.current = null; setWorkoutSlot(freshSessionSlot());
@@ -3299,7 +3310,7 @@ export default function WorkoutLog() {
       const key = `workout-draft-slots-v1:${uid}`;
       const slots = readDraftSlots(await AsyncStorage.getItem(key));
       if (restExerciseId && !matchesRestAlertExercise(slots[destination], restExerciseId)) throw new Error("This draft is no longer available.");
-      const result = switchDraftSlot(slots, workoutDraftPayload, destination, seed);
+      const result = switchDraftSlot(slots, workoutDraftPayload, destination, seed, freshSessionSlot);
       if (!Array.isArray(result.draft.exercises)) throw new Error("This draft is no longer available.");
       const checked = await annotateCompletedProgramDrafts(uid, { [destination]: result.draft });
       if (checked[destination].completedProgramWorkoutId) throw new Error("This program workout is already finished. Open it from workout history instead.");
@@ -3309,6 +3320,7 @@ export default function WorkoutLog() {
       await AsyncStorage.setItem(getDraftKey(uid), serializeDraftSlot(inWorkoutBuilder(workoutSlot) && destination === routineBuilderReturnSlot ? result.draft : refreshResumedWorkoutDate(result.draft, toLocalDateKey(new Date()))));
       if (auth.currentUser?.uid !== uid) return;
       setParkedDraftSnapshot({uid,slots:result.slots});
+      if (result.preservedDraft) setUiFeedback("The previous draft is saved separately under Resume workout.");
       resetGuidance(); setAppliedGuidance(null); restAlerts.clear();
       pendingEditorUid.current = nextView === "editor" ? uid : null;
       if (nextView === "choices") setWorkoutView("choices");

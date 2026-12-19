@@ -1,7 +1,7 @@
 import { collection,doc,getDocs,runTransaction,writeBatch,Timestamp } from "firebase/firestore";
 import { auth,db } from "../config/firebaseConfig";
 import { normalizeProgram } from "./program";
-import { completedProgramCalendar,completeProgramOccurrence,dateKey,newProgramRun,normalizeProgramLink,normalizeProgramRecord,programOccurrence,programSetupError,resumeProgramRun,type ProgramRecord,type ProgramRun,type ProgramLink } from "./programFlow";
+import { completedProgramCalendar,completeProgramOccurrence,dateKey,newProgramRun,normalizeProgramLink,normalizeProgramRecord,programDayLink,programOccurrence,programSetupError,resumeProgramRun,type ProgramRecord,type ProgramRun,type ProgramLink } from "./programFlow";
 const owner=(uid:string)=>{if(auth.currentUser?.uid!==uid)throw new Error("Your account changed. Reopen Workout.");};
 export const programRef=(uid:string,id:string)=>doc(db,"users",uid,"workoutPrograms",id);
 export const runRef=(uid:string,programId:string,runId:string)=>doc(programRef(uid,programId),"runs",runId);
@@ -43,17 +43,16 @@ export async function saveLinkedWorkout(uid:string,workoutId:string,payload:Reco
   const rSnap=link&&pSnap?.exists()&&!pSnap.data()?.deleting?await tx.get(runRef(uid,link.programId,link.runId)):null;
   const occurrence=link&&rSnap?.exists()?await tx.get(doc(rSnap.ref,"occurrences",String(link.ordinal))):null;owner(uid);
     if (link && (occurrence?.data()?.status === "completed" || rSnap?.data()?.marks?.[String(link.ordinal)]?.status === "completed")) throw new Error("This program workout is already finished. Open it from workout history instead.");
-  tx.set(workout,cleanProgramWrite({...payload,programLink:link}));
   if(link&&pSnap?.exists()&&rSnap?.exists()){
    const p=normalizeProgramRecord(link.programId,pSnap.data())!,run=rSnap.data() as ProgramRun;
-   if(occurrence?.data()?.status==="completed")return;
    const savedDate=payload.date instanceof Timestamp?dateKey(payload.date.toDate()):dateKey();
    const next=completeProgramOccurrence(p,run,link,workoutId,dateKey(),savedDate);
+   tx.set(workout,cleanProgramWrite({...payload,programLink:programDayLink(p,run,link.ordinal)}));
    tx.set(doc(rSnap.ref,"occurrences",String(link.ordinal)),{...programOccurrence(p,next,link.ordinal),completedAt:Date.now(),workoutId},{merge:true});
    // Older completed occurrences live in their own documents, keeping the current run small.
    next.marks=Object.fromEntries(Object.entries(next.marks).filter(([key])=>Number(key)>=next.cursor-p.days.length*2));
    tx.set(rSnap.ref,{...next,revision:(run.revision??0)+1});
-  }
+  } else tx.set(workout,cleanProgramWrite({...payload,programLink:link}));
  });
 }
 /** Bounded, one-time repair using only explicitly linked completed workouts. */

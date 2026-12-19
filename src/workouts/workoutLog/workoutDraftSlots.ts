@@ -1,5 +1,5 @@
 /** Account-scoped parked drafts. A path switch saves its source before replacing the editor. */
-import { normalizeProgramLink, type ProgramRecord } from "../programFlow";
+import { normalizeProgramLink, sameProgramAssignment, type ProgramRecord } from "../programFlow";
 export type DraftSlots = Record<string, Record<string, unknown>>;
 export function partitionDrafts(slots: DraftSlots) {
   const workouts: DraftSlots = {};
@@ -40,13 +40,31 @@ export function readDraftSlots(raw: string | null): DraftSlots {
 }
 export const inWorkoutBuilder = (slot: string) => slot.startsWith("builder:workout:");
 
-export function switchDraftSlot(slots: DraftSlots, source: Record<string, unknown>, destination: string, seed: Record<string, unknown>) {
+export function switchDraftSlot(
+  slots: DraftSlots, source: Record<string, unknown>, destination: string,
+  seed: Record<string, unknown>, newStandaloneSlot?: () => string,
+): { slots: DraftSlots; draft: Record<string, unknown>; preservedDraft?: boolean } {
   const sourceSlot = typeof source.workoutSlot === "string" ? source.workoutSlot : "single";
   const next = { ...slots };
   // Returning from a nested builder also restores a title-only or timer-only editor.
   if (hasResumableWorkoutDraft(source) || inWorkoutBuilder(destination)) next[sourceSlot] = source;
   else delete next[sourceSlot];
-  return { slots: next, draft: next[destination] ?? { ...seed, workoutSlot: destination } };
+  const existing = next[destination];
+  const scheduled = normalizeProgramLink(seed.programLink);
+  if (existing && scheduled && newStandaloneSlot) {
+    const saved = normalizeProgramLink(existing.programLink);
+    if (sameProgramAssignment(saved, scheduled)) {
+      return { slots: next, draft: { ...existing, programLink: scheduled } };
+    }
+    // The schedule owns the program slot. Keep the previous workout available separately.
+    const standaloneSlot = newStandaloneSlot();
+    delete next[destination];
+    next[standaloneSlot] = {
+      ...existing, workoutSlot: standaloneSlot, programLink: null, workoutSaveId: null,
+    };
+    return { slots: next, draft: { ...seed, workoutSlot: destination }, preservedDraft: true };
+  }
+  return { slots: next, draft: existing ?? { ...seed, workoutSlot: destination } };
 }
 
 /** Opening an untouched routine builder does not make it a resumable draft. */
