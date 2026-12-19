@@ -7,17 +7,19 @@ const exercise = (id: string, done: boolean[]) => ({
 });
 
 describe("workout appearance", () => {
-  it("limits the opt-in switch to the original pilot account in the v58 production package", () => {
-    const app = "com.kjeehwan.lastrep", project = "lastrep-ebac5";
-    const fixture = "027a48c8a8727885a0aa7936d0d7e668b683c423";
-    expect(isWorkoutPilot("fixture", app, project, "58", fixture)).toBe(true);
-    expect(isWorkoutPilot("other", app, project, "58", fixture)).toBe(false);
-    expect(isWorkoutPilot("fixture", app, project, "58", undefined)).toBe(false);
-    for (const build of [null, "57", "59"]) {
+  const app = "com.kjeehwan.lastrep", project = "lastrep-ebac5";
+  const fixture = "027a48c8a8727885a0aa7936d0d7e668b683c423";
+  it.each(["58", "59"])("limits the switch to the original pilot account on build %s", build => {
+    expect(isWorkoutPilot("fixture", app, project, build, fixture)).toBe(true);
+    expect(isWorkoutPilot("other", app, project, build, fixture)).toBe(false);
+    expect(isWorkoutPilot("fixture", app, project, build, undefined)).toBe(false);
+    expect(isWorkoutPilot("fixture", app, "demo-other", build, fixture)).toBe(false);
+    expect(isWorkoutPilot("fixture", app + ".dev", project, build, fixture)).toBe(false);
+  });
+  it("keeps the pilot switch hidden on other builds", () => {
+    for (const build of [null, "57", "60"]) {
       expect(isWorkoutPilot("fixture", app, project, build, fixture)).toBe(false);
     }
-    expect(isWorkoutPilot("fixture", app, "demo-other", "58", fixture)).toBe(false);
-    expect(isWorkoutPilot("fixture", app + ".dev", project, "58", fixture)).toBe(false);
   });
   it("keeps Current by default and carries an existing opt-in forward to F3", () => {
     for (const choice of [null, "current", "unknown"]) expect(prefersWorkoutPilot(choice)).toBe(false);
