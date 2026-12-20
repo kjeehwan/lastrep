@@ -35,7 +35,7 @@ export function nextWorkoutSet(exercises: Exercise[], editing: string | null) {
 export function isWorkoutPilot(uid: string, app: string | null, project: string | undefined,
   build: string | null, fingerprint: string | undefined) {
   if (!uid || app !== "com.kjeehwan.lastrep" || project !== "lastrep-ebac5" ||
-      (build !== "58" && build !== "59") || !fingerprint) return false;
+      (build !== "58" && build !== "59" && build !== "60") || !fingerprint) return false;
   const hash = new Sha1();
   // Keep the original pilot identity stable. The build check above limits each release.
   hash.update("workout-v57:" + uid);

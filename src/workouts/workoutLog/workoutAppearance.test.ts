@@ -9,7 +9,7 @@ const exercise = (id: string, done: boolean[]) => ({
 describe("workout appearance", () => {
   const app = "com.kjeehwan.lastrep", project = "lastrep-ebac5";
   const fixture = "027a48c8a8727885a0aa7936d0d7e668b683c423";
-  it.each(["58", "59"])("limits the switch to the original pilot account on build %s", build => {
+  it.each(["58", "59", "60"])("limits the switch to the original pilot account on build %s", build => {
     expect(isWorkoutPilot("fixture", app, project, build, fixture)).toBe(true);
     expect(isWorkoutPilot("other", app, project, build, fixture)).toBe(false);
     expect(isWorkoutPilot("fixture", app, project, build, undefined)).toBe(false);
@@ -17,7 +17,7 @@ describe("workout appearance", () => {
     expect(isWorkoutPilot("fixture", app + ".dev", project, build, fixture)).toBe(false);
   });
   it("keeps the pilot switch hidden on other builds", () => {
-    for (const build of [null, "57", "60"]) {
+    for (const build of [null, "57", "61"]) {
       expect(isWorkoutPilot("fixture", app, project, build, fixture)).toBe(false);
     }
   });
