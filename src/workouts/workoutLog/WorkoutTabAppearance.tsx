@@ -1,13 +1,17 @@
-import { createContext, useContext, useLayoutEffect } from "react";
+import { applicationId, nativeBuildVersion } from "expo-application";
+import { onAuthStateChanged, type Auth } from "firebase/auth";
+import { useEffect, useState } from "react";
+import { isWorkoutPilot } from "./workoutAppearance";
 
-// The tab navigator owns the bar. Only the focused workout editor requests its palette.
-export const WorkoutTabAppearance = createContext<(active: boolean) => void>(() => {});
-
-export function useWorkoutTabAppearance(active: boolean) {
-  const setActive = useContext(WorkoutTabAppearance);
-  useLayoutEffect(() => {
-    if (!active) return;
-    setActive(true);
-    return () => setActive(false);
-  }, [active, setActive]);
+export function useWorkoutPilot(auth: Auth) {
+  const [uid, setUid] = useState(auth.currentUser?.uid ?? null);
+  useEffect(() => onAuthStateChanged(auth, user => setUid(user?.uid ?? null)), [auth]);
+  if (!uid || auth.currentUser?.uid !== uid) return false;
+  const project = auth.app.options.projectId;
+  if (__DEV__) {
+    return applicationId === "com.kjeehwan.lastrep.dev"
+      && project?.startsWith("demo-") === true && !!auth.emulatorConfig;
+  }
+  return !auth.emulatorConfig && isWorkoutPilot(uid, applicationId, project,
+    nativeBuildVersion, process.env.EXPO_PUBLIC_WORKOUT_V58_PILOT);
 }

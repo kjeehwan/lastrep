@@ -1,13 +1,10 @@
 import { NotebookTextInput } from "../../../src/ui/notebook/NotebookTextInput";
 import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
-import { workoutAppearanceKey } from "../../../src/workouts/workoutLog/WorkoutAppearanceControls";
-import { useWorkoutTabAppearance } from "../../../src/workouts/workoutLog/WorkoutTabAppearance";
-import { workoutPalette } from "../../../src/workouts/workoutLog/workoutAppearance";
 import { NotebookPalette, useNotebook, notebookSheet } from "../../../src/ui/notebook/Notebook";
 import { type NotebookColors } from "../../../src/ui/notebook/tokens";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -35,18 +32,14 @@ import { indexExerciseSearch, searchExerciseIndex } from "../../../src/workouts/
 const FAVORITES_KEY = "workout-favorite-exercises-v1";
 const FAVORITES_KEY_PREFIX = "workout-favorite-exercises-v1";
 export default function AddExerciseScreen() {
-  const { colors: base } = useNotebook();
+  const { colors } = useNotebook();
   const insets = useSafeAreaInsets();
 
   const router = useRouter();
   const auth = getAuth();
   const [activeUid, setActiveUid] = useState<string | null>(auth.currentUser?.uid ?? null);
   const [initialUid] = useState(activeUid);
-  const params = useLocalSearchParams<{ recent?: string; appearance?: string }>();
-  const f2 = params.appearance === "f2" && !!workoutAppearanceKey(auth, activeUid);
-  const focused = useIsFocused();
-  useWorkoutTabAppearance(f2 && focused);
-  const colors = workoutPalette(base, f2);
+  const params = useLocalSearchParams<{ recent?: string }>();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
