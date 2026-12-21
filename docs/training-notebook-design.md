@@ -1176,6 +1176,31 @@ inventory before implementing any relocation.
 - Profile entry retains the user's photo (initial fallback), name and optional
   profile description. Do not expose private daily/recovery notes as profile text.
 
+### Home and Workout pilot (December 21)
+
+The December 21 Impeccable native assessment of Home and recovery on Play
+v60 scored 23/40 before changes. The review followed the next workout,
+recovery check-in and weekly trends. The highest priorities were conflicting
+calorie averages, blank days plotted as zero and partial ratings treated as
+complete. The visual review also found that the heading competed with the
+workout and the body chart pushed recovery out of view.
+
+- Home B and Workout F3 share warm paper in light mode, neutral charcoal
+  in dark mode, blue actions and semibold sans headings. Apply the pair
+  automatically to eligible accounts on those routes, including overlays.
+  Keep the existing layout and palette elsewhere. No per-workout switch.
+- Give the draft priority, then show the relevant program day or standalone
+  action. Follow training with Readiness. Let the check-in action wrap below
+  its heading when space is tight. Keep optional pain and notes expandable.
+- Preserve unanswered ratings and recorded zeros separately. Readiness
+  requires three ratings and recent sleep. Keep trend summaries and detail
+  on the same calendar dates. Show sleep coverage, cap the width of sparse
+  sleep bars and reserve dotted, unfilled workout cells for future days.
+- Phone review in Lastrep Dev covered populated and empty demo accounts,
+  switching between them, light and dark appearance, and 160% text on Home.
+  The ordinary layout was simulated by turning off the demo pilot in memory.
+  Verify actual eligibility separately in the next closed test.
+
 ### Nutrition: food diary
 
 - Date header, energy summary, protein summary, then meal entries with logged time
