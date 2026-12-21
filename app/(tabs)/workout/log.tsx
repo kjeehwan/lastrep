@@ -1,3 +1,4 @@
+import { takeHomeWorkout } from "../../../src/workouts/workoutLog/homeDraftResume";
 import { workoutChangeDialog, finishSummary, includeInWorkout } from "../../../src/workouts/workoutLog/workoutReview";
 import { WorkoutDisplayChoiceSheet } from "../../../src/workouts/workoutLog/WorkoutDisplayChoiceSheet";
 import { adjustmentSelectionKey } from "../../../src/services/decision/setGroupReview";
@@ -288,6 +289,7 @@ export default function WorkoutLog() {
   const [recentExercises, setRecentExercises] = useState<string[]>([]);
   const [pastWorkouts, setPastWorkouts] = useState<PastWorkout[]>([]);
   const previousExerciseSetsByName = useMemo(() => indexPreviousExerciseSets(pastWorkouts), [pastWorkouts]);
+  const [routineOwner, setRoutineOwner] = useState<string | null>(null);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [showRepeatPicker, setShowRepeatPicker] = useState(false);
   const [showMyRoutinesModal, setShowMyRoutinesModal] = useState(false);
@@ -354,6 +356,7 @@ export default function WorkoutLog() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const routerParams = useLocalSearchParams<{
     resumeHome?: string;
+    homeWorkout?: string;
     restAlert?: string;
     guideEntry?: string;
     sharedIntent?: string;
@@ -377,7 +380,7 @@ export default function WorkoutLog() {
     savedDraftPickerRequest.current++;
     setShowSavedDrafts(false);
   }, [setShowSavedDrafts]));
-  const [programManagerRequest,setProgramManagerRequest] = useState<{programId?:string;action?:"library"|"create"|"start";token:number}|null>(null);
+  const [programManagerRequest,setProgramManagerRequest] = useState<{programId?:string;action?:"library"|"create"|"start"|"continue"|"standalone";runId?:string|null;token:number}|null>(null);
   const [workoutViewState, setWorkoutView] = useState<"choices" | "editor">("choices");
   const workoutView = routerParams.guideEntry ? "choices" : workoutViewState;
   const showAssistantDraftEntry = assistantDraftAvailable && !routineBuilderMode && workoutView === "choices";
@@ -525,6 +528,8 @@ export default function WorkoutLog() {
       setWorkoutSaveId(null); workoutSaveIdRef.current = null; setProgramRoutineAssignment(null);
       setDisplayChoice(null);
       setPhaseData({});
+      setProgramManagerRequest(null);
+      setRoutineOwner(null);
       setRoutines([]);
       setRoutinePreview(null);
       setRoutinePreviewMessage(null);
@@ -940,6 +945,7 @@ export default function WorkoutLog() {
       const snap = await getDocs(query(routinesRef, orderBy("updatedAt", "desc"), limit(50)));
       if (auth.currentUser?.uid !== user.uid) return;
       setRoutines(snap.docs.map(item => readSavedRoutine(item.id, item.data())));
+      setRoutineOwner(user.uid);
     } catch (error) {
       if (!isExpectedOfflineError(error)) {
         console.log("Failed to load routines", error);
@@ -3347,6 +3353,31 @@ export default function WorkoutLog() {
     if (slot !== null && draftHydratedRef.current) void openSavedDrafts(slot);
   }, [activeUid, auth, draftReadyUid, isFocused, openSavedDrafts, router, routerParams.resumeHome]);
 
+  useEffect(() => {
+    const token = routerParams.homeWorkout;
+    if (!token || !isFocused || !activeUid || activeUid !== draftReadyUid || activeUid !== auth.currentUser?.uid) return;
+    const task = scheduleAfterInteractions(() => {
+      if (auth.currentUser?.uid !== activeUid) return;
+      const action = takeHomeWorkout(token, activeUid);
+      router.setParams({ homeWorkout: "" });
+      if (!action) return;
+      setWorkoutView("choices");
+      setProgramManagerRequest({ action: action.runId ? "continue" : "standalone",
+        runId: action.runId, token: Number(token) });
+    });
+    return () => task.cancel();
+  }, [activeUid, auth, draftReadyUid, isFocused, router, routerParams.homeWorkout]);
+
+  useEffect(() => {
+    const action = programManagerRequest?.action;
+    if (action !== "continue" && action !== "standalone") return;
+    const timeout = setTimeout(() => {
+      setProgramManagerRequest(null);
+      if (isFocused) showAppAlert("Workout unavailable", "Check your connection and try again from Workout.");
+    }, isFocused && workoutView === "choices" ? 10000 : 0);
+    return () => clearTimeout(timeout);
+  }, [programManagerRequest, isFocused, workoutView]);
+
   const openRoutineLibrary = () => {
     setRoutineListInitialOffset(0);
     routineListOffset.current = 0;
@@ -3458,7 +3489,7 @@ export default function WorkoutLog() {
             scrollEventThrottle={16}
           >
       <WorkoutGuideNotes facts={{ programCompleted: displayedProgramDay?.status === "completed", programRest: displayedProgramDay?.type === "rest", hasCompletedSet: exercises.some(exercise => exercise.sets.some(set => set.done)), hasDraft: Object.keys(savedDrafts).length > 0, hasProgram: Boolean(programs.active), choices: workoutView === "choices", hasExercises: exercises.length > 0, builder: routineBuilderMode, routineLoaded: Boolean(lastAppliedRoutineId), workoutSaved: Boolean(appGuide?.state.events.includes("workout-saved")), routineSaved: Boolean(appGuide?.state.events.includes("routine-saved")), planApplied: guidanceApplied, planReady: Boolean(todayGuidance) && !guidanceStale }} />
-      {activeUid ? <WorkoutProgramPanel draftsReady={draftReadyUid === activeUid || parkedDraftSnapshot?.uid === activeUid} effortScale={effortScale} key={activeUid} managerRequest={programManagerRequest ?? (routerParams.programAction ? {action:routerParams.programAction === "create" ? "create" : routerParams.programAction === "start" ? "start" : "library",programId:routerParams.sharedProgramId,token:0} : null)} onManagerOpened={() => { setProgramManagerRequest(null); if(routerParams.programAction)router.setParams({programAction:"",sharedProgramId:""}); }} uid={activeUid} data={workoutView === "choices" || programLink?.programId === programs.activeId ? programs : { ...programs, active: null, run: null }} routines={routines} choices={workoutView === "choices"} hasDraft={workoutEntries.length > 0} resumeDetail={resumeDetail} hasRoutineDraft={routineEntries.length > 0}
+      {activeUid ? <WorkoutProgramPanel routinesReady={routineOwner === activeUid} draftsReady={draftReadyUid === activeUid || parkedDraftSnapshot?.uid === activeUid} effortScale={effortScale} key={activeUid} managerRequest={programManagerRequest ?? (routerParams.programAction ? {action:routerParams.programAction === "create" ? "create" : routerParams.programAction === "start" ? "start" : "library",programId:routerParams.sharedProgramId,token:0} : null)} onManagerOpened={() => { setProgramManagerRequest(null); if(routerParams.programAction)router.setParams({programAction:"",sharedProgramId:""}); }} uid={activeUid} data={workoutView === "choices" || programLink?.programId === programs.activeId ? programs : { ...programs, active: null, run: null }} routines={routines} choices={workoutView === "choices"} hasDraft={workoutEntries.length > 0} resumeDetail={resumeDetail} hasRoutineDraft={routineEntries.length > 0}
         onStandaloneRoutine={async () => { if (routineEntries.length) openRoutineLibrary(); else await startNewRoutine(); }}
         onResume={() => void openSavedDrafts()}
         onRestDay={() => setWorkoutView("choices")}

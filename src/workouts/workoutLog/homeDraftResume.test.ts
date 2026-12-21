@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { directResumeSlot, homeWorkoutCard, homeWorkoutDraft, requestHomeResume, takeHomeResume } from "./homeDraftResume";
+import { directResumeSlot, homeWorkoutCard, homeWorkoutDraft, requestHomeResume, takeHomeResume, requestHomeWorkout, takeHomeWorkout } from "./homeDraftResume";
 
 describe("Home workout handoff", () => {
+  it("consumes start and program requests once and rejects a different account", () => {
+    const token = requestHomeWorkout("a", "run");
+    expect(takeHomeWorkout(token, "b")).toBeNull();
+    expect(takeHomeWorkout(token, "a")).toBeNull();
+    const start = requestHomeWorkout("a", null);
+    expect(takeHomeWorkout(start, "a")?.runId).toBeNull();
+    expect(takeHomeWorkout(start, "a")).toBeNull();
+  });
   const raw = (fields = {}) => JSON.stringify({
     draftSavedAt: Date.now(), exercises: [{name: "Row", sets: [{}]}], ...fields,
   });

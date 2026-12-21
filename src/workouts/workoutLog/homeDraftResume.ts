@@ -50,3 +50,19 @@ export function directResumeSlot(workouts: DraftSlots, requested?: string) {
   const keys = Object.keys(workouts);
   return keys.length === 1 ? keys[0] : null;
 }
+
+// Bind a Home action to the account and run that were visible at the tap.
+let pendingAction: { token: string; uid: string; runId: string | null } | null = null;
+
+export function requestHomeWorkout(uid: string, runId: string | null) {
+  const token = String(++sequence);
+  pendingAction = { token, uid, runId };
+  return token;
+}
+
+export function takeHomeWorkout(token: string, uid: string) {
+  if (pendingAction?.token !== token) return null;
+  const action = pendingAction;
+  pendingAction = null;
+  return uid === action.uid ? action : null;
+}

@@ -17,6 +17,8 @@ export function RecoveryCheckInSheet({ uid, plan = noPlan, onClose, onSaved, req
   onSaved: (value: DailyRecoveryCheckIn) => void | Promise<void>;
 }) {
   const { colors } = useNotebook();
+  const compact = !!colors.pilot;
+  const endpoints = { soreness: ["None", "Severe"], fatigue: ["Rested", "Exhausted"], motivation: ["Low", "High"] };
   const [initial, setInitial] = useState<DailyRecoveryCheckIn | null>(null);
   const [ratings, setRatings] = useState(emptyRecoveryRatings);
   const [loaded, setLoaded] = useState(false);
@@ -33,7 +35,7 @@ export function RecoveryCheckInSheet({ uid, plan = noPlan, onClose, onSaved, req
   }, [uid, attempt]);
   return <TodayPlanContextModal embedded={embedded} loading={!loaded} visible context={initial?.context ?? null} plan={plan} saving={saving}
     title="Recovery check-in" saveLabel="Save check-in" saveError={error} onClose={onClose}
-    intro={requiredForReview ? "Record today's soreness, fatigue and motivation before reviewing your workout. Add any pain or activity that may affect it." : undefined}
+    intro={requiredForReview ? "Record today's soreness, fatigue and motivation before reviewing your workout. Add any pain or activity that may affect it." : compact ? "Your readiness score uses all three ratings and recent sleep." : undefined}
     onSave={context => {
       if (saving) return;
       if (requiredForReview && Object.values(ratings).some(value => value == null)) { setError("Record soreness, fatigue and motivation to review today's workout."); return; }
@@ -44,21 +46,31 @@ export function RecoveryCheckInSheet({ uid, plan = noPlan, onClose, onSaved, req
       }).finally(() => setSaving(false));
     }}>
     <AppGuideTip inDialog topic={["home", "plan"]} id="recovery-real" title="Record how you feel today">Adjust the ratings and add any pain areas or additional activity that may affect training. Save check-in updates today’s record, shared by Home and Today’s Plan. Cancel keeps the previous record.</AppGuideTip>
-    {!loaded ? error ? <TouchableOpacity accessibilityRole="button" onPress={()=>{setError(null);setAttempt(value=>value+1);}}><Text style={{color:colors.accent,paddingVertical:16}}>Try again</Text></TouchableOpacity> : <ActivityIndicator color={colors.ink}/> : (["soreness", "fatigue", "motivation"] as const).map(key => <View key={key} style={{ paddingVertical: 12, gap: 8 }}>
+    {!loaded ? error ? <TouchableOpacity accessibilityRole="button" onPress={()=>{setError(null);setAttempt(value=>value+1);}}><Text style={{color:colors.accent,paddingVertical:16}}>Try again</Text></TouchableOpacity> : <ActivityIndicator color={colors.ink}/> : (["soreness", "fatigue", "motivation"] as const).map(key => <View key={key} style={{ paddingVertical: compact ? 8 : 12, gap: compact ? 2 : 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 8 }}>
+      {compact ? <>
+        <Text style={{ flex: 1, fontWeight: "600", color: requiredForReview && error && ratings[key] == null ? colors.danger : colors.ink, fontSize: 17 }}>
+          {key[0].toUpperCase() + key.slice(1)}
+        </Text>
+        <Text style={{ color: colors.accent, fontSize: 16, fontWeight: "600" }}>{ratings[key] == null ? "Not rated" : ratings[key] + "/10"}</Text>
+      </> : <>
       <Text style={{ flex: 1, color: requiredForReview && error && ratings[key] == null ? colors.danger : colors.ink, fontSize: 16 }}>{key[0].toUpperCase() + key.slice(1)}{requiredForReview && ratings[key] == null ? " (required)" : ""} · {ratings[key] == null ? "Not recorded" : `${ratings[key]}/10`}</Text>
       {ratings[key] == null && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Set ${key} to 5 out of 10`}
         disabled={saving} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}
         onPress={() => setRatings(previous => ({ ...previous, [key]: 5 }))}>
         <Text style={{ color: colors.accent, fontWeight: "600" }}>Use 5/10</Text>
       </TouchableOpacity>}
+      </>}
       </View>
-      <Slider accessibilityLabel={key} minimumValue={0} maximumValue={10} step={1} value={ratings[key] ?? 5} disabled={saving}
-        minimumTrackTintColor={ratings[key] == null ? colors.rule : colors.accent} maximumTrackTintColor={colors.rule}
-        thumbTintColor={ratings[key] == null ? colors.border : colors.ink}
+      <Slider style={compact ? { height: 44 } : undefined} tapToSeek accessibilityLabel={key} minimumValue={0} maximumValue={10} step={1} value={ratings[key] ?? 5} disabled={saving}
+        minimumTrackTintColor={ratings[key] == null ? (compact ? colors.muted : colors.rule) : colors.accent} maximumTrackTintColor={compact ? colors.muted : colors.rule}
+        thumbTintColor={ratings[key] == null ? colors.muted : colors.accent}
         accessibilityValue={{ text: ratings[key] == null ? "Not recorded" : ratings[key] + " out of 10" }}
         onSlidingComplete={value => setRatings(previous => ({ ...previous, [key]: value }))}
         onValueChange={value => setRatings(previous => ({ ...previous, [key]: value }))} />
+      {compact && <View style={{flexDirection:"row",justifyContent:"space-between"}}>
+        {endpoints[key].map(label => <Text key={label} style={{color: colors.muted,fontSize:14}}>{label}</Text>)}
+      </View>}
     </View>)}
   </TodayPlanContextModal>;
 }
