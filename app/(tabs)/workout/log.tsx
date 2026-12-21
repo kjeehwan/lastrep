@@ -137,9 +137,7 @@ import { WorkoutExerciseActions } from "../../../src/workouts/workoutLog/Workout
 import { useWorkoutExerciseCards } from "../../../src/workouts/workoutLog/WorkoutExerciseCards";
 import { WorkoutExerciseDemo } from "../../../src/workouts/workoutLog/WorkoutExerciseDemo";
 import { createStyles } from "../../../src/workouts/workoutLog/workoutLogStyles";
-import { AppearanceButton, useWorkoutAppearance, VersionF2Header, WorkoutAppearanceSheet } from "../../../src/workouts/workoutLog/WorkoutAppearanceControls";
-import { workoutPalette } from "../../../src/workouts/workoutLog/workoutAppearance";
-import { useWorkoutTabAppearance } from "../../../src/workouts/workoutLog/WorkoutTabAppearance";
+import { VersionF2Header } from "../../../src/workouts/workoutLog/WorkoutAppearanceControls";
 import { WorkoutModalShell } from "../../../src/workouts/workoutLog/WorkoutModalShell";
 import { WorkoutRecommendationSection } from "../../../src/workouts/workoutLog/WorkoutRecommendationSection";
 import { WorkoutRoutinePreview } from "../../../src/workouts/workoutLog/WorkoutRoutinePreview";
@@ -194,7 +192,7 @@ function readSavedRoutine(id: string, data: Record<string, any>): Routine {
 
 export default function WorkoutLog() {
   const sharing = useSharing();
-  const { colors: baseColors } = useNotebook();
+  const { colors } = useNotebook();
   const router = useRouter();
 
   const isFocused = useIsFocused();
@@ -411,12 +409,8 @@ export default function WorkoutLog() {
   const [programLink, setProgramLink] = useState<ProgramLink | null>(null);
   const [completedProgramWorkoutId, setCompletedProgramWorkoutId] = useState<string | null>(null);
   const programCompletion = useProgramDraftCompletion(activeUid, programLink);
-  const appearance = useWorkoutAppearance(auth, activeUid, workoutView === "editor" && !routineBuilderMode
-    && !completedProgramWorkoutId && !programCompletion.workoutId);
-  const { versionF2 } = appearance;
-  const useF2Palette = versionF2 || (appearance.preferredF2 && routineBuilderMode && workoutView === "editor");
-  useWorkoutTabAppearance(useF2Palette && isFocused);
-  const colors = workoutPalette(baseColors, useF2Palette);
+  const versionF2 = !!colors.pilot && workoutView === "editor" && !routineBuilderMode
+    && !completedProgramWorkoutId && !programCompletion.workoutId;
   const styles = useMemo(() => createStyles(colors, versionF2), [colors, versionF2]);
   const freshSessionSlot = () => "session:" + doc(collection(db, "workouts")).id;
   const [workoutSlot, setWorkoutSlot] = useState(freshSessionSlot);
@@ -770,10 +764,9 @@ export default function WorkoutLog() {
       pathname: "/(tabs)/workout/add-exercise",
       params: {
         recent: JSON.stringify(recentExercises.slice(0, 60)),
-        ...(useF2Palette ? { appearance: "f2" } : {}),
       },
     });
-  }, [router, recentExercises, useF2Palette]);
+  }, [router, recentExercises]);
 
   const mergedCatalog = useMemo(() => {
     const map = new Map<string, ExerciseCatalogItem>();
@@ -3203,7 +3196,7 @@ export default function WorkoutLog() {
   const targetsExercise = exerciseTargetsEditor?.uid === activeUid ? exercises.find(exercise => exercise.id === exerciseTargetsEditor.id) : null;
   const cardActions = useEventCallbacks({ changeExerciseUnit, changeEffortScale, openExerciseTargets, openWarmup, revealNote: revealNote, openExerciseDemo, openExerciseHistory, openExerciseActions, setReplaceSearch, setReplaceGroup, closeReplacement: () => setReplaceTarget(null), replaceExercise, updateExerciseNotes, openTempoEditor, openRestTimerModal, updateSetWeight, updateSetReps, updateSetRpe, toggleSetDone, removeSetWithUndo, openSetMenu, copyLastSetToCurrent, openCardioTimeModal, openCardioDistanceModal, setExercises, updateCardioSessionType, updateCardioEffortLevel, addEmptySet, duplicateLastSet, undoRemoveSet });
   // Cache unchanged card JSX so navigation and background context updates don't rebuild every row.
-  const exerciseCards = useWorkoutExerciseCards({ versionF2, targetsEditorOpen: appearance.open || !!targetsExercise || displayChoice?.uid === activeUid, exercises, exerciseUnits, getExerciseMode, distanceUnit, effortScale, previousExerciseSetsByName, findCatalogExercise, restTimerByExercise, replaceTarget, replaceSearch, replaceGroup, replacementOptions, replacementLimit, replacementPageKey, isTabletLayout, formatLastSetSummary, scrollNativeGesture, getExerciseZone, undoDeletedSet, cardActions, styles, colors, fontScale, editingSet, warmupTarget, cardioTimeTarget, cardioDistanceTarget, showCardioTimeModal, showCardioDistanceModal, setEditingSet, setReplacementPage });
+  const exerciseCards = useWorkoutExerciseCards({ versionF2, targetsEditorOpen: !!targetsExercise || displayChoice?.uid === activeUid, exercises, exerciseUnits, getExerciseMode, distanceUnit, effortScale, previousExerciseSetsByName, findCatalogExercise, restTimerByExercise, replaceTarget, replaceSearch, replaceGroup, replacementOptions, replacementLimit, replacementPageKey, isTabletLayout, formatLastSetSummary, scrollNativeGesture, getExerciseZone, undoDeletedSet, cardActions, styles, colors, fontScale, editingSet, warmupTarget, cardioTimeTarget, cardioDistanceTarget, showCardioTimeModal, showCardioDistanceModal, setEditingSet, setReplacementPage });
 
   const { returnFromStandaloneRoutine, cancelProgramRoutine, switchWorkoutPath, removeParkedDraft, openSavedDrafts, openRestAlertWorkout } = useEventCallbacks({
   openRestAlertWorkout: async (token: string, uid: string) => {
@@ -3446,10 +3439,9 @@ export default function WorkoutLog() {
         keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
       >
         <View style={styles.scrollShell}>
-        {versionF2 ? <VersionF2Header appearance={appearance} colors={colors} back={handleGoBack}
+        {versionF2 ? <VersionF2Header colors={colors} back={handleGoBack}
           label={started ? "Finish" : "Start"} action={exercises.length ? (started ? finishWorkout : startWorkoutTimer) : undefined} disabled={saving} />
-          : <NotebookHeader compact={keyboardHeight > 0 && width > height} title={routineBuilderMode && workoutView === "editor" ? "Routine builder" : "Workout"} onBack={handleGoBack} right={appearance.enabled ? <View style={{ flexDirection: "row", alignItems: "center" }}><AppearanceButton appearance={appearance} colors={colors} disabled={saving} /><SharingInboxButton /></View> : !routineBuilderMode || workoutView === "choices" ? <SharingInboxButton /> : undefined} disabled={saving} />}
-        <WorkoutAppearanceSheet appearance={appearance} colors={colors} />
+          : <NotebookHeader compact={keyboardHeight > 0 && width > height} title={routineBuilderMode && workoutView === "editor" ? "Routine builder" : "Workout"} onBack={handleGoBack} right={!routineBuilderMode || workoutView === "choices" ? <SharingInboxButton /> : undefined} disabled={saving} />}
       <AppGuideNavigation />
         <GestureDetector gesture={scrollNativeGesture}>
           <ScrollView

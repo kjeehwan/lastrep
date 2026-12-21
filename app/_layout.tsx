@@ -7,8 +7,8 @@ import { StatusBar } from 'expo-status-bar';
 import { onAuthStateChanged } from 'firebase/auth';
 import { setRestAlertOwner } from '../src/workouts/workoutLog/restAlertsNative';
 import { useRestAlertNavigation } from '../src/workouts/workoutLog/useRestAlertNavigation';
-import { useEffect, useState } from 'react';
-import { WorkoutTabAppearance } from "../src/workouts/workoutLog/WorkoutTabAppearance";
+import { useEffect } from 'react';
+import { useWorkoutPilot } from "../src/workouts/workoutLog/WorkoutTabAppearance";
 import { workoutPalette } from "../src/workouts/workoutLog/workoutAppearance";
 import { NotebookOverlayPalette } from "../src/ui/notebook/Notebook";
 import { notebookDark, notebookPaper } from "../src/ui/notebook/tokens";
@@ -65,8 +65,9 @@ function RootContent() {
   useRestAlertNavigation();
   const colorScheme = useColorScheme();
   const pathname = usePathname();
-  const [workoutEditorActive, setWorkoutEditorActive] = useState(false);
-  const overlayPalette = workoutEditorActive && (pathname === "/workout/log" || pathname === "/workout/add-exercise")
+  const pilot = useWorkoutPilot(auth);
+  const pilotRoute = pathname === "/workout" || pathname.startsWith("/workout/");
+  const overlayPalette = pilot && pilotRoute
     ? workoutPalette(colorScheme === "dark" ? notebookDark : notebookPaper, true)
     : undefined;
 
@@ -135,14 +136,12 @@ function RootContent() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <WorkoutTabAppearance.Provider value={setWorkoutEditorActive}>
           <NotebookOverlayPalette.Provider value={overlayPalette}>
             <OfflineBannerProvider>
               <AppGuideProvider><SharingProvider><Stack>{stackScreens}</Stack></SharingProvider></AppGuideProvider>
             </OfflineBannerProvider>
             <AppDialogHost />
           </NotebookOverlayPalette.Provider>
-        </WorkoutTabAppearance.Provider>
         <StatusBar style={usesNotebookDesign(pathname) && colorScheme === 'light' ? 'dark' : 'light'} />
       </ThemeProvider>
     </GestureHandlerRootView>

@@ -6,10 +6,10 @@ import { StyleSheet, View, ActivityIndicator, type TextStyle, type ViewStyle, ty
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { notebookDark, notebookPaper, notebookFonts, type NotebookColors } from "./tokens";
 
-// Tabs and dialogs mounted outside the editor share its palette only while it is focused.
+// Tabs and dialogs mounted outside the editor share its palette on pilot routes.
 export const NotebookOverlayPalette = createContext<NotebookColors | undefined>(undefined);
 export const useOverlayPalette = () => useContext(NotebookOverlayPalette);
-const NotebookContext = createContext({ colors: notebookPaper, fontsLoaded: false, dark: false });
+const NotebookContext = createContext<{colors: NotebookColors; fontsLoaded: boolean; dark: boolean}>({ colors: notebookPaper, fontsLoaded: false, dark: false });
 export function NotebookPalette({ colors, children }: { colors: NotebookColors; children: React.ReactNode }) {
   const parent = useNotebook();
   const value = useMemo(() => parent.colors === colors ? parent : { ...parent, colors }, [parent, colors]);
