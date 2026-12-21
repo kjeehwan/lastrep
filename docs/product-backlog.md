@@ -1,11 +1,23 @@
 # Lastrep product backlog
 
-Last reviewed December 19, 2026
+Last reviewed December 21, 2026
 
-**Next action** — Prepare the rest notification routing fix for closed testing.
-The fix passed warm and cold notification taps in the Android 16 development
-app. Repeat both checks on the Play-installed build. Keep v56 public and v58
-in closed testing while the replacement is verified.
+**Next action** - Review Nutrition with Impeccable. The v60 production
+promotion was submitted. Confirm the outcome in Play before recording it as live.
+
+### Next closed test
+
+- [ ] Verify the highest Play code and EAS counter before preparing the build.
+  The current pilot gate ends at v60. Add the confirmed build to the gate and
+  update its tests during release preparation.
+- [ ] On the Play build, check automatic Home B and Workout F3 on the pilot
+  account, Current on an ordinary account and no appearance switch on either.
+  Switch accounts with a draft and check the account-specific Home summary.
+- [ ] Check recovery with TalkBack and compare the Home program action with
+  Workout after a missed day. Recheck a partial check-in after reopening.
+
+The v58 checklist below is historical. Its switch and release instructions
+apply only to that build.
 
 ## 1. v58 closed-test baseline and rollout checks
 
@@ -65,7 +77,7 @@ These checks can run while Play reviews the closed test.
 
 ## 3. Test F3 and review usability
 
-Start real-workout testing once the pilot is available through Play. The
+Continue real-workout testing on the Play pilot. The
 usability reviews can run alongside it. Keep the app-wide palette decision open.
 
 - [ ] **F3 in the gym** — Compare Current and F3 during strength and cardio
@@ -76,7 +88,8 @@ usability reviews can run alongside it. Keep the app-wide palette decision open.
 - [ ] **Impeccable reviews** — Work through the screens below in order. For each
   review, record the task attempted, actual tool used, observed friction,
   priority and any follow-up. Verify accepted fixes on the relevant device.
-  - [ ] Home and recovery
+  - [x] Home and recovery - December 21 [pilot review](training-notebook-design.md#home-and-workout-pilot-december-21).
+    The device review covers Lastrep Dev. Play verification is pending.
   - [ ] Nutrition
   - [ ] Sleep
   - [ ] Profile and health sync

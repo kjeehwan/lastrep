@@ -66,7 +66,7 @@ function RootContent() {
   const colorScheme = useColorScheme();
   const pathname = usePathname();
   const pilot = useWorkoutPilot(auth);
-  const pilotRoute = pathname === "/workout" || pathname.startsWith("/workout/");
+  const pilotRoute = pathname === "/home" || pathname === "/workout" || pathname.startsWith("/workout/");
   const overlayPalette = pilot && pilotRoute
     ? workoutPalette(colorScheme === "dark" ? notebookDark : notebookPaper, true)
     : undefined;

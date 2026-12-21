@@ -6,6 +6,7 @@ import Svg, { Circle, Line, Polyline } from "react-native-svg";
 import { barViewportRange } from "./barViewport";
 
 export type ChartPoint = {
+  missing?: boolean;
   key: string;
   label: string;
   value: number;
@@ -63,6 +64,7 @@ export function ChartEmptyState({ loading = false, text = "No data yet." }: Empt
 }
 
 type BarChartProps = {
+  maxBarWidth?: number;
   points: ChartPoint[];
   unit?: string;
   selectedKey?: string | null;
@@ -74,6 +76,7 @@ type BarChartProps = {
 };
 
 export const BarChart = memo(function BarChart({
+  maxBarWidth,
   points,
   unit,
   selectedKey,
@@ -160,13 +163,13 @@ export const BarChart = memo(function BarChart({
                     return (
                       <Pressable style={[styles.barCellScroll, { height: chartHeight }]} onPress={() => onSelect?.(point.key)}>
                         <Text style={styles.valueText}>
-                          {formatValue(point.value)}
+                          {point.missing ? "" : formatValue(point.value)}
                         </Text>
                         <View
                           style={[
                             styles.bar,
                             {
-                              height: barHeight,
+                              height: barHeight, maxWidth: maxBarWidth, opacity: point.missing ? 0 : 1,
                               backgroundColor: selected
                                 ? palette.selected
                                 : onSelect
@@ -189,13 +192,13 @@ export const BarChart = memo(function BarChart({
                   return (
                     <Pressable key={point.key} style={styles.barCell} onPress={() => onSelect?.(point.key)}>
                       <Text style={styles.valueText}>
-                        {formatValue(point.value)}
+                        {point.missing ? "" : formatValue(point.value)}
                       </Text>
                       <View
                         style={[
                           styles.bar,
                           {
-                            height: barHeight,
+                            height: barHeight, maxWidth: maxBarWidth, opacity: point.missing ? 0 : 1,
                             backgroundColor: selected
                               ? palette.selected
                               : onSelect

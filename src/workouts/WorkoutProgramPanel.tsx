@@ -23,7 +23,8 @@ import { useNow } from "../hooks/useNow";
 
 type Programs = ReturnType<typeof useWorkoutPrograms>;
 type Props = { effortScale?: "rpe" | "rir"; uid: string; data: Programs; routines: Routine[]; choices: boolean; draftsReady: boolean; hasDraft: boolean; resumeDetail: string; hasRoutineDraft: boolean;
-  managerRequest?: {programId?:string;action?:"library"|"create"|"start";token:number}|null;
+  routinesReady?: boolean;
+  managerRequest?: {programId?:string;action?:"library"|"create"|"start"|"continue"|"standalone";runId?:string|null;token:number}|null;
   onManagerOpened?: () => void;
   onResume: () => void; onStandalone: () => Promise<void>; onStandaloneRoutine: () => Promise<void>; onRoutines: () => void;
   onAssistantDraft?: () => void; assistantDraftPending?: boolean;
@@ -105,17 +106,6 @@ export function WorkoutProgramPanel(props: Props) {
   };
   const open = (program: ProgramRecord, next: "edit" | "details") => { setValidateSetup(false); setOriginal(program); setDraft({ ...program, days: program.days.map(day => ({ ...day })) }); setPage(next); setError(null); };
   const { newProgram } = useEventCallbacks({ newProgram: () => open({ id: doc(collection(db, "users", props.uid, "workoutPrograms")).id, name: "", days: emptyProgramDays(), status: "draft", runId: null, updatedAt: Date.now() }, "edit") });
-  const { openManager } = useEventCallbacks({openManager:()=>{
-    const request=props.managerRequest;if(!request)return;
-    if(request.action==="create")newProgram();
-    else if(request.programId){const program=props.data.programs.find(item=>item.id===request.programId);if(!program)return;if(program.days.some(day=>day.routineId&&!props.routines.some(r=>r.id===day.routineId)))return;open(program,"details");if(request.action==="start"&&!program.runId)setPendingSharedStart(program.id);}
-    else setPage("library");
-    props.onManagerOpened?.();
-  }});
-  useEffect(()=>{
-    if(!props.managerRequest||!props.data.loaded)return;
-    const task=setTimeout(openManager,0);return()=>clearTimeout(task);
-  },[props.managerRequest,props.data.loaded,props.data.programs,props.routines,openManager]);
   const button = (label: string, onPress: () => void, kind: "primary" | "neutral" | "danger" = "neutral") => <Pressable key={label} accessibilityRole="button" disabled={busy} onPress={onPress} style={[styles.button, kind === "primary" && styles.primary]}>
     <Text style={[styles.buttonText, kind === "primary" && { color: colors.onPrimary }, kind === "danger" && { color: colors.danger }]}>{label}</Text>
   </Pressable>;
@@ -137,6 +127,26 @@ export function WorkoutProgramPanel(props: Props) {
     if (!link || !routine) { open(active, "edit"); setError("Choose an existing routine for this day."); return; }
     await props.onWorkout(routine,link);
   };
+  const { openManager } = useEventCallbacks({openManager:()=>{
+    const request=props.managerRequest;if(!request)return;
+    if (request.action === "continue" || request.action === "standalone") {
+      if (busy || !props.draftsReady || !props.choices) return;
+      if (request.action === "continue") {
+        if (!props.data.error && (!props.routinesReady || (props.data.active?.runId === request.runId && !props.data.run))) return;
+        if (props.data.error || props.data.run?.id !== request.runId) {
+          setError("Check the current program schedule before continuing.");
+        } else void execute(continueProgram);
+      } else void execute(props.onStandalone);
+    } else if(request.action==="create")newProgram();
+    else if(request.programId){const program=props.data.programs.find(item=>item.id===request.programId);if(!program)return;if(program.days.some(day=>day.routineId&&!props.routines.some(r=>r.id===day.routineId)))return;open(program,"details");if(request.action==="start"&&!program.runId)setPendingSharedStart(program.id);}
+    else setPage("library");
+    props.onManagerOpened?.();
+  }});
+  useEffect(()=>{
+    if (!props.managerRequest) return;
+    if (props.managerRequest.action !== "standalone" && !props.data.loaded && !props.data.error) return;
+    const task=setTimeout(openManager,0);return()=>clearTimeout(task);
+  },[props.managerRequest,props.data.loaded,props.data.programs,props.routines,props.data.run,props.data.error,props.draftsReady,props.routinesReady,props.choices,busy,openManager]);
   const activate = (mode: "start" | "resume" | "restart") => {
     if (!draft) return;
     void execute(async () => {

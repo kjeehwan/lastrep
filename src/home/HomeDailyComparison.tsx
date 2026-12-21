@@ -10,7 +10,7 @@ export function HomeDailyComparison({ points, nowMs, unit }: {
 }) {
   const styles = useNotebookStyles(createStyles);
   const { fontScale } = useWindowDimensions();
-  const periods = useMemo(() => recentDailyPeriods(points, new Date(nowMs), unit === "h"), [points, nowMs, unit]);
+  const periods = useMemo(() => recentDailyPeriods(points, new Date(nowMs), true), [points, nowMs, unit]);
   const format = (value: number) => unit === "h" ? sleepDurationText(value) : `${Math.round(value).toLocaleString()} ${unit}`;
   return <View style={styles.wrap}>
     <Text style={styles.note}>Averages use days with recorded amounts; blank days are not counted as zero.</Text>

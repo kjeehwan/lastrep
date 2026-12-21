@@ -105,11 +105,11 @@ export const BodyCompositionHistoryChart = memo(function BodyCompositionHistoryC
       setMetric(option.key);
       setScrollFromLatest(0);
     }}><Text style={[styles.metricChipText, metric === option.key && styles.metricChipTextActive]}>{option.label}</Text></Pressable>)}</View>
-    <View style={styles.periodRow}>{PERIODS.map(option => <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={`${option.label} chart`} accessibilityState={{ selected: period === option.key }} style={[styles.periodChip, fontScale >= 1.5 && { flex: 0, width: "48%" }]} onPress={() => {
+    <View style={styles.periodRow}>{PERIODS.map(option => <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={`${option.label} chart`} accessibilityState={{ selected: period === option.key }} style={[styles.periodChip, colors.pilot && period === option.key && {backgroundColor: colors.primary, borderRadius: 7}, fontScale >= 1.5 && { flex: 0, width: "48%" }]} onPress={() => {
       if (period === option.key) return;
       setPeriod(option.key);
       setScrollFromLatest(0);
-    }}><Text style={[styles.periodCaption, period === option.key && styles.periodCaptionActive]}>{option.label}</Text></Pressable>)}</View>
+    }}><Text style={[styles.periodCaption, period === option.key && styles.periodCaptionActive, colors.pilot && period === option.key && {color:colors.onPrimary}]}>{option.label}</Text></Pressable>)}</View>
     {selected ? <>
       <View style={styles.periodNavigation}>
         <Pressable accessibilityRole="button" accessibilityLabel="Earlier measurements" accessibilityState={{ disabled: scrollX <= 1 }} disabled={scrollX <= 1} onPress={() => scrollTo(scrollX - viewportWidth)} style={[styles.pageButton, scrollX <= 1 && { opacity: 0.35 }]}><ChevronLeft size={20} color={colors.muted} /></Pressable>

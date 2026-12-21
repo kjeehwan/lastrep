@@ -32,8 +32,8 @@ export function recentWorkoutPeriods(workouts: WorkoutSummary[], now: Date) {
 }
 
 /** Chart histories contain zero placeholders; do not present those as measurements. */
-export function recentDailyPeriods(points: { key: string; value: number }[], now: Date, includeRecordedZero = false) {
-  const byDate = new Map(points.map((point) => [point.key, point.value]));
+export function recentDailyPeriods(points: { key: string; value: number; missing?: boolean }[], now: Date, includeRecordedZero = false) {
+  const byDate = new Map(points.filter(point => !point.missing).map((point) => [point.key, point.value]));
   return [0, 7].map((offset) => {
     const days = Array.from({ length: 7 }, (_, index) => {
       const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset - index, 12);

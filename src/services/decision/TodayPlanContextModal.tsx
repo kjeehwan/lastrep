@@ -101,9 +101,7 @@ export function TodayPlanContextModal(props:Props) {
   const styles=fontsLoaded?notebookStyles:legacyStyles;
   const frame=<KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS==="ios"?"padding":"height"}>
     <TouchableWithoutFeedback onPress={()=>{if(!props.saving)props.onClose();}}><View style={styles.dismissArea}/></TouchableWithoutFeedback>
-    <AdaptiveModalCard style={[styles.sheet,{height:"85%",paddingBottom:20}]}>
-      <ContextForm key={props.loading?"loading":"ready"} {...props}/>
-    </AdaptiveModalCard>
+    <ContextForm key={props.loading?"loading":"ready"} {...props}/>
   </KeyboardAvoidingView>;
   return props.embedded?frame:<Surface visible={props.visible} transparent animationType="fade" onRequestClose={()=>{if(!props.saving)props.onClose();}}>{frame}</Surface>;
 }
@@ -122,6 +120,9 @@ function ContextForm({ context, plan, saving, onClose, onSave, title, saveLabel,
   const [activityDuration, setActivityDuration] = useState<ActivityDuration | null>(context?.additionalActivity?.duration ?? null);
   const [note, setNote] = useState(context?.note ?? "");
 
+  const compact = !!colors.pilot;
+  const [showPain, setShowPain] = useState(!compact || pains.length > 0);
+  const [showNote, setShowNote] = useState(!compact || !!context?.note);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const handleSave = () => {
@@ -159,12 +160,24 @@ function ContextForm({ context, plan, saving, onClose, onSave, title, saveLabel,
     });
   };
 
+  const actions = <View>
+          {validationError ? <Text accessibilityRole="alert" style={[styles.sectionHint,{color:colors.danger,paddingVertical:12}]}>{validationError}</Text> : null}
+          {saveError ? <Text accessibilityRole="alert" style={[styles.sectionHint,{color:colors.danger,paddingVertical:12}]}>{saveError}</Text> : null}
+          <View style={styles.actions}>
+            <TouchableOpacity style={styles.secondaryButton} onPress={onClose} disabled={saving}>
+              <Text style={styles.secondaryText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.primaryButton, (saving || loading) && styles.disabled]} onPress={handleSave} disabled={saving || loading}>
+              <Text style={styles.primaryText}>{saving ? "Saving..." : saveLabel ?? "Save context"}</Text>
+            </TouchableOpacity>
+          </View>
+  </View>;
   return (
-    <>
+    <AdaptiveModalCard contentSized={compact} style={[styles.sheet, !compact && {height:"85%"}, {paddingBottom:20}]} footer={compact ? actions : undefined}>
           <View style={styles.handle} />
           <Text style={styles.title}>{title ?? "Today's context"}</Text>
           <Text style={styles.intro}>{intro ?? "Add only what may affect today's training. Everything here is optional."}</Text>
-          <View style={styles.content}>
+          <View style={[styles.content, compact && {paddingBottom:0}]}>
             {children}
             {!loading ? <>
             <View style={styles.sectionHeader}>
@@ -172,8 +185,12 @@ function ContextForm({ context, plan, saving, onClose, onSave, title, saveLabel,
                 <Text style={styles.sectionTitle}>Pain or discomfort</Text>
                 <Text style={styles.sectionHint}>{pains.length ? `${pains.length} area${pains.length===1?"":"s"} reported` : "Nothing reported"}</Text>
               </View>
+              {compact && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Pain locations"
+                accessibilityState={{ expanded: showPain }} style={styles.toggle} onPress={() => setShowPain(value => !value)}>
+                <Text style={styles.toggleText}>{showPain ? "Hide" : pains.length ? "Edit" : "Add"}</Text>
+              </TouchableOpacity>}
             </View>
-            <View style={styles.choiceRow}>
+            {showPain && <View style={styles.choiceRow}>
               {PAIN_AREAS.map(area=>{
                 const reports=pains.filter(pain=>pain.area===area.value),selected=reports.length>0;
                 return <TouchableOpacity key={area.value} accessibilityRole="button" accessibilityLabel={`${selected?"Edit":"Report"} ${area.label} discomfort`} accessibilityState={{selected}} disabled={saving}
@@ -181,7 +198,7 @@ function ContextForm({ context, plan, saving, onClose, onSave, title, saveLabel,
                   <Text numberOfLines={1} style={[styles.choiceText,selected&&styles.choiceTextSelected]}>{area.label}{selected?" ✓":""}{reports.length>1?` · ${reports.length}`:""}</Text>
                 </TouchableOpacity>;
               })}
-            </View>
+            </View>}
 
             <View style={styles.divider} />
             <View style={styles.sectionHeader}>
@@ -210,8 +227,14 @@ function ContextForm({ context, plan, saving, onClose, onSave, title, saveLabel,
             ) : null}
 
             <View style={styles.divider} />
-            <Text style={styles.sectionTitle}>Anything else?</Text>
-            <NotebookTextInput
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Anything else?</Text>
+              {compact && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Check-in note"
+                accessibilityState={{ expanded: showNote }} style={styles.toggle} onPress={() => setShowNote(value => !value)}>
+                <Text style={styles.toggleText}>{showNote ? "Hide" : note ? "Edit" : "Add"}</Text>
+              </TouchableOpacity>}
+            </View>
+            {showNote && <NotebookTextInput
               style={[styles.input, styles.noteInput]}
               value={note}
               onChangeText={setNote}
@@ -219,26 +242,17 @@ function ContextForm({ context, plan, saving, onClose, onSave, title, saveLabel,
               placeholderTextColor="#737991"
               maxLength={300}
               multiline
-            />
+            />}
             </> : null}
           </View>
-          {validationError ? <Text accessibilityRole="alert" style={[styles.sectionHint,{color:colors.danger,paddingVertical:12}]}>{validationError}</Text> : null}
-          {saveError ? <Text accessibilityRole="alert" style={[styles.sectionHint,{color:colors.danger,paddingVertical:12}]}>{saveError}</Text> : null}
-          <View style={styles.actions}>
-            <TouchableOpacity style={styles.secondaryButton} onPress={onClose} disabled={saving}>
-              <Text style={styles.secondaryText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.primaryButton, (saving || loading) && styles.disabled]} onPress={handleSave} disabled={saving || loading}>
-              <Text style={styles.primaryText}>{saving ? "Saving..." : saveLabel ?? "Save context"}</Text>
-            </TouchableOpacity>
-          </View>
+          {!compact && actions}
           {painEditor?<PainAreaEditor key={`${painEditor.draft.area}:${painEditor.index}`} initial={painEditor.draft}
             reports={pains.flatMap((pain,index)=>pain.area===painEditor.draft.area?[{index,pain}]:[])} selectedIndex={painEditor.index}
             onChoose={index=>openPain(painEditor.draft.area,index)} onClose={()=>setPainEditor(null)}
             onDone={draft=>{setPains(previous=>painEditor.index<0?[...previous,draft]:previous.map((pain,index)=>index===painEditor.index?draft:pain));setPainEditor(null);setValidationError(null);}}
             onRemove={painEditor.index>=0?()=>{setPains(previous=>previous.filter((_,index)=>index!==painEditor.index));setPainEditor(null);}:undefined}/>:null}
 
-    </>
+    </AdaptiveModalCard>
   );
 }
 
