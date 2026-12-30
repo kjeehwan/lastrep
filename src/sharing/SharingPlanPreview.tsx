@@ -87,7 +87,7 @@ export function SharingPlanPreview({ plan, showTitle = true, units, scrollable =
                   ))}
                 </View>
                 {table.rows.map((row, rowIndex) => (
-                  <View key={rowIndex} accessible accessibilityLabel={`${row.label}, ${cardio ? `${row.duration} duration, ${row.distance} ${table.unit}` : `${row.load} ${table.unit}, ${row.reps} reps`}${table.showEffort ? `, target ${plan.effortScale.toUpperCase()} ${row.effort}` : ""}`}
+                  <View key={rowIndex} accessible accessibilityLabel={row.accessibilityLabel}
                     style={{ flexDirection: "row", alignItems: "center", minHeight: 40, paddingVertical: 8 }}>
                     <View style={{ flexGrow: 1, flexBasis: 0, width: 0, minWidth: 0, paddingHorizontal: 4 }}><Text style={[styles.modalText, { marginBottom: 0, textAlign: "center", fontVariant: ["tabular-nums"] }]}>{row.marker}</Text></View>
                     {[cardio ? row.duration : row.load, cardio ? row.distance : row.reps, ...(table.showEffort ? [row.effort] : [])].map((value, column) => (

@@ -1,12 +1,12 @@
 import React, { type ReactNode } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { useNotebook, useNotebookStyles } from "../../ui/notebook/Notebook";
-import { notebookFonts, type NotebookColors } from "../../ui/notebook/tokens";
+import { notebookFonts, notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
 
 export const guideWelcomeStyles = (c: NotebookColors) => StyleSheet.create({
   body: { color: c.ink, fontFamily: notebookFonts.body, fontSize: 16, lineHeight: 23 },
   muted: { color: c.muted, fontFamily: notebookFonts.body, fontSize: 14, lineHeight: 20 },
-  title: { color: c.ink, fontFamily: notebookFonts.editorial, fontSize: 26, lineHeight: 34 },
+  title: { color: c.ink, fontFamily: notebookHeadingFont(c), fontSize: 26, lineHeight: 34 },
   heading: { color: c.ink, fontFamily: notebookFonts.semibold, fontSize: 18, lineHeight: 25 },
   rule: { height: 1, backgroundColor: c.rule },
   section: { gap: 12, paddingVertical: 12 },

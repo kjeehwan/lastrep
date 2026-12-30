@@ -10,6 +10,7 @@ import { getSleepJournalWindow, sleepJournalProfileKey, type SleepJournalWindow 
 import { containsSleepRange, type SleepDateRange } from "./sleepWindowScope";
 import { getHealthConnectAvailability, hasHealthSleepPermission, autoSyncSleepFromHealthConnectIfEligible, type HealthConnectAvailability } from "./sleep";
 import type { SleepEntry } from "./sleepSessionModel";
+import { bedtimeReminder } from "./bedtimeReminder";
 import { scheduleAfterInteractions } from "../utils/scheduleAfterInteractions";
 
 export function useSleepJournal() {
@@ -87,7 +88,11 @@ export function useSleepJournal() {
       if (account.uid !== uidRef.current) return;
       const data = snapshot.data();
       const savedTarget = data?.sleepSettings?.targetHours;
-      if (typeof savedTarget === "number" && savedTarget > 0 && savedTarget <= 24) setTarget(savedTarget);
+      if (typeof savedTarget === "number" && savedTarget > 0 && savedTarget <= 24) {
+        setTarget(savedTarget);
+        void bedtimeReminder?.setTarget(account.uid, Math.round(savedTarget * 60))
+          .catch(() => { if (account.uid === uidRef.current) setError("Could not update the bedtime reminder. Open Plan bedtime to try again."); });
+      }
       const revision = sleepJournalProfileKey(data);
       if (lastRevision !== revision) { lastRevision = revision; profileKey.current = revision; cache.current = cache.current.filter(item => item.profileKey === revision); void refresh(); }
     }, () => { if (account.uid !== uidRef.current) return; setError("Could not load sleep. Reconnect and try again."); setLoading(false); });

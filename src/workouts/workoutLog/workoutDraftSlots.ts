@@ -1,5 +1,5 @@
 /** Account-scoped parked drafts. A path switch saves its source before replacing the editor. */
-import { normalizeProgramLink, sameProgramAssignment, type ProgramRecord } from "../programFlow";
+import { normalizeProgramLink, programDayLink, sameProgramAssignment, type ProgramRecord, type ProgramRun } from "../programFlow";
 export type DraftSlots = Record<string, Record<string, unknown>>;
 export function partitionDrafts(slots: DraftSlots) {
   const workouts: DraftSlots = {};
@@ -16,12 +16,40 @@ export async function loadWorkoutDraftCache(storage: {multiGet:(keys:string[])=>
   const values=new Map(entries);
   return {raw:values.get(currentKey)??null,slots:readDraftSlots(values.get(parkedKey)??null)};
 }
-export function workoutDraftContext(draft: Record<string, unknown>, programs: ProgramRecord[]) {
-  if(draft.routineBuilderMode)return "Routine draft";
-  const link=normalizeProgramLink(draft.programLink);
-  if(!link)return "Separate workout";
-  const program=programs.find(item=>item.id===link.programId);
-  return `${program?.name || "Saved program"} · Day ${link.dayNumber}${program && program.runId!==link.runId ? " · Previous run" : ""}`;
+export function mergeWorkoutDraftCache(raw: string | null, slots: DraftSlots) {
+  const current = raw ? JSON.parse(raw) : null;
+  const all = { ...slots };
+  let activeSlot: string | null = null;
+  if (current && hasResumableWorkoutDraft(current)) {
+    const link = normalizeProgramLink(current.programLink);
+    const slot = link ? programDraftSlot(link.runId, link.ordinal)
+      : typeof current.workoutSlot === "string" ? current.workoutSlot : "single";
+    activeSlot = slot;
+    all[slot] = current;
+  }
+  return { all, activeSlot };
+}
+
+type DraftSchedule = { programs: ProgramRecord[]; loaded: boolean; error: string | null; run: ProgramRun | null };
+
+// Keep the original slot and edits. Only a matching live assignment can be shown as current.
+export function draftScheduleNotice(draft: Record<string, unknown>, data: DraftSchedule) {
+  const link = normalizeProgramLink(draft.programLink);
+  if (!link) return null;
+  if (!data.loaded || data.error) return "Schedule unavailable";
+  const program = data.programs.find(item => item.id === link.programId);
+  if (!program || program.deleting) return "Program removed";
+  if (program.runId !== link.runId) return "Previous run";
+  if (data.run?.programId !== program.id || data.run.id !== link.runId) return "Schedule unavailable";
+  return sameProgramAssignment(link, programDayLink(program, data.run, link.ordinal)) ? null : "Schedule changed";
+}
+
+export function workoutDraftContext(draft: Record<string, unknown>, data: DraftSchedule) {
+  if (draft.routineBuilderMode) return "Routine draft";
+  const link = normalizeProgramLink(draft.programLink);
+  if (!link) return "Separate workout";
+  const program = data.programs.find(item => item.id === link.programId);
+  return [program?.name, `Day ${link.dayNumber}`, draftScheduleNotice(draft, data)].filter(Boolean).join(" \u00b7 ");
 }
 export const programDraftSlot=(runId:string,ordinal:number)=>`program:${runId}:${ordinal}`;
 export const serializeDraftSlot=(draft:Record<string,unknown>,savedAt=Date.now())=>JSON.stringify({...draft,draftSavedAt:savedAt});

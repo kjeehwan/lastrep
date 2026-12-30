@@ -497,6 +497,17 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
         "RPE",
         InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
       )
+      // TalkBack reads an EditText's hint before its content description.
+      // Keep the compact visual hint and expose the current row's name to speech.
+      rpe.accessibilityDelegate = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+          super.onInitializeAccessibilityNodeInfo(host, info)
+          val name = host.contentDescription ?: return
+          val spokenHint = if (rpe.hint == "6-10" || rpe.hint == "0-4") "$name, ${rpe.hint}" else name
+          info.hintText = spokenHint
+          if (info.isShowingHintText) info.text = spokenHint
+        }
+      }
 
       if (previewMode) {
         val inputHeight = dp(if (largeText) 64f else 48f)

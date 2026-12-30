@@ -1,15 +1,18 @@
+import WelcomeScreen from "../../src/onboarding/WelcomeScreen";
+import { displayIdentity } from "../../src/sharing/displayIdentity";
 import { programContinueOrdinal, programOccurrence } from "../../src/workouts/programFlow";
-import { programDraftSlot } from "../../src/workouts/workoutLog/workoutDraftSlots";
+import { annotateCompletedProgramDrafts, resumableProgramDrafts } from "../../src/workouts/workoutLog/programDraftCompletion";
+import { loadWorkoutDraftCache, mergeWorkoutDraftCache, partitionDrafts, programDraftSlot } from "../../src/workouts/workoutLog/workoutDraftSlots";
 import { savedWorkoutTip } from "../../src/onboarding/live/workoutTips";
 import { AppGuideNavigation, AppGuideTip, useAppGuide } from "../../src/onboarding/live/AppGuide";
 import { useWorkoutPrograms } from "../../src/workouts/useWorkoutPrograms";
 import { programCalendarEntry } from "../../src/workouts/programCalendar";
-import { monthlyPoints, type RatingHistory } from "../../src/home/homeHistory";
+import { energyHistoryForUnit, monthlyPoints, type EnergyUnit, type RatingHistory } from "../../src/home/homeHistory";
 import { readRecoveryCheckIn, recoveryComplete, type DailyRecoveryCheckIn } from "../../src/services/decision/recoveryCheckIn";
 import { SharingInboxButton, useSharing } from "../../src/sharing/SharingProvider";
 import { DailyMovement } from "../../src/health/DailyMovement";
-import { EditWorkoutDetailsSheet } from "../../src/home/EditWorkoutDetailsSheet";
-import { recordedDuration, workoutDurationLabel } from "../../src/workouts/workoutDetails";
+import { readWorkouts } from "../../src/home/workoutHistory";
+import { resolveDistanceUnit } from "../../src/workouts/workoutLog/exercisePresentation";
 import { NotebookInfoButton } from "../../src/ui/notebook/NotebookInfoButton";
 import { PopupBackdrop } from "../../src/ui/PopupBackdrop";
 import { useOverlayPalette, NotebookProvider, useNotebook, useNotebookStyles, notebookSheet } from "../../src/ui/notebook/Notebook";
@@ -17,15 +20,14 @@ import { notebookFonts, type NotebookColors } from "../../src/ui/notebook/tokens
 import { NotebookModal as Modal } from "../../src/ui/notebook/NotebookModal";
 import { NotebookUtilityIcon } from "../../src/ui/notebook/NotebookUtilityIcon";
 import { useNotebookStatusBar } from "../../src/ui/notebook/useNotebookStatusBar";
-import { mondayCalendarMatrix, draftWorkoutSummary, recentDailyPeriods } from "../../src/home/notebookPresentation";
-import { homeWorkoutCard, homeWorkoutDraft, requestHomeWorkout, requestHomeResume, type HomeDraftRead } from "../../src/workouts/workoutLog/homeDraftResume";
+import { draftWorkoutSummary, recentDailyPeriods } from "../../src/home/notebookPresentation";
+import { homeWorkoutCard, chooseHomeDraft, requestHomeWorkout, requestHomeResume, type HomeDraftRead } from "../../src/workouts/workoutLog/homeDraftResume";
 import { HomeWorkoutComparison } from "../../src/home/HomeWorkoutComparison";
 import { HomeDailyComparison } from "../../src/home/HomeDailyComparison";
 import { homeSleepSummary } from "../../src/home/homeSleep";
-import { parseSleepDate, sleepDurationText } from "../../src/sleep/sleepSessionModel";
+import { parseSleepDate, shiftSleepDate, sleepDurationText } from "../../src/sleep/sleepSessionModel";
 import { USER_SLEEP_PROFILE_FIELD, type SleepNightlySummary } from "../../src/contracts/sleep";
 import { RecoveryCheckInSheet } from "../../src/services/decision/RecoveryCheckInSheet";
-import { shiftSleepDate } from "../../src/sleep/sleepSessionModel";
 import { Ionicons } from "@expo/vector-icons";
 import LastrepLogo from "../../components/LastrepLogo";
 import { useStartupReady } from "../../src/branding/useStartupReady";
@@ -41,7 +43,7 @@ import { CalendarOverlay, type CalendarOverlayHandle } from "../../src/ui/Calend
 import { AdaptiveModalCard } from "../../src/ui/AdaptiveModalCard";
 import { normalizeBodyCompositionHistory } from "../../src/bodyComposition/normalizeBodyCompositionHistory";
 import { USER_BODY_COMPOSITION_FIELD, type BodyCompositionHistoryEntry } from "../../src/contracts/bodyComposition";
-import { formatEffort, resolveEffortScale, type EffortScale } from "../../src/workouts/effortScale";
+import { resolveEffortScale, type EffortScale } from "../../src/workouts/effortScale";
 import { Href, Redirect, useFocusEffect, useIsFocused, useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { onAuthStateChanged } from "firebase/auth";
 import {
@@ -50,7 +52,6 @@ import {
   deleteDoc,
   doc,
   getDocs,
-  getDoc,
   limit,
   onSnapshot,
   orderBy,
@@ -63,9 +64,9 @@ import {
   ActivityIndicator,
   useWindowDimensions,
   BackHandler,
+  AppState,
   Platform,
   ScrollView,
-  PixelRatio,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -75,6 +76,8 @@ import { auth, db } from "../../src/config/firebaseConfig";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEntitlement } from "../../src/hooks/useEntitlement";
 import { getHealthSyncPreferences } from "../../src/health/healthSyncConsent";
+import { readHealthAccess } from "../../src/health/healthAccess";
+import { healthCheckFailed, homeHealthAction } from "../../src/health/healthSyncHelp";
 import {
   getCalorieTargetForDietPhase,
   getMealsForDate,
@@ -91,7 +94,6 @@ import { showAppDialog } from "../../src/ui/appDialog";
 import { getUserData } from "../../src/userData";
 import {
   parseSleepProfile,
-  hasHealthSleepPermission,
 } from "../../src/sleep/sleep";
 import type {
   DietPhase,
@@ -102,8 +104,6 @@ import { scheduleAfterInteractions } from "../../src/utils/scheduleAfterInteract
 import { isExpectedOfflineError } from "../../src/utils/networkErrors";
 import {
   computeWeeklyWorkoutMetrics,
-  getDaySummaryMap,
-  getWorkoutSetCount,
   getWorkoutVolumeKg,
   toDateKey,
   type WorkoutSummary,
@@ -120,29 +120,12 @@ const isTrainingPhase = (value: string): value is TrainingPhase =>
   TRAINING_PHASES.includes(value as TrainingPhase);
 const isDietPhase = (value: string): value is DietPhase => DIET_PHASES.includes(value as DietPhase);
 
-const WEEKDAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"] as const;
-const MONTH_LABELS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
-
 type NutritionSnapshot = {
   consistencyScore: number | null;
   todayCalories: number | null;
 };
 
 type WeightUnit = "kg" | "lbs";
-type EnergyUnit = "kcal" | "kJ";
 
 type DashboardMetricKey =
   | "workouts"
@@ -161,7 +144,6 @@ const KG_TO_LBS = 2.20462;
 const HEATMAP_CELL_SIZE = 44;
 const HEATMAP_CELL_GAP = 4;
 const HEATMAP_WEEK_WIDTH = HEATMAP_CELL_SIZE + HEATMAP_CELL_GAP;
-const KCAL_TO_KJ = 4.184;
 const isWeightUnit = (value: unknown): value is WeightUnit => value === "kg" || value === "lbs";
 const isEnergyUnit = (value: unknown): value is EnergyUnit => value === "kcal" || value === "kJ";
 const resolveEnergyUnit = (data: any): EnergyUnit => {
@@ -184,17 +166,23 @@ const resolveWeightUnit = (data: any): WeightUnit => {
 };
 const convertKgToUnit = (valueKg: number, unit: WeightUnit): number =>
   unit === "lbs" ? valueKg * KG_TO_LBS : valueKg;
-const convertKcalToUnit = (valueKcal: number, unit: EnergyUnit): number =>
-  unit === "kJ" ? valueKcal * KCAL_TO_KJ : valueKcal;
 
 export default function HomeRoute() {
   const palette = useOverlayPalette();
+  const { introduction } = useLocalSearchParams<{ introduction?: string }>();
+  const welcome = introduction === "first" || introduction === "replay";
   const [uid, setUid] = useState<string | null | undefined>(undefined);
   useEffect(() => onAuthStateChanged(auth, user => setUid(user?.uid ?? null)), []);
-  if (uid === undefined) return null;
+  if (uid === undefined) return <ActivityIndicator accessibilityLabel="Opening Home" style={{ flex: 1 }} />;
   if (uid === null) return <Redirect href="/auth/sign-in" />;
   // Reset every sheet, history and pending read together when the account changes.
-  return <NotebookProvider palette={palette}><Home key={uid} uid={uid} /></NotebookProvider>;
+  return <NotebookProvider palette={palette}>
+    <View style={{ flex: 1 }} pointerEvents={welcome ? "none" : "auto"} accessibilityElementsHidden={welcome}
+      importantForAccessibility={welcome ? "no-hide-descendants" : "auto"}>
+      <Home key={uid} uid={uid} />
+    </View>
+    {welcome && <WelcomeScreen key={uid} viewingHelp={introduction === "replay"} />}
+  </NotebookProvider>;
 }
 
 function Home({ uid }: { uid: string }) {
@@ -217,11 +205,15 @@ function Home({ uid }: { uid: string }) {
   const [effortScale, setEffortScale] = useState<EffortScale>("rpe");
   const [userNickname, setUserNickname] = useState<string | null>(null);
   const sharing = useSharing();
-  const profileDisplayName = (sharing.uid === uid ? sharing.settings.username : "") || userNickname;
+  const profileDisplayName = displayIdentity({
+    username: sharing.uid === uid ? sharing.settings.username : "",
+    nickname: userNickname,
+  }, "Lifter");
+  const profileInitial = profileDisplayName.replace(/^@/, "").charAt(0).toUpperCase() || "L";
   const [profileDataLoaded, setProfileDataLoaded] = useState(false);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
   const [profileDescription, setProfileDescription] = useState<string | null>(null);
-  const [showFirstTimeBanner, setShowFirstTimeBanner] = useState(false);
+  const [showFirstTimeBanner, setShowFirstTimeBanner] = useState<boolean | null>(null);
 
   const [recordedCheckIn, setRecordedCheckIn] = useState<DailyRecoveryCheckIn | null>(null);
   const [trainingPhase, setTrainingPhase] = useState<TrainingPhase>("Hypertrophy");
@@ -246,23 +238,16 @@ function Home({ uid }: { uid: string }) {
   const [phaseSaving, setPhaseSaving] = useState(false);
   const [phaseData, setPhaseData] = useState<Record<string, any>>({});
   const [phasePicker, setPhasePicker] = useState<"trainingPhase" | "dietPhase" | null>(null);
-  const [returnToCalendar, setReturnToCalendar] = useState(false);
   const [phaseHistory, setPhaseHistory] = useState<{ training: unknown; diet: unknown }>({ training: [], diet: [] });
-  const [showDayModal, setShowDayModal] = useState(false);
-  const [editingWorkout, setEditingWorkout] = useState<WorkoutSummary | null>(null);
-  const [workoutDetailsSaved, setWorkoutDetailsSaved] = useState(false);
   const workoutRevision = useRef(0);
-  const [calendarRowWidth, setCalendarRowWidth] = useState<number>();
-  const [calendarMonth, setCalendarMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
-  const [selectedDateKey, setSelectedDateKey] = useState(() => toDateKey(new Date()));
   const [workoutsLoading, setWorkoutsLoading] = useState(false);
   const [workouts, setWorkouts] = useState<WorkoutSummary[]>([]);
-  const [workoutHistoryStatus, setWorkoutHistoryStatus] = useState<{ uid: string; hasWorkouts: boolean } | null>(null);
-  const workoutCard = homeWorkoutCard(draftRead, uid,
-    showFirstTimeBanner && workoutHistoryStatus?.uid === uid && !workoutHistoryStatus.hasWorkouts);
+  const [workoutHistoryStatus, setWorkoutHistoryStatus] = useState<{ uid: string; hasWorkouts: boolean | null } | null>(null);
+  // Do not expose the standalone editor while first-use eligibility is unresolved.
+  const firstTime = showFirstTimeBanner === false ? false
+    : workoutHistoryStatus?.uid !== uid ? null
+    : workoutHistoryStatus.hasWorkouts === false && showFirstTimeBanner;
+  const workoutCard = homeWorkoutCard(draftRead, uid, firstTime);
   const currentDraft = workoutCard.kind === "continue" ? workoutCard.draft : null;
   const workoutDraftPlan = currentDraft?.plan ?? null;
   const programs = useWorkoutPrograms(uid);
@@ -272,17 +257,22 @@ function Home({ uid }: { uid: string }) {
     consistencyScore: null,
     todayCalories: null,
   });
-  const [nutritionCalorieHistory, setNutritionCalorieHistory] = useState<ChartPoint[]>([]);
+  const [calorieHistoryKcal, setCalorieHistoryKcal] = useState<ChartPoint[]>([]);
   const [nutritionAdherenceHistory, setNutritionAdherenceHistory] = useState<ChartPoint[]>([]);
   const [recentSleep, setRecentSleep] = useState<SleepNightlySummary[]>([]);
   const [trainingPhaseStartedAt, setTrainingPhaseStartedAt] = useState<Timestamp | null>(null);
   const [dietPhaseStartedAt, setDietPhaseStartedAt] = useState<Timestamp | null>(null);
   const [weightUnit, setWeightUnit] = useState<WeightUnit>("kg");
   const [energyUnit, setEnergyUnit] = useState<EnergyUnit>("kcal");
+  const nutritionCalorieHistory = useMemo(
+    () => energyHistoryForUnit(calorieHistoryKcal, energyUnit),
+    [calorieHistoryKcal, energyUnit],
+  );
   const [ratingHistory, setRatingHistory] = useState<RatingHistory>({});
   const [homeContextLoaded, setHomeContextLoaded] = useState(false);
-  const [healthSyncStatusLoaded, setHealthSyncStatusLoaded] = useState(false);
-  const [healthSyncNeedsAttention, setHealthSyncNeedsAttention] = useState(false);
+  const [healthStatus, setHealthStatus] = useState<{ uid: string; action: ReturnType<typeof homeHealthAction> } | null>(null);
+  const healthSyncStatusLoaded = Platform.OS !== "android" || !uid || healthStatus?.uid === uid;
+  const healthAction = healthStatus?.uid === uid ? healthStatus?.action : null;
 
   const hasDeferredInitialInsightsRef = useRef(false);
   const homeInsightsRequestRef = useRef<Promise<void> | null>(null);
@@ -425,42 +415,7 @@ function Home({ uid }: { uid: string }) {
       try {
         const workoutsRef = collection(db, "users", uid, "workouts");
         const workoutsSnap = await getDocs(query(workoutsRef, orderBy("date", "desc"), limit(120)));
-        const parsedWorkouts: WorkoutSummary[] = [];
-        workoutsSnap.forEach((docSnap) => {
-          const data: any = docSnap.data();
-          const rawDate =
-            data?.date?.toDate?.() ||
-            data?.endedAt?.toDate?.() ||
-            data?.createdAt?.toDate?.() ||
-            null;
-          if (!(rawDate instanceof Date)) return;
-          parsedWorkouts.push({
-            id: docSnap.id,
-            title: typeof data?.title === "string" ? data.title : "Workout",
-            date: rawDate,
-            durationMin: recordedDuration(data.durationMin),
-            trainingPhase: typeof data?.trainingPhase === "string" ? data.trainingPhase : null,
-            exercises: (data?.exercises ?? []).map((exercise: any) => ({
-              name: typeof exercise?.name === "string" ? exercise.name : "Exercise",
-              notes: typeof exercise?.notes === "string" ? exercise.notes : "",
-              tempo: typeof exercise?.tempo === "string" ? exercise.tempo : "",
-              zone: typeof exercise?.zone === "string" ? exercise.zone : "",
-              mode: exercise?.mode === "cardio" ? "cardio" : "resistance",
-              sets: (exercise?.sets ?? []).map((set: any) => ({
-                weightKg: typeof set?.weightKg === "number" ? set.weightKg : null,
-                reps: String(set?.reps ?? ""),
-                distanceKm: typeof set?.distanceKm === "number" ? set.distanceKm : null,
-                durationSec: typeof set?.durationSec === "number" ? set.durationSec : null,
-                zone: typeof set?.zone === "string" ? set.zone : null,
-                setType: typeof set?.setType === "string" ? set.setType : null,
-                rpe:
-                  typeof set?.rpe === "number" && Number.isFinite(set.rpe)
-                    ? set.rpe
-                    : null,
-              })),
-            })),
-          });
-        });
+        const parsedWorkouts = readWorkouts(workoutsSnap.docs);
         if (workoutRevision.current === requestedRevision && auth.currentUser?.uid === uid) setWorkouts(parsedWorkouts);
         if (auth.currentUser?.uid === uid) {
           setWorkoutHistoryStatus({ uid, hasWorkouts: !workoutsSnap.empty });
@@ -495,10 +450,7 @@ function Home({ uid }: { uid: string }) {
           });
           const date = toDateKey(new Date());
           if (todayMeals.length) byDate.set(date, todayCalories);
-          const calorieHistory = monthlyPoints(date, key => {
-            const amount = byDate.get(key);
-            return amount == null ? null : Math.round(convertKcalToUnit(amount, resolveEnergyUnit(userData)));
-          });
+          const calorieHistory = monthlyPoints(date, key => byDate.get(key));
           const adherenceHistory = [...nutritionTrends.dailyHistory]
             .reverse()
             .map((entry) => ({
@@ -506,7 +458,7 @@ function Home({ uid }: { uid: string }) {
               label: entry.dateKey.slice(5),
               value: entry.adherence === "on_target" ? 100 : entry.adherence ? 0 : 50,
             }));
-          setNutritionCalorieHistory(calorieHistory);
+          setCalorieHistoryKcal(calorieHistory);
           setNutritionAdherenceHistory(adherenceHistory);
         } catch (contextError) {
           if (!isExpectedOfflineError(contextError)) {
@@ -514,7 +466,7 @@ function Home({ uid }: { uid: string }) {
           }
         }
       } catch (error) {
-        if (auth.currentUser?.uid === uid) setWorkoutHistoryStatus(null);
+        if (auth.currentUser?.uid === uid) setWorkoutHistoryStatus(previous => previous ?? { uid, hasWorkouts: null });
         if (!isExpectedOfflineError(error)) {
           console.log("Failed to load home insights", error);
         }
@@ -536,15 +488,21 @@ function Home({ uid }: { uid: string }) {
         homeInsightsRequestRef.current = null;
       }
     }
-  }, [uid, dietPhase, energyUnit]);
+  }, [uid, dietPhase]);
 
   useFocusEffect(
     useCallback(() => {
       if (!uid) return;
       let active = true;
-      void AsyncStorage.getItem(`${WORKOUT_DRAFT_KEY_PREFIX}:${uid}`)
-        .then(raw => {
-          if (active) setDraftRead({ uid, draft: homeWorkoutDraft(raw) });
+      void loadWorkoutDraftCache(AsyncStorage, `${WORKOUT_DRAFT_KEY_PREFIX}:${uid}`, `workout-draft-slots-v1:${uid}`)
+        .then(async ({ raw, slots }) => {
+          if (!active || auth.currentUser?.uid !== uid) return;
+          const { all, activeSlot } = mergeWorkoutDraftCache(raw, slots);
+          const { workouts } = partitionDrafts(resumableProgramDrafts(all));
+          const checked = await annotateCompletedProgramDrafts(uid, workouts);
+          if (active && auth.currentUser?.uid === uid) {
+            setDraftRead({ uid, draft: chooseHomeDraft(resumableProgramDrafts(checked), activeSlot) });
+          }
         })
         .catch(() => {
           if (active) setDraftRead({ uid, draft: "unavailable" });
@@ -576,31 +534,30 @@ function Home({ uid }: { uid: string }) {
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android" || !uid) {
-        setHealthSyncStatusLoaded(true);
-        setHealthSyncNeedsAttention(false);
-        return undefined;
+        setHealthStatus(null);
+        return;
       }
-
-      let active = true;
-      const task = scheduleAfterInteractions(async () => {
+      let generation = 0;
+      const refresh = async () => {
+        const request = ++generation;
+        const current = () => generation === request && auth.currentUser?.uid === uid;
         try {
-          const [preferences, sleepPermissionGranted] = await Promise.all([
-            getHealthSyncPreferences(uid),
-            hasHealthSleepPermission(),
-          ]);
-          if (!active) return;
-          setHealthSyncNeedsAttention(preferences === null || (preferences.sleep && !sleepPermissionGranted));
-        } catch (error) {
-          if (!active) return;
-          console.log("Failed to check health sync status", error);
-          setHealthSyncNeedsAttention(true);
-        } finally {
-          if (active) setHealthSyncStatusLoaded(true);
+          const preferences = await getHealthSyncPreferences(uid);
+          if (!current()) return;
+          const access = preferences && Object.values(preferences).some(Boolean) ? await readHealthAccess() : null;
+          if (current()) setHealthStatus({ uid, action: homeHealthAction(preferences, access?.grants, access?.availability) });
+        } catch {
+          if (current()) setHealthStatus({ uid, action: healthCheckFailed });
         }
+      };
+      const task = scheduleAfterInteractions(refresh);
+      const subscription = AppState.addEventListener("change", state => {
+        if (state === "active") void refresh();
       });
 
       return () => {
-        active = false;
+        generation++;
+        subscription.remove();
         task.cancel();
       };
     }, [uid])
@@ -617,24 +574,10 @@ function Home({ uid }: { uid: string }) {
     }, [])
   );
 
-  const daySummaryMap = useMemo(() => getDaySummaryMap(workouts), [workouts]);
-  const selectedDaySummary = daySummaryMap.get(selectedDateKey) ?? null;
-  const calendarMatrix = useMemo(() => mondayCalendarMatrix(calendarMonth), [calendarMonth]);
-  const visibleCalendarWeeks = useMemo(
-    () =>
-      calendarMatrix.filter((week) =>
-        week.some((day) => day.getMonth() === calendarMonth.getMonth())
-      ),
-    [calendarMatrix, calendarMonth]
-  );
   const weeklyMetrics = useMemo(() => computeWeeklyWorkoutMetrics(workouts), [workouts]);
   const trainingPhaseWeek = currentPhaseWeek(phaseData, "trainingPhase", nowMs);
   const dietPhaseWeek = currentPhaseWeek(phaseData, "dietPhase", nowMs);
 
-  const selectedDayWorkouts = useMemo(
-    () => workouts.filter((workout) => toDateKey(workout.date) === selectedDateKey),
-    [workouts, selectedDateKey]
-  );
   const schedule = pilot && programs.active && programs.run && !programs.error
     ? programOccurrence(programs.active, programs.run, programContinueOrdinal(programs.active, programs.run, today))
     : null;
@@ -645,10 +588,6 @@ function Home({ uid }: { uid: string }) {
     if (!uid || auth.currentUser?.uid !== uid) return;
     router.push({ pathname: "/(tabs)/workout/log", params: { homeWorkout: requestHomeWorkout(uid, runId) } });
   };
-  const selectedProgramEntry = useMemo(() => programs.active && programs.run
-    ? programCalendarEntry(programs.active, programs.run, selectedDateKey) : null,
-    [programs.active, programs.run, selectedDateKey]);
-
   const recoveryReadiness = useMemo(() => {
     const sleepRatio =
       readinessAverage != null && sleepTargetHours > 0
@@ -836,6 +775,7 @@ function Home({ uid }: { uid: string }) {
       ),
       calories: {
         average: current.average,
+        recordedDays: current.recordedDays,
         text: current.average == null || previous.average == null
           ? null
           : formatAbsolutePercentDelta(current.average, previous.average).text,
@@ -937,16 +877,22 @@ function Home({ uid }: { uid: string }) {
   };
 
 
-  const closeDayDetails = () => {
-    setWorkoutDetailsSaved(false);
-    setShowDayModal(false);
-    if (returnToCalendar) calendarRef.current?.open();
-    setReturnToCalendar(false);
+  const contextForDate = (dateKey: string) => {
+    const end = new Date(`${dateKey}T23:59:59.999`).getTime();
+    const training = phaseForDate(phaseHistory.training, trainingPhase, trainingPhaseStartedAt?.toMillis() ?? null, end);
+    const diet = phaseForDate(phaseHistory.diet, dietPhase, dietPhaseStartedAt?.toMillis() ?? null, end);
+    const entry = programs.active && programs.run ? programCalendarEntry(programs.active, programs.run, dateKey) : null;
+    return [
+      training && "Training: " + training, diet && "Diet: " + diet,
+      entry && `Program: Day ${entry.dayNumber} (${entry.title})`,
+    ].filter(Boolean).join(" · ");
   };
 
-  const selectedDayEndMs = new Date(`${selectedDateKey}T23:59:59.999`).getTime();
-  const selectedTrainingPhase = phaseForDate(phaseHistory.training, trainingPhase, trainingPhaseStartedAt?.toMillis() ?? null, selectedDayEndMs);
-  const selectedDietPhase = phaseForDate(phaseHistory.diet, dietPhase, dietPhaseStartedAt?.toMillis() ?? null, selectedDayEndMs);
+  const refreshAfterEdit = async () => {
+    const revision = ++workoutRevision.current;
+    await homeInsightsRequestRef.current;
+    if (auth.currentUser?.uid === uid && workoutRevision.current === revision) await loadHomeInsights();
+  };
 
   const dismissFirstTimeBanner = async () => {
     if (!uid) return;
@@ -1040,8 +986,8 @@ function Home({ uid }: { uid: string }) {
           <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel="Open calendar" onPress={() => { historyOwner.current = null; calendarRef.current?.open(); }}><NotebookUtilityIcon name="calendar" color={colors.ink} /></TouchableOpacity>
           <SharingInboxButton />
           <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel="Open settings" onPress={() => router.push("/settings" as Href)}><NotebookUtilityIcon name="settings" color={colors.ink} /></TouchableOpacity>
-          <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel={`View profile, ${profileDataLoaded ? profileDisplayName ?? "Lifter" : "not loaded"}`} onPress={() => setShowProfileModal(true)}>
-            {uid && profilePhotoUri ? <ProfilePhoto uid={uid} reference={profilePhotoUri} initial={(profileDisplayName ?? "L").charAt(0).toUpperCase()} style={styles.headerAvatar} contentFit="cover" /> : <View style={[styles.headerAvatar, styles.headerAvatarPlaceholder]}><Text maxFontSizeMultiplier={1.2} style={styles.headerAvatarInitial}>{(profileDisplayName ?? "L").charAt(0).toUpperCase()}</Text></View>}
+          <TouchableOpacity style={styles.headerUtility} accessibilityRole="button" accessibilityLabel={`View profile, ${profileDataLoaded ? profileDisplayName : "not loaded"}`} onPress={() => setShowProfileModal(true)}>
+            {uid && profilePhotoUri ? <ProfilePhoto uid={uid} reference={profilePhotoUri} initial={profileInitial} style={styles.headerAvatar} contentFit="cover" /> : <View style={[styles.headerAvatar, styles.headerAvatarPlaceholder]}><Text maxFontSizeMultiplier={1.2} style={styles.headerAvatarInitial}>{profileInitial}</Text></View>}
           </TouchableOpacity>
         </View>
       </View>
@@ -1112,9 +1058,7 @@ function Home({ uid }: { uid: string }) {
                 due?.type === "rest" ? "No workout scheduled." : "Choose a routine or build today's workout."}</Text>
               <TouchableOpacity accessibilityRole="button" style={styles.primaryButtonWide} onPress={() => {
                 if (completed) {
-                  setSelectedDateKey(today);
-                  setReturnToCalendar(false);
-                  setShowDayModal(true);
+                  calendarRef.current?.open(today);
                 } else startFromHome(planned ? programs.run!.id : null);
               }}>
                 <Text style={styles.primaryText}>{completed ? "View workout" : planned ? "Continue program" :
@@ -1134,7 +1078,7 @@ function Home({ uid }: { uid: string }) {
             {pilot && readinessPanel}
             {homeContextLoaded &&
             healthSyncStatusLoaded &&
-            (nutritionSnapshot.todayCalories === 0 || healthSyncNeedsAttention) ? (
+            (nutritionSnapshot.todayCalories === 0 || healthAction) ? (
               <View style={[styles.card, styles.contextActions]}>
                 {!pilot && <Text style={styles.cardHeading}>Complete today&apos;s picture</Text>}
                 {nutritionSnapshot.todayCalories === 0 ? (
@@ -1157,8 +1101,9 @@ function Home({ uid }: { uid: string }) {
                     <Ionicons name="chevron-forward" size={17} color={colors.muted} />
                   </TouchableOpacity>
                 ) : null}
-                {healthSyncNeedsAttention ? (
+                {healthAction ? (
                   <TouchableOpacity
+                    accessibilityRole="button"
                     style={styles.contextActionRow}
                     onPress={() =>
                       router.push({
@@ -1171,8 +1116,8 @@ function Home({ uid }: { uid: string }) {
                       <Ionicons name="heart-outline" size={17} color={colors.muted} />
                     </View>
                     <View style={styles.contextActionCopy}>
-                      <Text style={styles.contextActionLabel}>Connect health data</Text>
-                      <Text style={styles.contextActionHint}>Sleep permission is not connected</Text>
+                      <Text style={styles.contextActionLabel}>{healthAction.label}</Text>
+                      <Text style={styles.contextActionHint}>{healthAction.hint}</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={17} color={colors.muted} />
                   </TouchableOpacity>
@@ -1224,7 +1169,7 @@ function Home({ uid }: { uid: string }) {
             ].map((row) => <TouchableOpacity key={row.key} style={styles.weeklyRow} accessibilityRole="button" onPress={() => trendsRef.current?.open(row.key)}>
               <View style={{ flex: 1 }}>
               <Text style={styles.weeklyLabel}>{row.label}</Text><Text style={styles.noticeSub}>
-                {row.key === "sleep" ? `${currentSleepWeek.recordedDays} of 7 nights` : "Last 7 days"}
+                {row.key === "sleep" ? `${currentSleepWeek.recordedDays} of 7 nights` : row.key === "calories" ? `${weeklyDeltas.calories.recordedDays} of 7 days` : "Last 7 days"}
                 {row.detail && row.detail !== "-" ? " / " + row.detail : ""}
               </Text>
               {largeText && <Text style={styles.weeklyValue}>{row.value}</Text>}
@@ -1251,111 +1196,9 @@ function Home({ uid }: { uid: string }) {
         finally { setPhaseSaving(false); }
       }} /> : null}
 
-      <CalendarOverlay ref={calendarRef} onRequestClose={closeCalendar}>
-        <PopupBackdrop style={styles.modalBackdrop} onClose={closeCalendar}>
-          <AdaptiveModalCard contentSized style={styles.modalCard}>
-            <View style={[styles.calendarModalHeaderRow, { marginBottom: 16 }]}>
-              <Text style={styles.modalTitle}>Calendar</Text>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close calendar" onPress={closeCalendar} style={styles.calendarCloseButton}>
-                <Ionicons name="close" size={18} color={colors.ink} />
-              </TouchableOpacity>
-            </View>
-            <View style={styles.calendarHeaderRow}>
-              <TouchableOpacity
-                style={styles.calendarNavButton}
-                accessibilityRole="button" accessibilityLabel="Previous month"
-                onPress={() =>
-                  setCalendarMonth(
-                    (previous) => new Date(previous.getFullYear(), previous.getMonth() - 1, 1)
-                  )
-                }
-              >
-                <Ionicons name="chevron-back" size={18} color={colors.ink} />
-              </TouchableOpacity>
-              <Text style={styles.calendarMonthText}>
-                {MONTH_LABELS[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}
-              </Text>
-              <TouchableOpacity
-                style={styles.calendarNavButton}
-                accessibilityRole="button" accessibilityLabel="Next month"
-                onPress={() =>
-                  setCalendarMonth(
-                    (previous) => new Date(previous.getFullYear(), previous.getMonth() + 1, 1)
-                  )
-                }
-              >
-                <Ionicons name="chevron-forward" size={18} color={colors.ink} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.calendarPhaseLabels}>
-              <Text style={styles.noticeSub}>Training: {trainingPhase}</Text>
-              <Text style={styles.noticeSub}>Diet: {dietPhase}</Text>
-            </View>
-            {/* Seven whole-pixel columns keep shaded cells evenly spaced. */}
-            <View onLayout={({ nativeEvent }) => {
-              const pixels = PixelRatio.getPixelSizeForLayoutSize(nativeEvent.layout.width);
-              setCalendarRowWidth((pixels - pixels % 7) / PixelRatio.get());
-            }}>
-              <View style={[styles.calendarWeekdayRow, { width: calendarRowWidth }]}>
-                {WEEKDAY_LABELS.map((label, index) => (
-                  <Text key={`${label}-${index}`} style={styles.calendarWeekdayText}>
-                    {label}
-                  </Text>
-                ))}
-              </View>
-
-              {visibleCalendarWeeks.map((week, weekIndex) => (
-                <View key={`week-${weekIndex}`} style={[styles.calendarWeekRow, { width: calendarRowWidth }]}>
-                  {week.map((day) => {
-                    const dateKey = toDateKey(day);
-                    const inCurrentMonth = day.getMonth() === calendarMonth.getMonth();
-                    const isToday = dateKey === toDateKey(new Date());
-                    const isSelected = dateKey === selectedDateKey;
-                    const daySummary = daySummaryMap.get(dateKey);
-                    return (
-                      <TouchableOpacity
-                        key={dateKey}
-                        style={styles.calendarDayCell}
-                        onPress={() => {
-                          setSelectedDateKey(dateKey);
-                          setReturnToCalendar(true);
-                          calendarRef.current?.close();
-                          setShowDayModal(true);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: isSelected }}
-                        accessibilityLabel={`${dateKey}${isToday ? ", today" : ""}, ${daySummary?.workoutCount || 0} workouts`}
-                      >
-                        <View pointerEvents="none" style={[
-                          styles.calendarDayBackground,
-                          !inCurrentMonth && styles.calendarDayCellOutOfMonth,
-                          isSelected && styles.calendarDayCellSelected,
-                          isToday && styles.calendarDayCellToday,
-                        ]} />
-                        <Text
-                          style={[
-                            styles.calendarDayText,
-                            !inCurrentMonth && styles.calendarDayTextMuted,
-                            isSelected && styles.calendarDayTextSelected,
-                          ]}
-                        >
-                          {day.getDate()}
-                        </Text>
-                        <View
-                          style={[
-                            styles.calendarWorkoutDot,
-                            !daySummary?.workoutCount && styles.calendarWorkoutDotHidden,
-                          ]}
-                        />
-
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              ))}
-            </View>
-
+      <CalendarOverlay ref={calendarRef} uid={uid} onRequestClose={closeCalendar}
+        units={{ weight: weightUnit, distance: resolveDistanceUnit(phaseData.distanceUnit) }}
+        effort={effortScale} contextForDate={contextForDate} onChange={refreshAfterEdit}>
             {__DEV__ ? (
               <View style={styles.devActionsRow}>
                 <TouchableOpacity
@@ -1385,98 +1228,9 @@ function Home({ uid }: { uid: string }) {
                 </TouchableOpacity>
               </View>
             ) : null}
-          </AdaptiveModalCard>
-        </PopupBackdrop>
       </CalendarOverlay>
 
-      <HomeTrendOverlay ref={trendsRef} workouts={workouts} nowMs={nowMs} weightUnit={weightUnit} energyUnit={energyUnit} workoutsWeeklyHistory={workoutsWeeklyHistory} volumeDailyHistoryAll={volumeDailyHistoryAll} nutritionAdherenceHistory={nutritionAdherenceHistory} nutritionCalorieHistory={nutritionCalorieHistory} sleepHistory={sleepHistory} sorenessHistory={sorenessHistory} fatigueHistory={fatigueHistory} motivationHistory={motivationHistory} recoveryReadiness={recoveryReadiness} workoutsHeatmap={workoutsHeatmap} onDay={(key) => { setSelectedDateKey(key); setReturnToCalendar(false); setShowDayModal(true); }} />
-
-      <Modal visible={showDayModal && !editingWorkout} transparent animationType="fade" onRequestClose={closeDayDetails}>
-        <PopupBackdrop style={styles.modalBackdrop} onClose={closeDayDetails}>
-          <AdaptiveModalCard contentSized style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{selectedDayWorkouts.length ? "Workout Day" : "No workout logged"}</Text>
-            {workoutDetailsSaved ? <Text accessibilityRole="alert" style={styles.cardText}>✓ Workout details updated</Text> : null}
-            <Text style={styles.noticeSub}>{selectedDateKey}</Text>
-            {selectedDaySummary ? <Text style={styles.cardText}>{`${selectedDaySummary.workoutCount} workout(s), ${selectedDaySummary.totalSets} sets, ${Math.round(convertKgToUnit(selectedDaySummary.totalVolumeKg, weightUnit))} ${weightUnit}`}</Text> : null}
-            {selectedTrainingPhase || selectedDietPhase ? <Text style={styles.noticeSub}>{[selectedTrainingPhase && `Training: ${selectedTrainingPhase}`, selectedDietPhase && `Diet: ${selectedDietPhase}`].filter(Boolean).join(" | ")}</Text> : null}
-            {selectedProgramEntry ? <Text style={styles.noticeSub}>Program: {`Day ${selectedProgramEntry.dayNumber} (${selectedProgramEntry.title})`}</Text> : null}
-
-            <ScrollView style={styles.dayModalScroll} contentContainerStyle={{ gap: 10 }}>
-              {selectedDayWorkouts.length === 0 ? null : (
-                selectedDayWorkouts.map((workout) => (
-                  <View key={workout.id} style={styles.dayWorkoutCard}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                    <Text style={styles.dayWorkoutTitle}>{workout.title}</Text>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit details for ${workout.title}`} style={{ minHeight: 44, justifyContent: "center" }} onPress={() => { setWorkoutDetailsSaved(false); setEditingWorkout(workout); }}><Text style={{ color: colors.accent, fontFamily: notebookFonts.semibold, fontSize: 16 }}>Edit details</Text></TouchableOpacity>
-                    </View>
-                    <Text style={styles.noticeSub}>{workoutDurationLabel(workout.durationMin)}</Text>
-                    <Text style={styles.noticeSub}>
-                      {workout.trainingPhase ? `${workout.trainingPhase} - ` : ""}
-                      {workout.date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </Text>
-                    <Text style={styles.noticeSub}>
-                      {getWorkoutSetCount(workout)} sets - {Math.round(convertKgToUnit(getWorkoutVolumeKg(workout), weightUnit))} {weightUnit}
-                    </Text>
-                    {workout.exercises.map((exercise, exerciseIndex) => (
-                      <View key={`${workout.id}-${exercise.name}-${exerciseIndex}`} style={styles.dayExerciseBlock}>
-                        <Text style={styles.dayExerciseName}>{exercise.name}</Text>
-                        {exercise.mode === "cardio" ? (
-                          exercise.zone ? <Text style={styles.noticeSub}>Zone: {exercise.zone}</Text> : null
-                        ) : exercise.tempo ? (
-                          <Text style={styles.noticeSub}>Tempo: {exercise.tempo}</Text>
-                        ) : null}
-                        {exercise.notes ? <Text style={styles.noticeSub}>Notes: {exercise.notes}</Text> : null}
-                        {exercise.sets.map((set, setIndex) => (
-                          <Text key={`${workout.id}-${exerciseIndex}-set-${setIndex}`} style={styles.noticeSub}>
-                            Set{" "}
-                            {set.setType === "warmup"
-                              ? "W"
-                              : set.setType === "top"
-                              ? "T"
-                              : set.setType === "backoff"
-                              ? "B"
-                              : set.setType === "failure"
-                              ? "F"
-                              : set.setType === "drop"
-                              ? "D"
-                              : setIndex + 1}
-                            :{" "}
-                            {exercise.mode === "cardio"
-                              ? `${typeof set.distanceKm === "number" ? `${Math.round(set.distanceKm * 100) / 100} km` : "-"} · ${
-                                  typeof set.durationSec === "number"
-                                    ? `${Math.floor(set.durationSec / 60)}:${String(set.durationSec % 60).padStart(2, "0")}`
-                                    : "-"
-                                }${set.zone ? ` · Zone ${set.zone}` : ""}`
-                              : `${typeof set.weightKg === "number" ? `${Math.round(convertKgToUnit(set.weightKg, weightUnit) * 10) / 10} ${weightUnit}` : "-"} x ${
-                                  set.reps || "-"
-                                }${formatEffort(set.rpe, effortScale)}`}
-                          </Text>
-                        ))}
-                      </View>
-                    ))}
-                  </View>
-                ))
-              )}
-            </ScrollView>
-
-            <TouchableOpacity
-              style={[styles.primaryButtonWide, { marginTop: 8 }]}
-              onPress={closeDayDetails}
-            >
-              <Text style={styles.primaryText}>Close</Text>
-            </TouchableOpacity>
-          </AdaptiveModalCard>
-        </PopupBackdrop>
-      </Modal>
-
-      {uid && editingWorkout ? <EditWorkoutDetailsSheet key={`${uid}:${editingWorkout.id}`} uid={uid} workout={editingWorkout} onClose={() => setEditingWorkout(null)} onRefresh={() => { setEditingWorkout(null); void loadHomeInsights(); }} onSaved={details => {
-        if (auth.currentUser?.uid !== uid) return;
-        workoutRevision.current += 1;
-        setWorkouts(current => current.map(workout => workout.id === editingWorkout.id ? { ...workout, ...details } : workout).sort((a, b) => b.date.getTime() - a.date.getTime()));
-        setSelectedDateKey(toDateKey(details.date));
-        setCalendarMonth(new Date(details.date.getFullYear(), details.date.getMonth(), 1));
-        setWorkoutDetailsSaved(true); setEditingWorkout(null);
-      }} /> : null}
+      <HomeTrendOverlay ref={trendsRef} workouts={workouts} nowMs={nowMs} weightUnit={weightUnit} energyUnit={energyUnit} workoutsWeeklyHistory={workoutsWeeklyHistory} volumeDailyHistoryAll={volumeDailyHistoryAll} nutritionAdherenceHistory={nutritionAdherenceHistory} nutritionCalorieHistory={nutritionCalorieHistory} sleepHistory={sleepHistory} sorenessHistory={sorenessHistory} fatigueHistory={fatigueHistory} motivationHistory={motivationHistory} recoveryReadiness={recoveryReadiness} workoutsHeatmap={workoutsHeatmap} onDay={key => calendarRef.current?.open(key)} />
 
       <Modal visible={showProfileModal} transparent animationType="fade" onRequestClose={() => setShowProfileModal(false)}>
           <PopupBackdrop style={[styles.modalBackdrop, { justifyContent: "center", paddingHorizontal: 20 }]} onClose={() => setShowProfileModal(false)}>
@@ -1485,18 +1239,18 @@ function Home({ uid }: { uid: string }) {
                   <ProfilePhoto
                     uid={uid}
                     reference={profilePhotoUri}
-                    initial={(profileDisplayName ?? "L").charAt(0).toUpperCase()}
+                    initial={profileInitial}
                     style={styles.profileModalAvatar}
                     contentFit="cover"
                   />
                 ) : (
                   <View style={[styles.profileModalAvatar, styles.headerAvatarPlaceholder]}>
                     <Text style={styles.profileModalInitial}>
-                      {(profileDisplayName ?? "L").trim().charAt(0).toUpperCase() || "L"}
+                      {profileInitial}
                     </Text>
                   </View>
                 )}
-                <Text style={styles.profileModalName}>{profileDataLoaded ? profileDisplayName ?? "Lifter" : "Profile not loaded"}</Text>
+                <Text style={styles.profileModalName}>{profileDataLoaded ? profileDisplayName : "Profile not loaded"}</Text>
                 {profileDataLoaded ? <View style={[styles.entitlementBadge, { alignSelf: "center" }, entitlement.state === "active" ? styles.entitlementBadgeActive : styles.entitlementBadgeInactive]}><Text style={[styles.entitlementBadgeText, entitlement.state === "active" ? styles.entitlementBadgeTextActive : styles.entitlementBadgeTextMuted]}>{entitlement.state === "active" ? "Premium" : entitlement.state === "inactive" ? "Free" : "Checking"}</Text></View> : null}
                 {profileDescription ? (
                   <Text style={styles.profileModalDescription}>{profileDescription}</Text>
@@ -1805,7 +1559,7 @@ const HomeTrendOverlay = React.forwardRef<HomeTrendHandle, HomeTrendProps>(funct
 });
 
 // Snap each inset to whole pixels so adjacent dates have identical gutters.
-const dayInset = PixelRatio.roundToNearestPixel(1);
+
 const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
   container: {
     flex: 1,
@@ -1945,33 +1699,6 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
   firstTimeActionButton: {
     flex: 1,
   },
-  calendarHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  calendarNavButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.rule,
-  },
-  calendarMonthText: { color: colors.ink, fontSize: 16, fontWeight: "800" },
-  calendarWeekdayRow: {
-    flexDirection: "row",
-  },
-  calendarWeekdayText: {
-    color: colors.muted,
-    flex: 1,
-    textAlign: "center",
-    fontWeight: "700",
-    fontSize: 12,
-  },
-  calendarWeekRow: {
-    flexDirection: "row",
-  },
   homePhaseRow: { flexDirection: 'row', gap: 10, marginBottom: 4 },
   homePhaseSelector: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.rule },
   phaseSelectorLabel: { color: colors.muted, fontSize: 12, marginBottom: 4 },
@@ -1979,55 +1706,8 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
   phaseSelectorChoice: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 4 },
   phaseSelectorValue: { flexShrink: 1, color: colors.ink, fontSize: 14, fontWeight: '600' },
   phaseSelectorWeek: { flexShrink: 0, color: colors.muted, fontSize: 12 },
-  calendarPhaseLabels: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginVertical: 8 },
   addDataButton: { paddingHorizontal: 8, paddingVertical: 10 },
   addDataText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
-  calendarDetailsButton: { paddingVertical: 12, alignItems: 'center', borderRadius: 10, backgroundColor: colors.accentSoft },
-  calendarDayCell: {
-    flex: 1,
-    aspectRatio: 1,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingTop: 6,
-    paddingBottom: 3,
-    gap: 3,
-  },
-  calendarDayBackground: {
-    position: "absolute",
-    top: dayInset, bottom: dayInset, left: dayInset, right: dayInset,
-    borderRadius: 8,
-  },
-  calendarDayCellSelected: {
-    backgroundColor: colors.accentSoft,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.accentSoft,
-  },
-  calendarDayCellOutOfMonth: {
-    backgroundColor: colors.rule,
-  },
-  calendarDayCellToday: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.rule,
-  },
-  calendarDayText: { color: colors.muted, fontWeight: "700", fontSize: 15 },
-  calendarDayTextMuted: { color: colors.muted },
-  calendarDayTextSelected: { color: colors.ink },
-  calendarWorkoutDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.accent,
-  },
-  calendarWorkoutDotHidden: {
-    opacity: 0,
-  },
-  calendarProgramTag: {
-    color: colors.muted,
-    fontSize: 9,
-    fontWeight: "800",
-    marginTop: 1,
-  },
   phaseChoiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 10 },
   phaseChoice: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.rule },
   phasePickerOption: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 14, borderRadius: 0, borderBottomWidth: 1, borderBottomColor: colors.rule, backgroundColor: "transparent" },
@@ -2420,21 +2100,6 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
   heatmapLevel1: { backgroundColor: colors.accentSoft },
   heatmapLevel2: { backgroundColor: colors.accentSoft },
   heatmapLevel3: { backgroundColor: colors.muted },
-  dayModalScroll: {
-    maxHeight: 320,
-    marginTop: 6,
-  },
-  dayWorkoutCard: {
-    backgroundColor: colors.rule,
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.rule,
-  },
-  dayWorkoutTitle: { color: colors.ink, fontSize: 14, fontWeight: "700" },
-  dayExerciseBlock: { marginTop: 8, gap: 2 },
-  dayExerciseName: { color: colors.muted, fontSize: 13, fontWeight: "700" },
   modalTitle: { color: colors.ink, fontSize: 18, fontWeight: "800", marginBottom: 4 },
   chartRangeSpacer: { height: 34 },
   chartToggleButton: {
@@ -2473,8 +2138,7 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
   modalBackdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" }, modalCard: { width: "100%", maxWidth: 560, backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20 },
   profileModalCard: { ...base.profileModalCard, backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: 8 },
   modalTitle: { color: colors.ink, fontFamily: colors.headingFont ?? notebookFonts.editorial, fontSize: 22, fontWeight: "600", marginBottom: 16 },
-  calendarCloseButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }, calendarNavButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  calendarDayCellSelected: { backgroundColor: colors.primary }, calendarDayTextSelected: { color: colors.onPrimary }, calendarDayCellToday: { borderWidth: 1, borderColor: colors.accent }, calendarWorkoutDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.accent },
+  calendarCloseButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   phaseChoiceActive: { backgroundColor: colors.subtle, borderBottomColor: colors.ink },
   firstTimeActions: { flexDirection: "column", gap: 12 }, firstTimeActionButton: { flex: 0 },
   entitlementBadgeActive: { backgroundColor: colors.accentSoft }, entitlementBadgeTextActive: { color: colors.accent },

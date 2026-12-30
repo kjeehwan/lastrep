@@ -16,13 +16,20 @@ module.exports = function withWorkoutNativeOverrides(config) {
   config = withAndroidManifest(config, (cfg) => {
     const manifest = cfg.modResults.manifest;
     const permissions = manifest["uses-permission"] ?? [];
-    for (const name of ["android.permission.POST_NOTIFICATIONS", "android.permission.SCHEDULE_EXACT_ALARM", "android.permission.WAKE_LOCK"]) {
+    for (const name of ["android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.POST_NOTIFICATIONS", "android.permission.SCHEDULE_EXACT_ALARM", "android.permission.WAKE_LOCK"]) {
       if (!permissions.some((item) => item.$["android:name"] === name)) permissions.push({ $: { "android:name": name } });
     }
     manifest["uses-permission"] = permissions;
     const app = manifest.application[0];
     const name = ".restalerts.RestAlertReceiver";
     app.receiver = [...(app.receiver ?? []).filter((item) => item.$["android:name"] !== name), { $: { "android:name": name, "android:exported": "false" } }];
+    const bedtime = ".restalerts.BedtimeReceiver";
+    app.receiver = [...app.receiver.filter((item) => item.$["android:name"] !== bedtime), {
+      $: { "android:name": bedtime, "android:exported": "false" },
+      "intent-filter": [{ action: ["BOOT_COMPLETED", "TIME_SET", "TIMEZONE_CHANGED", "MY_PACKAGE_REPLACED"]
+        .map(action => ({ $: { "android:name": "android.intent.action." + action } }))
+        .concat({ $: { "android:name": "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" } }) }],
+    }];
     return cfg;
   });
   return withDangerousMod(config, [
@@ -51,6 +58,7 @@ module.exports = function withWorkoutNativeOverrides(config) {
         "timewheel/MealTimeWheelPackage.kt",
         "systembars/NotebookSystemBarsPackage.kt",
         "restalerts/RestAlertsPackage.kt",
+        "restalerts/BedtimeModule.kt",
       ];
 
       for (const rel of templates) {

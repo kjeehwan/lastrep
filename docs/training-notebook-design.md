@@ -1,5 +1,58 @@
 # Lastrep Training Notebook Design Specification
 
+## Screen review workflow
+
+Use the same process for every major screen or flow. Track the initial review,
+implementation and follow-up separately in the [review tracker](review-tracker.md).
+Link the dated evidence in the [product backlog](product-backlog.md).
+
+1. Walk through a realistic task with the current app. Include empty and
+   populated states where relevant. Record the build, account type, device,
+   theme and text size. Use the Impeccable native critique rubric for Android.
+   Identify the actual tool, any fallback and what was inspected only in code.
+   Before scoring, identify the active design for this account and route.
+   Compare the rendered screen with its entry point and closest related
+   screen on the same account, theme and text scale. Assess visual hierarchy,
+   typography, color, spacing and grouping separately from task usability.
+   Record differences in headers, tabs, overlays and component states, and
+   distinguish intentional variation from a missing migration.
+2. Discuss the findings and design options. Prioritize incorrect records,
+   misleading summaries and lost work. Agree on the scope before redesigning.
+3. Implement the agreed changes. Preserve account boundaries and saved data.
+4. Test the changed paths on a phone, including cancellation and recovery.
+   Check both themes, enlarged text and ordinary versus pilot access as relevant.
+5. Repeat the critique on the implemented screen. Repeat the original tasks
+   and try adjacent paths. Record new issues and mark each earlier finding
+   fixed, partly fixed, still open or unchecked. Explain differences in test
+   conditions. Scores are reviewer judgments and carry no release threshold.
+6. Fix accepted issues and retest. Record remaining risks and deferred work.
+   Keep native development checks separate from Play verification.
+7. Update the guide and backlog. Follow the project's authorization rules
+   for commits, PRs, merges and releases.
+
+### Completion check before scoring
+
+For baseline and repeat reviews, mark each item **verified**, **unverified**
+or **not applicable** in the review notes. Cite the observation or explain
+the gap. Reuse evidence when the implementation and conditions still match.
+Resolve gaps while the setup is available. Hold the final score if a required
+comparison or core task is missing. A source inspection can explain a rendered
+difference but cannot establish what the user saw.
+
+- [ ] Identify the build, device, account, active variant, theme, text scale,
+  reviewer, tool and fallback. Distinguish native observations from code.
+- [ ] Compare the entry, target and nearest related screen under matched
+  conditions. Check the current pilot reference where relevant. Explain any
+  boundary such as signed-out entry before an account can select a variant.
+- [ ] Record hierarchy, fonts, color, spacing, grouping, headers, tabs,
+  overlays and component states separately from task success. Classify each
+  difference as intentional, missing or unresolved.
+- [ ] Walk the core task and relevant empty, populated, error, cancellation,
+  retry and return paths. Include accessibility and external handoff limits.
+- [ ] Give findings priorities and next actions. On repeat, reconcile each
+  earlier finding, adjacent paths and changed test conditions. Track device,
+  Play and release checks separately in the backlog.
+
 Version: 1.61 | Date: November 4, 2026
 
 Status: Workout, Home, Nutrition, Sleep, Profile and Settings browser design
@@ -454,7 +507,9 @@ approved. Keep keyboard focus and accessible labels on the actual controls.
   wrapping into uneven filled buttons. Give the main action ink fill, secondary
   choices a control border, and a destructive secondary choice a danger outline
   and label. Sharing link landing screens use the same notebook header, type,
-  action sizes and theme as the main app.
+  action sizes and theme as the main app. Use Shared plan until the type
+  is known. A confirmed unavailable link should offer a way out without
+  inviting another open or import. Keep Retry for temporary failures.
 - Text action: min-height 44, with a clear action label or destination name.
   Use accent for an intentionally emphasized text choice or link, ink for
   secondary navigation/actions, and danger for destructive actions. Follow
@@ -641,9 +696,11 @@ Order:
 
 `Finish` is the primary toolbar action, ink-filled, minimum 72 x 44. It opens the
 existing finish review; it never immediately saves. Do not add a second sticky
-Finish CTA that competes with it. When routine builder is active, replace this
-with `Save routine` and clearly show `Routine builder`; do not show workout timers
-or falsely count routine editing as a completed workout.
+Finish CTA that competes with it. Title the builder `Create routine` or
+`Edit routine`. Put Save routine or Save changes below Add exercise and
+Discard routine draft in the overflow menu. Show exercise and set counts,
+history, rest duration and effort targets. Omit date, training phase, live
+timers and completion controls. Editing a template never logs a workout.
 
 Setup actions form three groups: My routines / Create routine, Repeat past
 workout / Recommend workout, then Discard workout when a draft exists. Separate
@@ -849,7 +906,8 @@ Do not introduce drag-to-reorder in this design pass.
 
 ## 7. Timers and active workout behavior
 
-- Session timer lives in session heading; tap opens existing adjustment controls.
+- Keep the session timer beside the date. Give the workout title and edit
+  pencil the full row below so timer width cannot split ordinary words.
   Pause/resume are explicit controls in that view, not an unlabeled clock icon.
 - Completing a set starts a session timer that has never started. Do not restart
   an intentionally paused timer, including after reopening or a sub-second pause.
@@ -904,16 +962,23 @@ subtitle and a count and an all-caps badge.
 
 ### Choose routine and recommendations
 
-Choose routine opens a bounded sheet with Search, routine list, Repeat past
-workout and Create routine. Each row shows name and concise exercise/set summary.
-Deload remains explicitly labeled; do not offer to overwrite its source routine
-after completing a deload session.
+My routines opens a full page from Workout choices or the active editor.
+Keep Create routine visible above separate drafts and saved routines. Show
+the name, counts and exercise names. Tap to preview or open the row menu
+to edit, rename, duplicate or delete. Keep Apply, Update from current workout
+and Apply deload contextual to the editor. Apply uses the previewed template
+even when the last session was shorter. Keep deload explicitly labeled and
+never offer to overwrite its source after a deload session.
 
-Recommend workout opens a sheet with focus selection and Quick/Standard/Extended,
-then `Recommend workout`. Use real supported choices; long focus lists wrap or
-scroll in the sheet, not off the edge of the main workout. Any volume reduction
-must be explained once with actual resulting volume, not an inconsistent promise.
-After loading, show a compact source/summary; details are expandable.
+Keep the workout separate from unfinished template edits. Compare saved
+and proposed sets before overwriting from a session. Dismissing this
+confirmation leaves the active workout, timer and completed sets intact.
+
+Build workout opens focus selection, then Quick, Standard or Extended.
+Scroll long focus lists in the sheet. Preview replacement before discarding
+an existing workout. Remember choices only when applied. Keep the original
+recommendation with its draft, show actual planned sets and explain only
+inputs used. Apply saved adjustments only for today's matching exercises.
 
 ### Add exercise
 
@@ -928,6 +993,14 @@ After loading, show a compact source/summary; details are expandable.
 - Preserve multiple selection and current custom-exercise keyboard behavior.
 - Loading, no matches and error states each have distinct copy and recovery action.
 - Selection does not change because a result disappears under a different query.
+- Keep the typed query when broadening a filtered search. Show a no-match
+  message once results settle. Offer the typed name as an explicit custom
+  selection in All. Keep selections available for retry after a write failure.
+- Use reviewed name equivalents for the catalog, Last, history and PRs. Keep
+  saved names intact. Similarity alone never determines record identity.
+  Preserve distinct grips, equipment and exercise variations.
+- Replace must identify both exercises before resetting sets. Clearing the
+  replacement query restores the initial suggestions.
 - Add and Replace share relevance rules: exact exercise names and genuine aliases
   precede partial title and muscle/equipment matches. Require all query terms;
   support common equipment abbreviations and joined/hyphenated exercise names.
@@ -956,6 +1029,14 @@ chart where meaningful and sessions in reverse chronological order. One set per
 row within each date, never a dense inline paragraph of all sets.
 Estimated 1RM remains labeled as estimated. Show units and sparse-data empty
 states honestly; do not invent a smooth trend from one record.
+
+The recent workout picker is not a history cutoff. Last searches backward for
+the latest matching working sets, ignoring warm-up-only appearances. Loading
+older sets must never replace draft values. Opening exercise history continues
+the same search to the end, showing available sessions while it loads. Only
+confirm an empty result, best estimate or PRs with complete history. Offer
+retry for incomplete reads. Show the latest eight strength estimates by default
+with access to the full series and reveal older session rows in groups of 20.
 
 ### Set options and other sheets
 
@@ -1601,10 +1682,19 @@ design fixtures, not production analytics verification.
   date; it does not claim to delete records in a connected health service.
 - Lean and skeletal muscle definitions live behind individual circled information
   controls. They are distinct metrics; no legacy generic muscle value is relabeled.
-- Calendar uses Monday-first columns, today outline, recorded-workout dot and
-  selected-day ink fill. Month controls have space below the dialog title.
-  Tapping a date opens Workout Day or Rest Day. Closing it returns to Calendar.
-  Phase names are shown in day details rather than adding colors to every cell.
+- Calendar and the workout date picker share six Monday-first weeks so month
+  controls stay in place. Outline today, fill the selection and keep the
+  recorded-workout dot visible on either background. Today returns to this month.
+  Tap the month heading to browse six years at a time and choose a month.
+  Browsing years leaves the calendar and any staged workout date untouched.
+  Only confirm an empty date after the visible range loads from the server.
+  Incomplete history needs a visible status and retry.
+- Show the selected date, dated phase and program context, then all session
+  summaries before expanded sets. Lead runs with distance and time, label
+  lifting volume and name special sets. On multi-session days show the workout
+  count and only those totals that combine two or more sessions for that metric.
+  Closing day details returns to the
+  originating calendar or direct entry. Correcting dates preserves local time.
 - The native phase editor separates Edit current phase from Start new phase.
   Default to a compact phase summary: the display name with an adjacent pencil,
   then muted type/week metadata and a Current week navigation row. Tapping the
@@ -2095,10 +2185,14 @@ change-token/deletion reconciliation, stage-aware aggregation or timezone/DST.
   opens a short explanation: complete stages exclude known awake time; other
   entries use recorded duration and may include awake time. Keep this explanation
   in the help popup rather than expanding the inline label.
-- History-chart selection is independent of the date being logged: bar taps
-  update the graph date, duration and weekly statistics only. Use the date/calendar
-  control to change the summary and session list; this resets graph selection.
-  Do not change above-chart content or scroll back programmatically on bar taps.
+- December 22 revision. The sleep chart, calendar, summary, entries, weekly
+  comparison and new session share one selected night. Put the chart below the
+  date and before variable-height details so a bar stays under the finger when
+  switching between populated and empty nights. Do not scroll back on bar taps.
+  Show editable bedtime and wake time with their dates above the dial.
+  Accept three or four digits for a 24-hour time. Mark examples explicitly,
+  keep validation visible above Save, and show timed duration once in the dial.
+  Separate nearby handles and mark the actual times on the ring.
 - The native candidate implements a session ledger in owner-only
   `users/{uid}/sleepSessions`, with atomic derived summaries for existing Home,
   Profile and decision consumers. Do not rewrite legacy totals as timed sessions.
@@ -2128,7 +2222,20 @@ change-token/deletion reconciliation, stage-aware aggregation or timezone/DST.
 - Target edits share `sleepSettings.targetHours` with Profile and update both
   screens live without reload. Reconcile external changes into saved baselines
   to avoid false unsaved-change prompts; preserve any unsaved field edits.
-  Sync status and
+- Plan bedtime shows wind-down, bedtime and wake time in chronological order.
+  Mark midnight changes and describe the target as time in bed. On Android,
+  offer one optional daily notification on this device. Default to off and
+  show 15, 30, 45 and 60 minute choices only when enabled. Ask for notification
+  permission when enabling. Apply the switch and interval changes immediately.
+  Use Save changes for a pending wake-time edit on an active reminder. Changing
+  the interval alone must preserve the saved wake time. With reminders off,
+  Done remembers a valid wake time on this device without scheduling an alert.
+  Schedule in local wall time using exact alarms when allowed. Otherwise keep
+  the reminder active, explain possible delays and offer the Android settings
+  link. Granting exact alarm access replaces the existing schedule.
+  Keep wake time fixed when the shared target changes. Clear the device plan
+  when accounts change and keep workout alarms independent.
+- Sync status and
   last-check time describe this device, not another device signed into the same
   account. A successful empty check is not a new measurement; manual edits never
   update health-sync time. Existing saved account records remain visible offline
@@ -2283,7 +2390,23 @@ AI context disclosure remains separate from granting health access.
 
 ### Settings hierarchy and outcomes
 
-Order: Account, Appearance, Support, Legal, Subscription, Session, Delete account.
+For accounts in the F3 pilot, Settings follows Profile B. Use a compact
+header, 48 dp photo or initial, 20 sp account name and wrapping email beneath
+the name. Keep the larger photo and name on Profile. Both screens share
+a noninteractive 13 sp semibold badge beside the name, wrapping below it
+when needed. Free uses muted ink on a neutral surface. Premium uses accent
+ink on soft blue. Show Checking access as plain text until resolved. Access
+does not establish a paid subscription or renewal. Keep management in Settings.
+Group Preferences in one outlined surface with
+inset rules. Use 19-point semibold headings, 18 dp between groups and
+unboxed secondary rows. Keep the switch thumb visible on both tracks in
+Dark. Apply the same palette to tabs, dialogs and sheets. Retain the standard
+section spacing, serif headings and access badge below for ordinary accounts.
+
+Order: Account, Preferences, Sharing, Support, Legal, Beta access or Subscription,
+and Account actions. Group Appearance and the Android rest timer controls under
+Preferences. Keep a fine divider between Sign out and Delete account under
+Account actions. Preserve the separate confirmation flows.
 Appearance offers Light, Dark and System, with System as the default. Save the
 choice separately for each account on this device and restore it after restart.
 A newly encountered account starts at System. The old installation-wide value
@@ -2318,7 +2441,7 @@ The native implementation must use the installed version/build,
 not the browser fixture. Support uses lastrep.dev@gmail.com and includes the app
 version in the report draft. Omit redundant instructions about where to find the
 version from that draft. Privacy opens the published policy only after an explicit
-link click. Appearance, Subscription, Session, Delete account and Development tools use the same unboxed SettingsRow
+link click. Preferences, Subscription, Account actions and Development tools use the same unboxed SettingsRow
 layout as Support and Legal: a 20-pixel icon in the shared 24-pixel slot,
 left-aligned label and trailing chevron. Put action descriptions beneath the
 label in the same text column. Keep deletion's icon, label and chevron in the
@@ -2520,7 +2643,31 @@ have notebook dialogs/status icons but no reserved bottom-tab space. Preserve
 existing account creation/storage/routing until onboarding is migrated separately.
 
 
+### Password recovery and changes
+
+Sign in offers Forgot password below the primary action. Carry the email
+into an editable dialog, clear the password and use the same confirmation
+for unknown and registered addresses. Explain where to look for the link,
+how to choose a password and how to return. Never email a password.
+
+Settings → Account actions offers Change password for password accounts,
+including linked providers. Google-only accounts get Google Account guidance.
+Check the current password with Firebase, confirm the same session is active
+before updating and report success only after confirmation. Mask when leaving,
+reveal one field at a time and discard all fields on dismissal. Keep credentials
+out of route parameters, app storage, diagnostics and Firestore.
+
 ### Native onboarding progress and failure behavior
+
+Keep Home mounted beneath Welcome. Dismissing the introduction must preserve
+the loaded workout actions. Wait for draft and first-use checks before offering
+a new session. A first workout opens Workout choices.
+
+The live Welcome route, including Settings replay, must use the same eligible
+account palette as its Home background and destination. Use the notebook
+heading token and primary button colors. Keep the signed-out authentication
+design and ordinary account theme independent of the pilot. Verify the
+transition after both Skip and Show me, including after an account switch.
 
 Use explicit account-scoped progress and completion, independent of optional
 nickname/experience answers and the old installation-wide completion flag. New
@@ -2931,7 +3078,11 @@ and phone behavior before claiming native acceptance.
   Do not use alarm audio or a Vibrate/Silent override switch.
   Never silently alter device volume, sound mode, output selection or DND policy.
   Keep the short sound explanation and Android notification-settings link under
-  Settings > Notifications. Timer sheets keep duration/actions and, only while
+  Settings > Preferences. Reserve the switch positions during the initial
+  Android status read. Show a loading indicator until the values are known
+  and offer an inline retry for a failed or incomplete read. Never infer
+  granted permissions from an enabled preference.
+  Timer sheets keep duration/actions and, only while
   alerts are enabled but permissions are missing, an Allow rest timer alerts shortcut. That shortcut
   requests notifications and Alarms & reminders; it is not background health access.
   Put the sound explanation in a help button beside Rest timer sound, rather than

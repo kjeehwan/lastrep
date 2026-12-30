@@ -50,15 +50,10 @@ import { showAppDialog } from "@/src/ui/appDialog";
 import { NutritionFactsPreview } from "@/src/nutrition/components/NutritionFactsPreview";
 import { useFoodEditorStyles } from "@/src/nutrition/components/foodEditorStyles";
 import { quantityNutrition, quantityGrams, quantityValue, selectedFoodSummary } from "@/src/nutrition/foodQuantity";
+import type { SelectionDraft } from "@/src/nutrition/mealSelections";
+import { useMealSelections } from "@/src/nutrition/MealSelectionProvider";
 import { useMealLabels } from "@/src/nutrition/useMealLabels";
 import { initialMealTime, mealLabel, mealSectionId } from "@/src/nutrition/mealOrganization";
-
-type SelectionDraft = {
-  key: string;
-  food: FoodItem;
-  mode: FoodEntryMode;
-  value: string;
-};
 
 type BrowseTab = "search" | "recent" | "favorites" | "saved";
 type FavoriteEntry = { food: FoodItem };
@@ -131,8 +126,10 @@ export default function MealSearchScreen() {
   const [searchResults, setSearchResults] = useState<FoodItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [staged, setStaged] = useState<Record<string, SelectionDraft>>({});
-  const [submitting, setSubmitting] = useState(false);
+  const { session, key: mealKey, entries: staged, saving: submitting } = useMealSelections(selectedDateKey, section);
+  const setStaged = (edit: (items: Record<string, SelectionDraft>) => Record<string, SelectionDraft>) =>
+    session.edit(mealKey, edit);
+  const focused = useRef(false);
   const [manualFoodVisible, setManualFoodVisible] = useState(false);
   const [manualFoodMessage, setManualFoodMessage] = useState("");
   const [editorVisible, setEditorVisible] = useState(false);
@@ -323,7 +320,7 @@ export default function MealSearchScreen() {
       setSearchError(null);
       setSearchNonce(0);
       setSearching(false);
-      setStaged({});
+      focused.current = true;
       setTab("search");
       const onBackPress = () => {
         goToSection();
@@ -331,6 +328,7 @@ export default function MealSearchScreen() {
       };
       const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
       return () => {
+        focused.current = false;
         sub.remove();
       };
     }, [goToSection])
@@ -527,6 +525,13 @@ export default function MealSearchScreen() {
     setSearchNonce((n) => n + 1);
   };
 
+  useEffect(() => {
+    const term = query.trim();
+    if (tab !== "search" || term.length < 2 || term === submittedQuery) return;
+    const timer = setTimeout(() => setSubmittedQuery(term), 350);
+    return () => clearTimeout(timer);
+  }, [query, submittedQuery, tab]);
+
   const lookupBarcode = async (barcode: string) => {
     if (scannerLockedRef.current) return;
     scannerLockedRef.current = true;
@@ -619,20 +624,18 @@ export default function MealSearchScreen() {
   };
 
   const commitStaged = async () => {
-    if (!uid || submitting) return;
-    const entries = Object.values(staged);
-    if (entries.length === 0) {
-      goToSection();
-      return;
-    }
-    setSubmitting(true);
+    if (!uid || auth.currentUser?.uid !== uid || submitting) return;
+    const entries = session.begin(mealKey);
+    if (!entries) return;
+    const stillHere = () => focused.current && auth.currentUser?.uid === uid;
     try {
       const foodDb = await getFoodDb();
       const targetMeals = await getMealsForDate(uid, selectedDate);
       const mealTimeMinutes = initialMealTime(targetMeals.filter((meal) => mealSectionId(meal) === section));
       for (const entry of entries) {
+        if (auth.currentUser?.uid !== uid) return;
         const converted = foodDb.computeFromFood(entry.food, entry.mode, entry.value);
-        if (!converted) continue;
+        if (!converted) throw new Error("Invalid portion");
         const now = Timestamp.now();
         const loggedAt = Timestamp.fromDate(
           new Date(
@@ -672,7 +675,7 @@ export default function MealSearchScreen() {
         };
 
         if (!existing) {
-          await createMeal(uid, {
+          const createdId = await createMeal(uid, {
             name: entry.food.name,
             calories: Math.round(converted.calories),
             proteinGrams: Math.round(converted.proteinGrams),
@@ -689,9 +692,10 @@ export default function MealSearchScreen() {
             updatedAt: now,
             source: baseSource,
           } as any, targetMeals);
-          appGuide?.event(foodAddedEvent(selectedDateKey, section));
+          session.saved(mealKey, entry);
+          if (stillHere()) appGuide?.event(foodAddedEvent(selectedDateKey, section));
           targetMeals.unshift({
-            id: `local-${entry.food.id}-${now.seconds}`,
+            id: createdId,
             mealTimeMinutes,
             name: entry.food.name,
             calories: Math.round(converted.calories),
@@ -752,7 +756,8 @@ export default function MealSearchScreen() {
           },
         } as any);
 
-        appGuide?.event(foodAddedEvent(selectedDateKey, section));
+        session.saved(mealKey, entry);
+        if (stillHere()) appGuide?.event(foodAddedEvent(selectedDateKey, section));
         existing.calories = nextCalories;
         existing.proteinGrams = nextProtein;
         existing.carbGrams = nextCarbs;
@@ -764,26 +769,34 @@ export default function MealSearchScreen() {
           value: mergedGrams != null ? `${Math.round(mergedGrams)}` : entry.value,
         } as any;
       }
-      goToSection();
+      if (stillHere()) goToSection();
     } catch (error) {
+      if (!stillHere()) return;
       console.log("Failed to commit staged foods", error);
       showAppDialog({ title: "Could not add all foods", message: "Check the meal before trying again; some items may already have been saved.", buttons: [{ text: "OK" }] });
     } finally {
-      setSubmitting(false);
+      session.finish(mealKey);
     }
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <NotebookHeader title={`Add to ${mealLabel(section, labels)}`} onBack={goToSection} action={submitting ? "Saving..." : `Add (${stagedCount})`} onAction={commitStaged} disabled={submitting || stagedCount === 0} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView pointerEvents={submitting ? "none" : "auto"} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <AppGuideTip inDialog topic="nutrition" id="nutrition-search" title="Find a food and set its portion">Search for a food and choose its portion. Tap Confirm to select it, then Add at the top to add your selected foods to the meal.</AppGuideTip>
         <View style={[styles.card, { borderTopWidth: 0, paddingTop: 0 }]}>
           <Text style={[styles.subText, { textAlign: "center" }]}>{(parseDateKey(selectedDateKey) ?? new Date()).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</Text>
           <View style={styles.searchInlineRow}>
             <View style={[styles.input, { flex: 1, flexDirection: "row", alignItems: "center", paddingVertical: 0, paddingRight: 0 }]}><NotebookTextInput disableFullscreenUI
               value={query}
-              onChangeText={setQuery}
+              onChangeText={text => {
+                setQuery(text);
+                if (text.trim() !== submittedQuery) {
+                  setSubmittedQuery("");
+                  setSearchResults([]);
+                  setSearchError(null);
+                }
+              }}
               style={[styles.searchInput, { color: colors.ink, fontFamily: notebookFonts.body, fontSize: 16, minHeight: 54, paddingVertical: 12 }]}
               placeholder="Search food"
               placeholderTextColor={colors.muted}
@@ -797,6 +810,7 @@ export default function MealSearchScreen() {
             ) : null}
             </View>
             <TouchableOpacity
+              accessibilityRole="button"
               accessibilityLabel="Search foods"
               style={[styles.searchIconBtn, !canSearch && styles.searchBtnDisabled]}
               onPress={runSearch}
@@ -804,12 +818,12 @@ export default function MealSearchScreen() {
             >
               <Ionicons name="search" size={20} color={colors.ink} />
             </TouchableOpacity>
-            <TouchableOpacity accessibilityLabel="Scan barcode" style={styles.searchIconBtn} onPress={() => void openScanner()}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Scan barcode" style={styles.searchIconBtn} onPress={() => void openScanner()}>
               <Ionicons name="barcode-outline" size={20} color={colors.ink} />
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.secondaryBtn} onPress={() => setManualFoodVisible(true)}><Text style={styles.secondaryBtnText}>Enter food manually</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtn} onPress={() => setManualFoodVisible(true)}><Text style={styles.secondaryBtnText}>Enter food manually</Text></TouchableOpacity>
           {manualFoodMessage ? <Text accessibilityLiveRegion="polite" style={styles.subText}>{manualFoodMessage}</Text> : null}
           <View style={styles.tabRow}>
             <TouchableOpacity style={[styles.tabBtn, tab === "search" && styles.tabBtnActive]} onPress={() => setTab("search")}>
@@ -832,11 +846,14 @@ export default function MealSearchScreen() {
               <View style={styles.selectedWrap}>
                 {stagedItems.map((entry) => (
                   <View key={entry.key} style={styles.selectedChip}>
-                    <Text style={styles.selectedChipText} numberOfLines={1}>
-                      {entry.food.name}
-                    </Text>
-                    <TouchableOpacity style={styles.selectedChipRemove} onPress={() => toggleStaged(entry.key, entry.food)}>
-                      <Ionicons name="close" size={14} color={colors.muted} />
+                    <TouchableOpacity style={{ flex: 1, minHeight: 48, justifyContent: "center" }}
+                      accessibilityRole="button" accessibilityHint="Edit portion" onPress={() => openEditor(entry.key, entry.food)}>
+                      <Text style={styles.selectedChipText} numberOfLines={2}>{entry.food.name}</Text>
+                      <Text style={styles.subText}>{selectedFoodSummary(entry)}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove ${entry.food.name} from selection`}
+                      style={styles.selectedChipRemove} onPress={() => toggleStaged(entry.key, entry.food)}>
+                      <Ionicons name="close" size={20} color={colors.muted} />
                     </TouchableOpacity>
                   </View>
                 ))}
@@ -972,7 +989,7 @@ export default function MealSearchScreen() {
             <Text style={styles.subText}>No saved meals yet. Save a logged meal from its meal section.</Text>
           ) : null}
 
-          <Text style={styles.subText}>{stagedCount} selected</Text>
+
         </View>
       </ScrollView>
 
@@ -1022,7 +1039,7 @@ export default function MealSearchScreen() {
                     : "100"
                 }
                 placeholderTextColor={colors.muted}
-              /><Text style={styles.subText}>{editorMode === "grams" ? "g" : editorMode === "calories" ? "kcal" : "servings"}</Text></View></View>
+              /><Text style={styles.subText}>{editorMode === "grams" ? "g" : editorMode === "calories" ? "kcal" : Number(editorValue.replace(",", ".")) === 1 ? "serving" : "servings"}</Text></View></View>
               {editorFood ? <Text style={[styles.subText, { minHeight: 42 }]}>{editorPreview}</Text> : null}
               {editorFood ? (
                 <NutritionFactsPreview
@@ -1157,29 +1174,10 @@ const createStyles = (baseColors: NotebookColors) => {
     backgroundColor: colors.subtle,
   },
   selectedTitle: { color: colors.ink, fontSize: 12, fontWeight: "700" },
-  selectedWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  selectedChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.rule,
-    backgroundColor: colors.subtle,
-    paddingVertical: 5,
-    paddingLeft: 10,
-    paddingRight: 6,
-    maxWidth: "100%",
-  },
-  selectedChipText: { color: colors.ink, fontSize: 12, fontWeight: "600", maxWidth: 180 },
-  selectedChipRemove: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.overlay,
-  },
+  selectedWrap: { gap: 4 },
+  selectedChip: { flexDirection: "row", alignItems: "center", gap: 8 },
+  selectedChipText: { color: colors.ink, fontSize: 15, fontWeight: "600" },
+  selectedChipRemove: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   subText: { color: colors.muted, fontSize: 12, lineHeight: 16 },
   modalBackdrop: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: colors.overlay },
   scannerCard: { width: "100%", maxWidth: 560, padding: 20, gap: 20, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 8 },

@@ -14,7 +14,15 @@ export function cleanProgramWrite<T>(value:T):T {
 export async function saveProgram(uid:string,program:ProgramRecord){owner(uid);await runTransaction(db,async tx=>{const ref=programRef(uid,program.id),previous=await tx.get(ref);owner(uid);if(previous.data()?.deleting)throw new Error("This program is being deleted.");if(previous.exists()&&(previous.data()?.runId??null)!==program.runId)throw new Error("This program changed on another device. Reopen it before saving.");tx.set(ref,{...cleanProgramWrite(program),updatedAt:Date.now()},{merge:true});});}
 /** One-time copy; never invent routines or infer completion from same-date workouts. */
 export async function migrateLegacyProgram(uid:string){
- owner(uid);await runTransaction(db,async tx=>{const userRef=doc(db,"users",uid),user=await tx.get(userRef);if(user.data()?.workoutProgramsMigrated)return;const legacy=normalizeProgram(user.data()?.workoutProgram);owner(uid);
+ owner(uid);
+ await runTransaction(db,async tx=>{
+  const userRef=doc(db,"users",uid);
+  const user=await tx.get(userRef);
+  owner(uid);
+  // Auth listeners can mount Home before registration creates the profile.
+  // Only registration may initialize it. There is nothing to migrate yet.
+  if(!user.exists() || user.data().workoutProgramsMigrated)return;
+  const legacy=normalizeProgram(user.data().workoutProgram);
   if(legacy){const id="legacy-program",p:ProgramRecord={id,name:"7-day program",status:"saved",runId:"legacy-run",updatedAt:Date.now(),days:legacy.days.map(d=>({type:d.type==="rest"?"rest":d.routineId?"workout":"unassigned",routineId:d.routineId??null,title:d.title}))};const started=legacy.startedAt?dateKey(legacy.startedAt.toDate()):dateKey();tx.set(programRef(uid,id),{...p,deleting:false});tx.set(runRef(uid,id,"legacy-run"),newProgramRun(p,"legacy-run",started));tx.set(userRef,{activeWorkoutProgramId:legacy.isActive?id:null,workoutProgramsMigrated:true},{merge:true});}
   else tx.set(userRef,{workoutProgramsMigrated:true,activeWorkoutProgramId:null},{merge:true});
  });

@@ -1,3 +1,6 @@
+import { changeRecipients, emptySharingState, failedSharingList, receiptLabel, receiptSummary, retryableLinkError, unavailableLinkError, sharingRowLabel, sharingSendNotice, type SharingList, type SharingItem as Item } from "./sharingInbox";
+import { displayIdentity } from "./displayIdentity";
+import { usernameAction, type UsernameReview } from "./usernameReview";
 import { AppGuideTip } from "../onboarding/live/AppGuide";
 import { SharingPlanPreview } from "./SharingPlanPreview";
 import type { SharingPreviewUnits } from "./sharingSetTable";
@@ -29,7 +32,7 @@ import { WorkoutModalShell } from "../workouts/workoutLog/WorkoutModalShell";
 import { createStyles } from "../workouts/workoutLog/workoutLogStyles";
 import { SharingPlanEditor } from "./SharingPlanEditor";
 import { sharingDraftMessage, sharingEmailDraftUrl } from "./sharingLinkDraft";
-import { queueSharedWorkout } from "./sharingBridge";
+import { queueSavedRoutine, queueSharedWorkout } from "./sharingBridge";
 import {
   SHARING_LIMITS,
   normalizeSharingUsername,
@@ -40,8 +43,6 @@ import {
   sendWorkoutInLastrep,
   sharingCall as invokeSharing,
   sharingError,
-
-  type SharingCursor,
   type SharingDelivery,
   type SharingPerson,
   type SharingSent,
@@ -55,9 +56,11 @@ type Props = {
   username: string;
   usernameSuggestion?: string;
   enabled: boolean;
+  settingsReady: boolean;
   unreadCount: number;
   requestCount: number;
   onSignInRequested: () => void;
+  onLinkUnavailable?: () => void;
   onClose: () => void;
   onUsernameSaved: (username: string) => void;
 };
@@ -74,8 +77,6 @@ type Step =
 type Outcome = SharingPerson & {
   status: string;
 };
-type Item = SharingDelivery | SharingSent;
-type CachedSharingList = { key: string; items: Item[]; cursor: SharingCursor };
 const EMPTY_SHARING_ITEMS: Item[] = [];
 export function SharingDialogs({
   uid,
@@ -85,9 +86,11 @@ export function SharingDialogs({
   username,
   usernameSuggestion = "",
   enabled,
+  settingsReady,
   unreadCount,
   requestCount,
   onSignInRequested,
+  onLinkUnavailable,
   onClose,
   onUsernameSaved,
 }: Props) {
@@ -111,6 +114,7 @@ export function SharingDialogs({
       screen === "center" ? "center" : "preview",
     ),
     [tab, setTab] = useState<"Inbox" | "Requests" | "Sent">("Inbox");
+  const [review, setReview] = useState<UsernameReview | null>(null);
   const [name, setName] = useState(() => {
     const suggested = normalizeSharingUsername(usernameSuggestion).replace(/\s+/g, "_").replace(/[^a-z0-9._]/g, "").slice(0, 24);
     return username || (validSharingUsername(suggested) ? suggested : "");
@@ -118,9 +122,10 @@ export function SharingDialogs({
     [plan, setPlan] = useState(initialPlan),
     [snapshot, setSnapshot] = useState<SharingSnapshot | null>(null),
     [selectedItem, setSelectedItem] = useState<Item | null>(null);
-  const [loadedItems, setItems] = useState<Item[]>([]),
-    [loadedCursor, setCursor] = useState<SharingCursor>(null),
-    [busy, setBusy] = useState(false),
+  const action = usernameAction(!!colors.pilot, username, normalizeSharingUsername(name), review);
+  const reviewChange = action !== "save";
+  const reviewing = action === "confirm";
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [feedback, setFeedback] = useState("");
   const [previewPreferences, setPreviewPreferences] = useState<({ uid: string } & SharingPreviewUnits) | null>(null);
@@ -136,18 +141,22 @@ export function SharingDialogs({
     return () => { active = false; unsubscribe(); };
   }, [uid]);
   const [programRoutineKey, setProgramRoutineKey] = useState<string | null>(null);
-  const [savedProgram, setSavedProgram] = useState<{id:string;routineCount:number;hasRun?:boolean}|null>(null);
-  const [pageSize, setPageSize] = useState(40),
-    [listReadyKey, setListReadyKey] = useState("");
+  type SavedProgram = { id: string; routineCount: number; hasRun?: boolean; created: boolean };
+  const [savedProgram, setSavedProgram] = useState<SavedProgram | null>(null);
+  const [blockTarget, setBlockTarget] = useState<SharingDelivery | null>(null);
+  const [accepted, setAccepted] = useState<SharingDelivery | null>(null);
+  const [canRetryLink, setCanRetryLink] = useState(false);
+  const [pageSize, setPageSize] = useState(40);
   const [retentionTick, setRetentionTick] = useState(0);
-  const [listCache, setListCache] = useState<Record<string, CachedSharingList>>({});
-  const listKey = `${uid}:${tab}:${pageSize}:${retentionTick}`;
-  const cachedList = listCache[`${uid}:${tab}`];
-  const currentListReady = listReadyKey === listKey;
-  const cachedListReady = cachedList?.key === listKey;
-  const items = currentListReady ? loadedItems : cachedListReady ? cachedList.items : EMPTY_SHARING_ITEMS;
-  const cursor = currentListReady ? loadedCursor : cachedListReady ? cachedList.cursor : null;
-  const loadingList = !currentListReady && !cachedListReady;
+  const [retryTick, setRetryTick] = useState(0);
+  const [listCache, setListCache] = useState<Record<string, SharingList>>({});
+  const listSlot = `${uid}:${tab}`;
+  const listKey = `${listSlot}:${pageSize}:${retentionTick}`;
+  const listState = listCache[listSlot]?.key === listKey ? listCache[listSlot] : undefined;
+  const items = listState?.items ?? EMPTY_SHARING_ITEMS;
+  const sharingEnabled = settingsReady ? enabled : undefined;
+  const emptyState = emptySharingState(listState, tab, sharingEnabled);
+  const sendNotice = sharingSendNotice(sharingEnabled, username);
   const [includeWeights, setIncludeWeights] = useState(true),
     [query, setQuery] = useState(""),
     [searchResult, setSearchResult] = useState<{
@@ -159,6 +168,7 @@ export function SharingDialogs({
   const [link, setLink] = useState<{
     url: string;
     snapshotId: string;
+    includeWeights: boolean;
   } | null>(null);
   const mounted = useRef(true),
     locked = useRef(false);
@@ -169,16 +179,29 @@ export function SharingDialogs({
       mounted.current = false;
     };
   }, []);
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, operation?: "block") => {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
     setError("");
     setFeedback("");
+    setAccepted(null);
     try {
       await action();
     } catch (e) {
-      if (mounted.current) setError(sharingError(e));
+      if (!mounted.current) return;
+      if (screen === "link" && unavailableLinkError(e)) {
+        // A direct link has a landing page. After sign-in the preview is over Home.
+        if (onLinkUnavailable) {
+          onLinkUnavailable();
+          onClose();
+          return;
+        }
+        setPlan(null);
+        setSnapshot(null);
+        setStep("preview");
+      }
+      setError(sharingError(e, screen === "username" ? "username" : operation));
     } finally {
       locked.current = false;
       if (mounted.current) setBusy(false);
@@ -210,46 +233,41 @@ export function SharingDialogs({
     );
     const stop = onSnapshot(
       list,
+      { includeMetadataChanges: true },
       (snapshot) => {
         if (!active) return;
         const nextItems = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as Item);
-        const last = snapshot.docs[snapshot.docs.length - 1];
-        const nextCursor = snapshot.size === pageSize && last
-          ? { createdAtMs: last.data().createdAtMs, id: last.id }
-          : null;
-        setItems(nextItems);
-        setCursor(nextCursor);
-        setListCache((cache) => ({
+        setListCache(cache => ({
           ...cache,
-          [`${uid}:${tab}`]: { key: listKey, items: nextItems, cursor: nextCursor },
+          [listSlot]: { key: listKey, items: nextItems, hasMore: !snapshot.metadata.fromCache && snapshot.size === pageSize, state: snapshot.metadata.fromCache ? "cached" : "ready" },
         }));
-        setListReadyKey(listKey);
       },
-      (e) => {
-        if (active) {
-          setError(sharingError(e));
-          setItems([]);
-          setCursor(null);
-          setListReadyKey(listKey);
-        }
+      () => {
+        if (!active) return;
+        setListCache(cache => ({ ...cache, [listSlot]: failedSharingList(cache[listSlot], listKey) }));
       },
     );
     return () => {
       active = false;
       stop();
     };
-  }, [uid, step, tab, pageSize, listKey, sharingCall]);
+  }, [uid, step, tab, pageSize, listSlot, listKey, sharingCall, retryTick]);
+  const loadLink = () => void run(async () => {
+    setCanRetryLink(false);
+    try {
+      const result = await sharingCall<SharingSnapshot>("snapshot", { token });
+      if (mounted.current) {
+        setSnapshot(result);
+        setPlan(result.plan);
+      }
+    } catch (e) {
+      if (mounted.current) setCanRetryLink(retryableLinkError(e));
+      throw e;
+    }
+  });
   useEffect(() => {
-    if (screen === "link")
-      void run(async () => {
-        const result = await sharingCall<SharingSnapshot>("snapshot", {
-          token,
-        });
-        if (mounted.current) {
-          setSnapshot(result);
-          setPlan(result.plan);
-        }
-      }); /* Opening owns one initial request. */
+    if (screen === "link") loadLink();
+    // The provider remounts this dialog for each link and account.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -270,11 +288,20 @@ export function SharingDialogs({
     };
   }, [query, step, sharingCall]);
   const close = () => {
-    if (busy) return;
-    if (step === "edit" || step === "sender-options") {
+    if (locked.current) return;
+    if (blockTarget) {
+      setBlockTarget(null);
+      if (step === "sender-options") setStep("preview");
+      setError("");
+      return;
+    }
+    if (["edit", "sender-options", "people", "external", "program-routine"].includes(step)) {
+      setError("");
+      setFeedback("");
       setStep("preview");
       return;
     }
+    if (screen === "center" && step === "preview") return backToSharing();
     onClose();
   };
   useEffect(() => {
@@ -304,15 +331,21 @@ export function SharingDialogs({
       setStep("preview");
       if ("sender" in item) {
         await sharingCall("respond", { deliveryId: item.id, action: "read" });
-        setItems((old) =>
-          old.map((i) => (i.id === item.id ? { ...i, unread: false } : i)),
-        );
+        setListCache(cache => {
+          const slot = `${uid}:Inbox`;
+          const inbox = cache[slot];
+          if (!inbox) return cache;
+          return { ...cache, [slot]: { ...inbox, items: inbox.items.map(row =>
+            row.id === item.id ? { ...row, unread: false } : row) } };
+        });
       }
     });
-  const respond = (item: SharingDelivery, action: string) =>
+  const respond = (item: SharingDelivery, action: "accept" | "decline" | "block") =>
     void run(async () => {
       await sharingCall("respond", { deliveryId: item.id, action });
       if (!mounted.current) return;
+      setBlockTarget(null);
+      if (action === "accept") setAccepted({ ...item, status: "inbox", unread: true });
       if (action === "block" && (step === "preview" || step === "sender-options")) {
         setSelectedItem(null);
         setPlan(null);
@@ -321,12 +354,12 @@ export function SharingDialogs({
       }
       setFeedback(
         action === "accept"
-          ? "Request accepted. Open the plan from Inbox."
+          ? "Request accepted. Added to Inbox."
           : action === "block"
             ? "Sender blocked."
             : "Request declined.",
       );
-    });
+    }, action === "block" ? "block" : undefined);
   const outgoing = plan
     ? includeWeights
       ? plan
@@ -334,7 +367,7 @@ export function SharingDialogs({
     : null;
   const send = () =>
     void run(async () => {
-      if (!outgoing || !uid) return;
+      if (!outgoing || !uid || !sharingEnabled) return;
       const result = await sendWorkoutInLastrep(
         uid,
         outgoing,
@@ -358,7 +391,7 @@ export function SharingDialogs({
           ? `${base.replace(/\/$/, "")}/w/${result.token}`
           : Linking.createURL(`w/${result.token}`);
       if (mounted.current) {
-        setLink({ url, snapshotId: result.snapshotId });
+        setLink({ url, snapshotId: result.snapshotId, includeWeights });
         setStep("external");
       }
     });
@@ -384,7 +417,7 @@ export function SharingDialogs({
     router.navigate({pathname:"/workout/log",params:{sharedProgramId:savedProgram.id,programAction:start?"start":"library"}});
   };
   const saveSharedProgram = () => void run(async () => {
-    const result = await sharingCall<{id:string;routineCount:number;hasRun?:boolean}>("importProgram",screen === "link" ? {token} : selectedItem && "sender" in selectedItem ? {deliveryId:selectedItem.id} : {sentId:selectedItem?.id});
+    const result = await sharingCall<SavedProgram>("importProgram",screen === "link" ? {token} : selectedItem && "sender" in selectedItem ? {deliveryId:selectedItem.id} : {sentId:selectedItem?.id});
     if(mounted.current){setSavedProgram(result);setStep("program-saved");}
   });
   const useWorkout = () => {
@@ -401,7 +434,8 @@ export function SharingDialogs({
   };
   const saveRoutine = () =>
     void run(async () => {
-      await sharingCall<{
+      const result = await sharingCall<{
+        id: string;
         created: boolean;
       }>(
         "importRoutine",
@@ -411,13 +445,10 @@ export function SharingDialogs({
             ? { deliveryId: selectedItem.id }
             : { sentId: selectedItem?.id },
       );
-      if (mounted.current) {
-        onClose();
-        router.navigate({
-          pathname: "/workout/log",
-          params: { showSharedRoutines: String(Date.now()) },
-        });
-      }
+      if (!mounted.current || !uid) return;
+      const showSharedRoutines = result.created ? String(Date.now()) : queueSavedRoutine(uid, result.id);
+      onClose();
+      router.navigate({ pathname: "/workout/log", params: { showSharedRoutines } });
     });
   const visible = items.filter((i) =>
     tab === "Sent"
@@ -430,6 +461,8 @@ export function SharingDialogs({
   const programRoutine = programPlan?.routines.find(r => r.key === programRoutineKey);
   const receivedWorkout = step === "preview" && !!snapshot && !sentPreview && !programPlan;
   const backToSharing = () => {
+    setError("");
+    setFeedback("");
     setSelectedItem(null);
     setPlan(null);
     setSnapshot(null);
@@ -439,13 +472,18 @@ export function SharingDialogs({
     <View style={{ gap: 14 }}>
       {!!error && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text>}
       {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.modalText}>{feedback}</Text>}
-      {busy && <Text accessibilityLiveRegion="polite" style={styles.muted}>Please wait…</Text>}
+      {accepted && <SharingButton label="Open plan" busy={busy} onPress={() => openItem(accepted)} />}
+      {canRetryLink && <SharingButton label="Retry" busy={busy} onPress={loadLink} />}
+      {busy && <Text accessibilityLiveRegion="polite" style={styles.muted}>
+        {step === "people" ? `Sending to ${selected.map(p => displayIdentity(p)).join(", ")}…` : "Please wait…"}
+      </Text>}
     </View>
   ) : null;
   const planWord = programPlan ? "program" : "workout";
-  const title = step === "program-routine" ? programRoutine?.plan.title ?? "Routine" : step === "program-saved" ? "Program saved" :
+  const title = screen === "link" && !snapshot ? "Shared plan" :
+    step === "program-routine" ? programRoutine?.plan.title ?? "Routine" : step === "program-saved" ? (savedProgram?.created ? "Program saved" : "Already saved") :
     screen === "username"
-      ? "Username"
+      ? reviewChange ? "Change username" : "Username"
       : step === "center"
         ? "Sharing"
         : step === "edit"
@@ -467,6 +505,23 @@ export function SharingDialogs({
                     : screen === "center" || screen === "link"
                       ? programPlan ? "Received program" : "Shared workout"
                       : programPlan ? "Review program" : "Review workout";
+  if (blockTarget) {
+    return (
+      <WorkoutModalShell visible onRequestClose={close} dismissOnBackdropPress={!busy}
+        backdropStyle={styles.modalBackdrop} cardStyle={{ ...styles.modalCard, maxWidth: 600 }}>
+        <View style={{ gap: 12 }}>
+          <Text accessibilityRole="header" style={[styles.modalTitle, { marginBottom: 0 }]}>Block {displayIdentity(blockTarget.sender)}?</Text>
+          <Text style={styles.modalText}>They won’t be able to send you workouts or programs in Lastrep. You can’t undo this in the app.</Text>
+          {status}
+          <SharingButton label="Cancel" onPress={close} busy={busy} />
+          <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy }}
+            style={styles.secondaryButton} onPress={() => respond(blockTarget, "block")}>
+            <Text style={[styles.secondaryText, { color: colors.danger }]}>Block sender</Text>
+          </Pressable>
+        </View>
+      </WorkoutModalShell>
+    );
+  }
   if (step === "sender-options" && selectedItem && "sender" in selectedItem) {
     return (
       <WorkoutModalShell visible onRequestClose={close} dismissOnBackdropPress={!busy}
@@ -480,11 +535,10 @@ export function SharingDialogs({
         </View>
         <View style={{ flexDirection: inlineRequestActions ? "row" : "column", alignItems: inlineRequestActions ? "center" : "stretch", gap: 16, paddingVertical: 16 }}>
           <View style={{ flex: inlineRequestActions ? 1 : undefined, minWidth: 0, gap: 6 }}>
-            <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "500" }}>{selectedItem.sender.nickname}</Text>
-            <Text style={styles.muted}>@{selectedItem.sender.username}</Text>
+            <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "500" }}>{displayIdentity(selectedItem.sender)}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Block sender ${selectedItem.sender.nickname}`}
-            disabled={busy} accessibilityState={{ disabled: busy }} onPress={() => respond(selectedItem, "block")}
+          <Pressable accessibilityRole="button" accessibilityLabel={`Block sender ${displayIdentity(selectedItem.sender)}`}
+            disabled={busy} accessibilityState={{ disabled: busy }} onPress={() => { setError(""); setBlockTarget(selectedItem); }}
             style={{ minWidth: 64, minHeight: 56, paddingVertical: 4, alignItems: "center", justifyContent: "center", gap: 6, opacity: busy ? 0.5 : 1 }}>
             <Ban color={colors.danger} size={22} strokeWidth={1.7} />
             <Text style={{ color: colors.danger, fontSize: 12, textAlign: "center" }}>Block</Text>
@@ -538,7 +592,7 @@ export function SharingDialogs({
                 onPress={() =>
                   showAppAlert(
                     "Sharing",
-                    `Share routine plans and targets. Personal notes, recorded effort, completed days and recovery are not included. In Sent, a clock means awaiting acceptance, one check means delivered to their Inbox, and two checks mean they opened the preview. External links do not report who viewed them. Sharing history and links expire after ${SHARING_LIMITS.historyDays} days. Imported programs, workouts and routines stay in your account. Sharing again creates a new delivery.`,
+                    `Turn on sharing in Settings to exchange workouts and programs. Accept a request to receive future plans from that person in Inbox. Decline stops new requests from them for 7 days. Block stops future shares from them.\n\nPlans include targets. Personal notes, recorded effort, completed days and recovery stay private.\n\nIn Sent, a clock means waiting for acceptance, one check means delivered, and two checks mean viewed. External links don’t report who viewed them. Sharing again creates a new delivery.\n\nHistory and links expire after ${SHARING_LIMITS.historyDays} days. Saved copies stay in your account.`,
                   )
                 }
               />
@@ -559,7 +613,7 @@ export function SharingDialogs({
               accessibilityRole="button"
               accessibilityLabel="Close sharing"
               disabled={busy}
-              onPress={close}
+              onPress={onClose}
               style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
             >
               <X color={colors.ink} size={22} />
@@ -568,8 +622,9 @@ export function SharingDialogs({
           <View style={{ gap: 14, marginTop: 16 }}>
           {screen === "username" ? (
             <>
+              {reviewing ? <Text style={styles.modalText}>Change @{username} to @{normalizeSharingUsername(name)}? Your previous username will become available to others. This change takes effect immediately.</Text> : <>
               <Text style={styles.modalText}>
-                Use your username as your Lastrep name. People can find it when sharing is on.
+                Your username is your Lastrep name. You can keep sharing off.
               </Text>
               <NotebookTextInput
                 accessibilityLabel="Username"
@@ -578,6 +633,7 @@ export function SharingDialogs({
                 maxLength={24}
                 value={name}
                 onChangeText={(value) => {
+                  setReview(null);
                   setName(value);
                   setError("");
                 }}
@@ -585,9 +641,11 @@ export function SharingDialogs({
                 placeholderTextColor={colors.muted}
                 style={styles.input}
               />
+              </>}
               {
                 <SharingButton
-                  label={"Save username"}
+                  label={reviewChange ? reviewing ? "Change username" : "Review change" : "Save username"}
+                  disabled={action === "unchanged"}
                   onPress={() =>
                     void run(async () => {
                       const value = normalizeSharingUsername(name);
@@ -595,9 +653,14 @@ export function SharingDialogs({
                         throw Error(
                           "Use 3 to 24 letters, numbers, dots or underscores.",
                         );
+                      if (action === "review") {
+                        setReview({ previous: username, next: value });
+                        return;
+                      }
                       try {
                         await sharingCall("username", { username: value });
                       } catch (error) {
+                        if (mounted.current) setReview(null);
                         const suggestion = (error as { details?: { suggestedUsername?: unknown } } | null)?.details?.suggestedUsername;
                         if (mounted.current && typeof suggestion === "string" && validSharingUsername(suggestion)) {
                           setName(suggestion);
@@ -612,6 +675,7 @@ export function SharingDialogs({
                   busy={busy}
                 />
               }
+              {reviewing && <SharingButton label="Go back" busy={busy} onPress={() => setReview(null)} />}
             </>
           ) : step === "center" ? (
             <>
@@ -630,10 +694,12 @@ export function SharingDialogs({
                       accessibilityState={{ selected: tab === kind }}
                       style={[
                         styles.answerChip,
+                        { minHeight: 44, minWidth: 44, justifyContent: "center" },
                         tab === kind && styles.answerChipActive,
                       ]}
                       disabled={busy}
                       onPress={() => {
+                        setAccepted(null);
                         setTab(kind);
                         setPageSize(40);
                         setError("");
@@ -658,102 +724,123 @@ export function SharingDialogs({
                 nestedScrollEnabled
                 keyboardShouldPersistTaps="handled"
               >
-                {loadingList && (
-                  <Text style={styles.muted}>Loading shared plans…</Text>
+                {(!listState || listState.state === "retrying") && <Text style={styles.muted}>Loading shared plans…</Text>}
+                {listState?.state === "cached" && (
+                  <Text style={styles.muted}>{visible.length ? "Showing saved results. Checking for updates…" : "Waiting for a connection to check for shared plans…"}</Text>
                 )}
-                {visible.length === 0 && !busy && !loadingList && (
-                  <Text style={styles.modalText}>
-                    {tab === "Requests"
-                      ? "No sharing requests."
-                      : tab === "Sent"
-                        ? "No plans sent yet."
-                        : "No shared plans yet."}
-                  </Text>
-                )}
-                {!loadingList && visible.map((item, itemIndex) => (
-                  <View
-                    key={item.id}
-                    style={{
-                      paddingVertical: 12,
-                      borderBottomWidth: itemIndex < visible.length - 1 ? 1 : 0,
-                      borderBottomColor: colors.rule,
-                      gap: 12,
-                      flexDirection: "sender" in item && item.status === "request" && inlineRequestActions ? "row" : "column",
-                    }}
-                  >
-                    <Pressable
-                      disabled={
-                        busy || ("sender" in item && item.status === "request")
-                      }
-                      accessible={
-                        !("sender" in item && item.status === "request")
-                      }
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open ${item.title}`}
-                      accessibilityHint={`View this shared ${item.kind === "program" ? "program" : "workout"}`}
-                      accessibilityState={{ disabled: busy }}
-                      onPress={() => openItem(item)}
-                      style={{ minHeight: 48, gap: 8, paddingVertical: 4, ...("sender" in item && item.status === "request" && inlineRequestActions ? { flex: 1, minWidth: 0 } : {}) }}
-                    >
-                      <Text style={styles.muted}>{item.kind === "program" ? "Program" : "Workout"}</Text>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                        <Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>{item.title}</Text>
-                        {!("sender" in item && item.status === "request") && <ChevronRight size={20} color={colors.muted} strokeWidth={1.5} />}
-                      </View>
-                      {"sender" in item && item.status === "request" ? (
-                        <View style={{ gap: 2 }}>
-                          <Text style={styles.muted}>{item.sender.nickname}</Text>
-                          <Text style={styles.muted}>@{item.sender.username}</Text>
-                        </View>
-                      ) : (
-                        "sender" in item ? (
-                          <Text style={styles.muted}>{item.sender.nickname} · @{item.sender.username}</Text>
-                        ) : (
-                          <View style={{ gap: 8 }}>
-                            {item.recipients.map((person) => {
-                              const viewed = person.status === "viewed";
-                              const delivered = viewed || person.status === "inbox";
-                              const StatusIcon = viewed ? CheckCheck : delivered ? Check : Clock3;
-                              const label = viewed ? "Viewed" : delivered ? "Delivered" : "Awaiting acceptance";
-                              return <View key={person.uid} style={{ gap: 2 }}>
-                                <Text style={styles.muted}>{person.nickname} · @{person.username}</Text>
-                                <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }} accessibilityLabel={`${person.nickname}: ${label}`}>
-                                  <StatusIcon size={16} color={viewed ? colors.accent : colors.muted} strokeWidth={1.7}/>
-                                  <Text style={styles.muted}>{label}</Text>
-                                </View>
-                              </View>;
-                            })}
-                          </View>
-                        )
-                      )}
-                      <Text style={styles.muted}>
-                        {new Date(item.createdAtMs).toLocaleString()}
-                      </Text>
-                    </Pressable>
-                    {"sender" in item && item.status === "request" ? (
-                      <View style={{ flexDirection: "row", gap: inlineRequestActions ? 4 : 12, alignSelf: inlineRequestActions ? "center" : "stretch" }}>
-                        {([
-                          { action: "accept", label: "Accept", Icon: Check },
-                          { action: "decline", label: "Decline", Icon: X },
-                          { action: "block", label: "Block", Icon: Ban },
-                        ] as const).map(({ action, label, Icon }) => (
-                          <Pressable
-                            key={action}
-                            accessibilityRole="button"
-                            accessibilityLabel={action === "block" ? `Block sender ${item.sender.nickname}` : `${label} sharing request from ${item.sender.nickname}`}
-                            disabled={busy}
-                            onPress={() => respond(item, action)}
-                            style={{ ...(inlineRequestActions ? { width: 48 } : { flex: 1 }), minWidth: 48, minHeight: 56, paddingVertical: 4, alignItems: "center", gap: 6, opacity: busy ? 0.5 : 1 }}
-                          >
-                            <Icon size={22} strokeWidth={1.7} color={action === "accept" ? colors.accent : colors.muted} />
-                            <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>{label}</Text>
-                          </Pressable>
-                        ))}
-                      </View>
-                    ) : null}
+                {listState?.state === "failed" && (
+                  <View style={{ gap: 12 }}>
+                    <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+                      Couldn’t load {tab}. {visible.length ? "Showing previous results." : "Check your connection."}
+                    </Text>
+                    <SharingButton label="Retry" busy={busy} onPress={() => {
+                      setListCache(cache => ({ ...cache, [listSlot]: { ...listState, state: "retrying" } }));
+                      setRetryTick(tick => tick + 1);
+                    }} />
                   </View>
-                ))}
-                {!loadingList && cursor && (
+                )}
+                {emptyState && !busy && (
+                  emptyState === "off" ? (
+                    <View style={{ gap: 12 }}>
+                      <Text style={styles.modalText}>Sharing is off. Turn it on in Settings to receive workouts and programs.</Text>
+                      <SharingButton label="Open settings" busy={busy} onPress={() => {
+                        onClose();
+                        router.push("/(tabs)/settings");
+                      }} />
+                    </View>
+                  ) : (
+                    <Text style={styles.modalText}>{emptyState}</Text>
+                  )
+                )}
+                {visible.map((item, itemIndex) => {
+                  const request = "sender" in item && item.status === "request";
+                  const Summary = request ? View : Pressable;
+                  const receipts = "recipients" in item ? receiptSummary(item.recipients) : null;
+                  return (
+                    <View
+                      key={item.id}
+                      style={{
+                        paddingVertical: 12,
+                        borderBottomWidth: itemIndex < visible.length - 1 ? 1 : 0,
+                        borderBottomColor: colors.rule,
+                        gap: 12,
+                        flexDirection: request && inlineRequestActions ? "row" : "column",
+                      }}
+                    >
+                      <Summary
+                        accessible
+                        accessibilityLabel={sharingRowLabel(item)}
+                        {...(request ? {} : {
+                          disabled: busy,
+                          accessibilityRole: "button" as const,
+                          accessibilityState: { disabled: busy },
+                          onPress: () => openItem(item),
+                        })}
+                        style={{ minHeight: 48, gap: 8, paddingVertical: 4, ...(request && inlineRequestActions ? { flex: 1, minWidth: 0 } : {}) }}
+                      >
+                        <Text style={styles.muted}>
+                          {"sender" in item && item.unread && <Text style={{ color: colors.accent }}>Unread · </Text>}
+                          {item.kind === "program" ? "Program" : "Workout"}
+                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                          <Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>{item.title}</Text>
+                          {!request && <ChevronRight size={20} color={colors.muted} strokeWidth={1.5} />}
+                        </View>
+                        {"sender" in item ? (
+                            <Text style={styles.muted}>{displayIdentity(item.sender)}</Text>
+                          ) : (
+                            <View style={{ gap: 8 }}>
+                              {receipts && <Text style={styles.modalText}>{receipts}</Text>}
+                              {item.recipients.map((person) => {
+                                const viewed = person.status === "viewed";
+                                const delivered = viewed || person.status === "inbox";
+                                const StatusIcon = viewed ? CheckCheck : delivered ? Check : Clock3;
+                                const label = receiptLabel(person.status);
+                                return <View key={person.uid} style={{ gap: 2 }}>
+                                  <Text style={styles.muted}>{displayIdentity(person)}</Text>
+                                  <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }} accessibilityLabel={`${displayIdentity(person)}: ${label}`}>
+                                    <StatusIcon size={16} color={viewed ? colors.accent : colors.muted} strokeWidth={1.7}/>
+                                    <Text style={styles.muted}>{label}</Text>
+                                  </View>
+                                </View>;
+                              })}
+                            </View>
+                        )}
+                        <Text style={styles.muted}>
+                          {new Date(item.createdAtMs).toLocaleString()}
+                        </Text>
+                      </Summary>
+                      {request ? (
+                        <View style={{ flexDirection: "row", gap: inlineRequestActions ? 4 : 12, alignSelf: inlineRequestActions ? "center" : "stretch" }}>
+                          {([
+                            { action: "accept", label: "Accept", Icon: Check },
+                            { action: "decline", label: "Decline", Icon: X },
+                            { action: "block", label: "Block", Icon: Ban },
+                          ] as const).map(({ action, label, Icon }) => (
+                            <Pressable
+                              key={action}
+                              accessibilityRole="button"
+                              accessibilityLabel={action === "block" ? `Block sender ${displayIdentity(item.sender)}` : `${label} sharing request from ${displayIdentity(item.sender)}`}
+                              disabled={busy}
+                              onPress={() => {
+                                if (action !== "block") return respond(item, action);
+                                setError("");
+                                setFeedback("");
+                                setAccepted(null);
+                                setBlockTarget(item);
+                              }}
+                              style={{ ...(inlineRequestActions ? { width: 48 } : { flex: 1 }), minWidth: 48, minHeight: 56, paddingVertical: 4, alignItems: "center", gap: 6, opacity: busy ? 0.5 : 1 }}
+                            >
+                              <Icon size={22} strokeWidth={1.7} color={action === "accept" ? colors.accent : colors.muted} />
+                              <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>{label}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+                {listState?.hasMore && (
                   <SharingButton
                     label={"Show more"}
                     onPress={() => setPageSize((size) => size + 40)}
@@ -770,8 +857,9 @@ export function SharingDialogs({
               <NotebookTextInput
                 accessibilityLabel="Search people"
                 autoCapitalize="none"
-                placeholder="Nickname or @username"
+                placeholder="Search by username"
                 placeholderTextColor={colors.muted}
+                editable={!busy}
                 value={query}
                 onChangeText={(value) => {
                   setQuery(value);
@@ -783,64 +871,60 @@ export function SharingDialogs({
                 {selected.map((p) => (
                   <Pressable
                     key={p.uid}
-                    accessibilityLabel={`Remove @${p.username}`}
+                    accessibilityRole="button"
+                    disabled={busy}
+                    accessibilityState={{ disabled: busy }}
+                    accessibilityLabel={`Remove ${displayIdentity(p)}`}
                     style={styles.answerChip}
-                    onPress={() =>
-                      setSelected((all) =>
-                        all.filter((other) => other.uid !== p.uid),
-                      )
-                    }
+                    onPress={() => {
+                      if (!locked.current) setSelected(all => changeRecipients(all, p, false));
+                    }}
                   >
-                    <Text style={styles.answerText}>@{p.username} ×</Text>
+                    <Text style={styles.answerText}>{displayIdentity(p)} ×</Text>
                   </Pressable>
                 ))}
               </View>}
+              {selected.length >= SHARING_LIMITS.recipients && (
+                <Text accessibilityLiveRegion="polite" style={styles.muted}>Limit of {SHARING_LIMITS.recipients} people reached. Remove someone to add another person.</Text>
+              )}
               {!!people.length && <ScrollView
                 style={{ maxHeight: 300 }}
                 keyboardShouldPersistTaps="handled"
               >
-                {people.map((p) => (
-                  <Pressable
-                    key={p.uid}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{
-                      checked: selected.some((other) => other.uid === p.uid),
-                    }}
-                    style={styles.pickerRow}
-                    onPress={() => {
-                      setSelected((all) =>
-                        all.some((other) => other.uid === p.uid)
-                          ? all.filter((other) => other.uid !== p.uid)
-                          : all.length < 10
-                            ? [...all, p]
-                            : all,
-                      );
-                    }}
-                  >
-                    <Text style={styles.pickerText}>
-                      {selected.some((other) => other.uid === p.uid)
-                        ? "✓ "
-                        : ""}
-                      {p.nickname} · @{p.username}
-                    </Text>
-                  </Pressable>
-                ))}
+                {people.map(person => {
+                  const checked = selected.some(other => other.uid === person.uid);
+                  const disabled = busy || (!checked && selected.length >= SHARING_LIMITS.recipients);
+                  return (
+                    <Pressable
+                      key={person.uid}
+                      disabled={disabled}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked, disabled }}
+                      style={[styles.pickerRow, disabled && styles.disabled]}
+                      onPress={() => {
+                        if (!locked.current) setSelected(all => changeRecipients(all, person, !checked));
+                      }}
+                    >
+                      <Text style={styles.pickerText}>{checked ? "✓ " : ""}{displayIdentity(person)}</Text>
+                    </Pressable>
+                  );
+                })}
               </ScrollView>}
               {query.trim().replace(/^@/, "").length >= 2 && searchResult.query === query && !people.length && (
                 <Text style={styles.muted}>No people found.</Text>
               )}
-              <Text style={styles.muted}>Each person receives a separate {planWord}.</Text>
+              <Text style={styles.muted}>{sendNotice ?? `Each person receives a separate ${planWord}.`}</Text>
               <SharingButton
                 label={selected.length > 1 ? `Send ${planWord} to ${selected.length} people` : `Send ${planWord}`}
                 onPress={send}
                 primary
-                disabled={!selected.length}
+                disabled={!sharingEnabled || !selected.length}
                 busy={busy}
               />
               {
                 <SharingButton
                   label={"Back"}
-                  onPress={() => setStep("preview")}
+                  onPress={close}
                   busy={busy}
                 />
               }
@@ -872,7 +956,7 @@ export function SharingDialogs({
                     }}>
                       <Icon size={20} color={delivered || requested ? colors.accent : awaiting ? colors.muted : colors.danger} strokeWidth={1.7} />
                       <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={[styles.modalText, { fontWeight: "600" }]}>{person.nickname}</Text>
+                        <Text style={[styles.modalText, { fontWeight: "600" }]}>{displayIdentity(person)}</Text>
                         <Text style={styles.muted}>
                           {delivered ? "In their inbox" : requested ? "Sharing request sent" : awaiting ? "Awaiting acceptance" : "Could not send"}
                         </Text>
@@ -890,6 +974,7 @@ export function SharingDialogs({
                   : `This development link can open a ${planWord} in Lastrep Dev for ${SHARING_LIMITS.linkDays} days.`}
                 {" "}Messages and Email open drafts for you to send.
               </Text>
+              <Text style={styles.muted}>{link?.includeWeights ? "This link includes any planned weights." : "This link excludes weights."}</Text>
               {!process.env.EXPO_PUBLIC_WORKOUT_SHARING_URL && (
                 <Text style={styles.muted}>
                   Some messaging apps do not open development links. A public web link is not available yet.
@@ -954,7 +1039,7 @@ export function SharingDialogs({
               {
                 <SharingButton
                   label={"Back"}
-                  onPress={() => setStep("preview")}
+                  onPress={close}
                   busy={busy}
                 />
               }
@@ -962,16 +1047,13 @@ export function SharingDialogs({
           ) : step === "program-routine" && programRoutine ? (
             <><SharingPlanPreview plan={programRoutine.plan} showTitle={false} units={previewUnits}/><SharingButton label="Back to program" onPress={()=>setStep("preview")} busy={busy}/></>
           ) : step === "program-saved" && programPlan && savedProgram ? (
-            <><View style={{gap:8}}><Text style={styles.sessionTitle}>{programPlan.title}</Text><Text style={styles.muted}>{programPlan.days.length}-day cycle · {savedProgram.routineCount} {savedProgram.routineCount === 1 ? "routine" : "routines"} saved</Text></View><View style={{gap:16,marginVertical:6}}><Text style={styles.modalText}>Saved to My programs and My routines. Changes by the sender will not change your copies.</Text><Text style={styles.muted}>Your current program and unfinished workout are unchanged.</Text></View><SharingButton label={savedProgram.hasRun ? "View program" : "Start program"} primary onPress={()=>openSavedProgram(!savedProgram.hasRun)} busy={busy}/><SharingButton label="View in My programs" onPress={()=>openSavedProgram()} busy={busy}/><SharingButton label="Done" onPress={onClose} busy={busy}/></>
+            <><View style={{gap:8}}><Text style={styles.sessionTitle}>{programPlan.title}</Text><Text style={styles.muted}>{programPlan.days.length}-day cycle · {savedProgram.routineCount} {savedProgram.routineCount === 1 ? "routine" : "routines"}</Text></View><View style={{gap:16,marginVertical:6}}><Text style={styles.modalText}>{savedProgram.created ? "Saved to My programs and My routines. Changes by the sender will not change your copies." : "This program is already in My programs. Your existing copy is unchanged."}</Text><Text style={styles.muted}>Your current program and unfinished workout are unchanged.</Text></View><SharingButton label={savedProgram.hasRun ? "View program" : "Start program"} primary onPress={()=>openSavedProgram(!savedProgram.hasRun)} busy={busy}/><SharingButton label="View in My programs" onPress={()=>openSavedProgram()} busy={busy}/><SharingButton label="Done" onPress={onClose} busy={busy}/></>
           ) : plan ? (
             <>
               {screen === "send" || !snapshot ? <AppGuideTip inDialog topic="sharing" id={`share-${planWord}`} title={`Share your ${planWord}`}>Send it to someone in Lastrep, or create a link they can open.</AppGuideTip> : !sentPreview && programPlan ? <AppGuideTip inDialog topic="sharing" id="receive-program" title="Keep this program">Save to My programs adds your own copy. After saving, you can choose Start program when you are ready to use it.</AppGuideTip> : null}
               {snapshot && !sentPreview && !programPlan && (
                 <Text style={[styles.muted, { fontSize: 14, lineHeight: 20 }]}>
-                  From {snapshot.sender.nickname}
-                  {snapshot.sender.username
-                    ? ` · @${snapshot.sender.username}`
-                    : ""}
+                  From {displayIdentity(snapshot.sender)}
                 </Text>
               )}
               {outgoing && isSharedProgram(outgoing) ? <SharingProgramPreview plan={outgoing} sender={snapshot && !sentPreview ? snapshot.sender : undefined} onRoutine={(key)=>{setProgramRoutineKey(key);setStep("program-routine");}}/> : outgoing ? <SharingPlanPreview plan={outgoing} showTitle={!receivedWorkout} units={previewUnits}/> : null}
@@ -984,13 +1066,14 @@ export function SharingDialogs({
                       justifyContent: "space-between",
                     }}
                   >
-                    <Text style={styles.modalText}>Include weights</Text>
+                    <Text style={[styles.modalText, { flex: 1 }]}>Include weights</Text>
                     <Switch
                       accessibilityLabel="Include weights"
                       trackColor={overlayPalette ? { false: colors.border, true: colors.accent } : undefined}
                       thumbColor={overlayPalette ? colors.surface : undefined}
+                      disabled={busy}
                       value={includeWeights}
-                      onValueChange={setIncludeWeights}
+                      onValueChange={value => { if (!locked.current) setIncludeWeights(value); }}
                     />
                   </View>
                   {
@@ -1000,16 +1083,11 @@ export function SharingDialogs({
                         setStep("people");
                       }}
                       primary={true}
-                      disabled={!enabled}
+                      disabled={!sharingEnabled}
                       busy={busy}
                     />
                   }
-                  {!enabled && (
-                    <Text style={styles.muted}>
-                      Choose a username and turn on sharing in Settings to send
-                      in Lastrep.
-                    </Text>
-                  )}
+                  {sendNotice && <Text style={styles.muted}>{sendNotice}</Text>}
                   <View style={{ flexDirection: "row", gap: 10 }}>
                     {!programPlan && <View style={{ flex: 1 }}>
                       <SharingButton label="Edit workout" onPress={() => setStep("edit")} busy={busy} />
@@ -1023,7 +1101,7 @@ export function SharingDialogs({
                 <>
                   <Text style={styles.muted}>
                     {(selectedItem as SharingSent).recipients
-                      .map((p) => `${p.nickname} · @${p.username}`)
+                      .map((p) => displayIdentity(p))
                       .join(", ")}
                   </Text>
                   {!programPlan &&
@@ -1040,6 +1118,7 @@ export function SharingDialogs({
                   {
                     <SharingButton
                       label={"Send again"}
+                      disabled={!sharingEnabled}
                       onPress={() => {
                         setSelected((selectedItem as SharingSent).recipients);
                         setQuery("");
@@ -1048,6 +1127,7 @@ export function SharingDialogs({
                       busy={busy}
                     />
                   }
+                  {sendNotice && <Text style={styles.muted}>{sendNotice}</Text>}
                 </>
               ) : (
                 <>
@@ -1072,7 +1152,7 @@ export function SharingDialogs({
                   )}
                   {uid && !programPlan && (
                     <SharingButton
-                      label={"Save to My routines"}
+                      label="Save to My routines"
                       onPress={saveRoutine}
                       busy={busy}
                     />
@@ -1082,12 +1162,7 @@ export function SharingDialogs({
               {screen === "center" && !receivedWorkout && (
                 <SharingButton
                   label={"Back"}
-                  onPress={() => {
-                    setSelectedItem(null);
-                    setPlan(null);
-                    setSnapshot(null);
-                    setStep("center");
-                  }}
+                  onPress={backToSharing}
                   busy={busy}
                 />
               )}

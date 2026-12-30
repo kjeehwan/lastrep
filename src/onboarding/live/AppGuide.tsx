@@ -11,7 +11,7 @@ import { useOverlayPalette } from "../../ui/notebook/Notebook";
 import { notebookDark, notebookPaper, notebookFonts, notebookHeadingFont } from "../../ui/notebook/tokens";
 import { scheduleAfterInteractions } from "../../utils/scheduleAfterInteractions";
 import { showAppAlert } from "../../ui/appDialog";
-import { emptyGuide, guideReducer, guideTopics, guideTopicOnPath, type GuideState, type GuideTopic } from "./guideState";
+import { emptyGuide, guideReducer, guideTopics, guideTopicOnPath, visibleGuideTopic, type GuideState, type GuideTopic } from "./guideState";
 
 type Guide = { state: GuideState; begin: () => void; start: (topic?: GuideTopic) => void; end: () => void; dismiss: (id: string) => void; event: (id: string) => void; choose: () => void };
 const Context = createContext<Guide | null>(null);
@@ -35,7 +35,7 @@ export function AppGuideProvider({ children }: { children: ReactNode }) {
     if (!owner) return;
     initialChooserRequested.current = true;
     dispatch({ type: "begin", owner }); setMenu(false);
-    router.replace("/(tabs)/home");
+    if (pathname !== "/home") router.replace("/(tabs)/home");
   };
   const end = useCallback(() => { initialChooserRequested.current = false; dispatch({ type: "end" }); setMenu(false); }, []);
   const start = (topic: GuideTopic = "home") => {
@@ -87,11 +87,13 @@ function TipBody({ id, title, children, guide, inDialog }: { id: string; title: 
 }
 
 /** Kept outside page scrolling so topic navigation survives a dismissed tip. */
-export function AppGuideNavigation() {
+export function AppGuideNavigation({ profileSection }: { profileSection?: "overview" | "health" | "other" } = {}) {
   const guide = useAppGuide();
+  const pathname = usePathname();
   const colors = useGuideColors();
   if (!guide?.state.active) return null;
-  const selected = guideTopics.find(topic => topic.id === guide.state.topic);
+  const visible = visibleGuideTopic(guide.state.topic, pathname, profileSection);
+  const selected = guideTopics.find(topic => topic.id === visible);
   return <View style={{ paddingHorizontal: 20, paddingVertical: 8, backgroundColor: colors.canvas }}>
     <View style={{ width: "100%", maxWidth: 760, alignSelf: "center", flexDirection: "row", alignItems: "center", paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.subtle, justifyContent: "space-between", gap: 12 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={selected ? `App guide: ${selected.title}. Choose a topic` : "App guide. Choose a topic"} onPress={guide.choose} style={{ flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingVertical: 8 }}>

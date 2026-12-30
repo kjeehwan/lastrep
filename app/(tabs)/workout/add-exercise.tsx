@@ -3,8 +3,8 @@ import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
 import { NotebookPalette, useNotebook, notebookSheet } from "../../../src/ui/notebook/Notebook";
 import { type NotebookColors } from "../../../src/ui/notebook/tokens";
 import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useWorkoutFavorites } from "../../../src/workouts/workoutLog/WorkoutPreferencesProvider";
+import { useLocalSearchParams, useRouter, usePreventRemove, useNavigation } from "expo-router";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -21,16 +21,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setPendingExerciseSelection } from "../../../src/workouts/addExerciseBridge";
 import { cachedExerciseCatalog, loadFreeExerciseDbCatalog } from "../../../src/workouts/freeExerciseDbCatalog";
 import {
-  EXERCISE_CATALOG,
   EXERCISE_GROUPS,
-  type ExerciseCatalogItem,
   type ExerciseGroupKey,
 } from "../../../src/workouts/exerciseCatalog";
 
-import { indexExerciseSearch, searchExerciseIndex } from "../../../src/workouts/exerciseSearch";
+import { exerciseKey, preferredExerciseName } from "../../../src/workouts/exerciseIdentity";
+import { searchExerciseIndex } from "../../../src/workouts/exerciseSearch";
+import { workoutExerciseCatalog } from "../../../src/workouts/workoutExerciseCatalog";
 
-const FAVORITES_KEY = "workout-favorite-exercises-v1";
-const FAVORITES_KEY_PREFIX = "workout-favorite-exercises-v1";
 export default function AddExerciseScreen() {
   const { colors } = useNotebook();
   const insets = useSafeAreaInsets();
@@ -48,7 +46,14 @@ export default function AddExerciseScreen() {
   const [customExercise, setCustomExercise] = useState("");
   const [selectedExercises, setSelectedExercises] = useState<string[]>([]);
   const [remoteCatalog, setRemoteCatalog] = useState(cachedExerciseCatalog);
-  const [favoriteExercises, setFavoriteExercises] = useState<string[]>([]);
+  const [catalogFailed, setCatalogFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const submission = useRef<symbol | null>(null);
+  const navigation = useNavigation();
+  const allowReturn = usePreventRemove(saving, () => {});
+  const { favoriteExercises, toggle: toggleFavorite } = useWorkoutFavorites(activeUid);
 
   const recentExercises = useMemo(() => {
     try {
@@ -63,11 +68,11 @@ export default function AddExerciseScreen() {
   }, [activeUid, initialUid, params.recent]);
 
   const favoriteSet = useMemo(
-    () => new Set(favoriteExercises.map((item) => item.toLowerCase())),
+    () => new Set(favoriteExercises.map(exerciseKey)),
     [favoriteExercises]
   );
   const recentSet = useMemo(
-    () => new Set(recentExercises.map((item) => item.toLowerCase())),
+    () => new Set(recentExercises.map(exerciseKey)),
     [recentExercises]
   );
 
@@ -75,67 +80,37 @@ export default function AddExerciseScreen() {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       const nextUid = user?.uid ?? null;
       if (nextUid === activeUid) return;
+      submission.current = null;
+      setSaving(false);
+      setSaveFailed(false);
       setSelectedExercises([]);
       setCustomExercise("");
       setSearchQuery("");
       setActiveGroup("all");
-      setFavoriteExercises([]);
       setActiveUid(nextUid);
     });
     return unsubscribe;
   }, [auth, activeUid]);
 
   useEffect(() => {
-    let cancelled = false;
-    const loadFavorites = async () => {
-      try {
-        if (!activeUid) {
-          setFavoriteExercises([]);
-          return;
-        }
-        setFavoriteExercises([]);
-        const scopedKey = activeUid ? `${FAVORITES_KEY_PREFIX}:${activeUid}` : FAVORITES_KEY;
-        let raw = await AsyncStorage.getItem(scopedKey);
-        // Backward compatibility with pre-scoped favorites key.
-        if (!raw) {
-          raw = await AsyncStorage.getItem(FAVORITES_KEY);
-        }
-        if (cancelled || !raw) return;
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setFavoriteExercises(parsed.filter((item) => typeof item === "string"));
-        }
-      } catch {
-        // no-op
-      }
-    };
-    void loadFavorites();
-    return () => { cancelled = true; };
-  }, [activeUid]);
-
-  useEffect(() => {
     if (remoteCatalog) return;
     let cancelled = false;
     const hydrateCatalog = async () => {
-      const remote = await loadFreeExerciseDbCatalog();
-      if (cancelled || !remote.length) return;
+      const remote = await loadFreeExerciseDbCatalog().catch(() => []);
+      if (cancelled) return;
+      if (!remote.length) {
+        setCatalogFailed(true);
+        return;
+      }
       setRemoteCatalog(remote);
     };
     void hydrateCatalog();
     return () => {
       cancelled = true;
     };
-  }, [remoteCatalog]);
+  }, [remoteCatalog, attempt]);
 
-  // Normalize and alphabetize once, not on each keystroke or clear action.
-  const searchIndex = useMemo(() => {
-    const dedup = new Map<string, ExerciseCatalogItem>();
-    for (const item of [...EXERCISE_CATALOG, ...(remoteCatalog ?? [])]) {
-      const key = item.name.trim().toLowerCase();
-      if (key && !dedup.has(key)) dedup.set(key, item);
-    }
-    return indexExerciseSearch(Array.from(dedup.values()));
-  }, [remoteCatalog]);
+  const { index: searchIndex } = workoutExerciseCatalog(remoteCatalog);
 
   const filtered = useMemo(() => {
     const group =
@@ -144,7 +119,7 @@ export default function AddExerciseScreen() {
         : (activeGroup as ExerciseGroupKey);
     const base = searchIndex.filter(({ item }) => {
       if (group !== "all" && item.group !== group) return false;
-      const name = item.name.toLowerCase();
+      const name = exerciseKey(item.name);
       if (activeGroup === "favorites") return favoriteSet.has(name);
       if (activeGroup === "recent") return recentSet.has(name);
       return true;
@@ -152,36 +127,75 @@ export default function AddExerciseScreen() {
     return searchExerciseIndex(base, deferredSearchQuery);
   }, [activeGroup, deferredSearchQuery, searchIndex, favoriteSet, recentSet]);
 
-  const toggleFavorite = useCallback(async (name: string) => {
-    const needle = name.trim().toLowerCase();
-    if (!needle) return;
-    setFavoriteExercises((prev) => {
-      const exists = prev.some((entry) => entry.toLowerCase() === needle);
-      const next = exists
-        ? prev.filter((entry) => entry.toLowerCase() !== needle)
-        : [...prev, name.trim()];
-      const scopedKey = activeUid ? `${FAVORITES_KEY_PREFIX}:${activeUid}` : FAVORITES_KEY;
-      AsyncStorage.setItem(scopedKey, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, [activeUid]);
-
   const toggleExerciseSelection = useCallback((name: string) => {
-    const trimmed = name.trim();
+    const trimmed = preferredExerciseName(name);
     if (!trimmed) return;
+    setSaveFailed(false);
     setSelectedExercises((prev) => {
-      const exists = prev.some((item) => item.toLowerCase() === trimmed.toLowerCase());
-      return exists ? prev.filter((item) => item.toLowerCase() !== trimmed.toLowerCase()) : [...prev, trimmed];
+      const exists = prev.some((item) => exerciseKey(item) === exerciseKey(trimmed));
+      return exists ? prev.filter((item) => exerciseKey(item) !== exerciseKey(trimmed)) : [...prev, trimmed];
     });
   }, []);
 
-  const submitSelection = useCallback(
-    async (names: string[]) => {
-      if (!names.length || !activeUid || auth.currentUser?.uid !== activeUid) return;
-      await setPendingExerciseSelection(names, activeUid);
-      if (auth.currentUser?.uid === activeUid) router.back();
-    },
-    [activeUid, auth, router]
+  const selectCustom = (name: string) => {
+    const trimmed = preferredExerciseName(name);
+    if (!trimmed || submission.current) return;
+    setSaveFailed(false);
+    setSelectedExercises(prev => prev.some(item => exerciseKey(item) === exerciseKey(trimmed))
+      ? prev : [...prev, trimmed]);
+  };
+
+  const submitSelection = async () => {
+    if (submission.current || !selectedExercises.length || !activeUid || auth.currentUser?.uid !== activeUid) return;
+    const token = Symbol();
+    submission.current = token;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      await setPendingExerciseSelection(selectedExercises, activeUid);
+    } catch {
+      if (submission.current === token) {
+        submission.current = null;
+        setSaving(false);
+        setSaveFailed(true);
+      }
+      return;
+    }
+    if (submission.current !== token || auth.currentUser?.uid !== activeUid) return;
+    allowReturn();
+    if (navigation.isFocused()) router.back();
+    else {
+      submission.current = null;
+      setSaving(false);
+      setSelectedExercises([]);
+    }
+  };
+
+  const query = searchQuery.trim();
+  const searchPending = searchQuery !== deferredSearchQuery;
+  const alreadySelected = selectedExercises.some(name => exerciseKey(name) === exerciseKey(query));
+  const filteredGroup = activeGroup !== "all";
+  const emptyResults = searchPending || (!remoteCatalog && !catalogFailed) ? (
+    <Text style={styles.rowMeta}>Searching exercises...</Text>
+  ) : (
+    <View style={{ gap: 6, paddingTop: 12 }}>
+      <Text style={styles.rowMeta}>{filteredGroup ? "No matches in this group." :
+        catalogFailed ? "Only built-in exercises are available." : "No matching exercises."}</Text>
+      {filteredGroup ? <TouchableOpacity accessibilityRole="button" style={styles.emptyAction} onPress={() => setActiveGroup("all")}>
+        <Text style={{ color: colors.accent }}>Search all exercises</Text>
+      </TouchableOpacity> : <>
+        {catalogFailed && <TouchableOpacity accessibilityRole="button" style={styles.emptyAction}
+          onPress={() => { setCatalogFailed(false); setAttempt(n => n + 1); }}>
+          <Text style={{ color: colors.accent }}>Retry catalog</Text>
+        </TouchableOpacity>}
+        {query && <TouchableOpacity accessibilityRole="button" disabled={alreadySelected} style={styles.emptyAction}
+          onPress={() => selectCustom(query)}>
+          <Text style={{ color: alreadySelected ? colors.muted : colors.accent }}>
+            {alreadySelected ? "Already selected" : `Select “${query}” as custom`}
+          </Text>
+        </TouchableOpacity>}
+      </>}
+    </View>
   );
 
   return (
@@ -189,10 +203,14 @@ export default function AddExerciseScreen() {
     {/* Use the navigator's insets on the first frame. The tab bar owns the bottom inset. */}
     <View style={[styles.safe, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <KeyboardAvoidingView
+        pointerEvents={saving ? "none" : "auto"}
         style={styles.keyboardAvoiding}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <NotebookHeader title="Add exercise" onBack={() => router.back()} action={`Add (${selectedExercises.length})`} onAction={() => void submitSelection(selectedExercises)} disabled={!selectedExercises.length} />
+        <NotebookHeader title="Add exercise" onBack={() => router.back()}
+          action={saving ? "Adding" : `Add (${selectedExercises.length})`} onAction={() => void submitSelection()}
+          disabled={saving || !activeUid || !selectedExercises.length} />
+        {saveFailed && <Text accessibilityRole="alert" style={styles.saveError}>Couldn’t add exercises. Tap Add to try again.</Text>}
 
         <View style={styles.topControls}>
           <View style={styles.searchField}>
@@ -221,7 +239,8 @@ export default function AddExerciseScreen() {
           {selectedExercises.length ? (
             <View style={styles.selectedExerciseList}>
               {selectedExercises.map((name) => (
-                <TouchableOpacity key={name.toLowerCase()} style={styles.selectedExerciseChip} onPress={() => toggleExerciseSelection(name)}>
+                <TouchableOpacity key={name.toLowerCase()} style={styles.selectedExerciseChip} onPress={() => toggleExerciseSelection(name)}
+                  accessibilityRole="button" accessibilityLabel={`Remove ${name} from selection`}>
                   <Text style={styles.selectedExerciseText} numberOfLines={1}>{name}</Text>
                   <Ionicons name="close" size={14} color={colors.ink} />
                 </TouchableOpacity>
@@ -230,6 +249,7 @@ export default function AddExerciseScreen() {
           ) : null}
           <FlatList
             horizontal
+            keyboardShouldPersistTaps="handled"
             data={[
               { key: "all", label: "All" },
               { key: "favorites", label: "Favorites" },
@@ -253,7 +273,8 @@ export default function AddExerciseScreen() {
         </View>
 
         <FlatList
-          data={filtered}
+          ListEmptyComponent={emptyResults}
+          data={searchPending ? [] : filtered}
           contentContainerStyle={styles.exerciseList}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
@@ -261,30 +282,41 @@ export default function AddExerciseScreen() {
           maxToRenderPerBatch={36}
           windowSize={10}
           removeClippedSubviews
-          renderItem={({ item }) => (
-            <View style={styles.row}>
-              <TouchableOpacity style={styles.rowMain} onPress={() => toggleExerciseSelection(item.name)}>
-                <Ionicons
-                  name={selectedExercises.some((name) => name.toLowerCase() === item.name.toLowerCase()) ? "checkmark-circle" : "add-circle-outline"}
-                  size={20}
-                  color={colors.accent}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{item.name}</Text>
-                  <Text style={styles.rowMeta}>
-                    {item.primaryMuscles.slice(0, 2).join(", ")} | {item.equipment.slice(0, 2).join(", ")}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => void toggleFavorite(item.name)} style={styles.iconButton}>
-                <Ionicons
-                  name={favoriteSet.has(item.name.toLowerCase()) ? "star" : "star-outline"}
-                  size={16}
-                  color={colors.accent}
-                />
-              </TouchableOpacity>
-            </View>
-          )}
+          renderItem={({ item }) => {
+            const key = exerciseKey(item.name);
+            const selected = selectedExercises.some(name => exerciseKey(name) === key);
+            const favorite = favoriteSet.has(key);
+            const muscles = item.primaryMuscles.slice(0, 2).join(", ");
+            const equipment = item.equipment.slice(0, 2).join(", ");
+            return (
+              <View style={styles.row}>
+                <TouchableOpacity style={styles.rowMain} onPress={() => toggleExerciseSelection(item.name)}
+                  accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
+                  accessibilityLabel={[item.name, muscles, equipment].filter(Boolean).join(", ")}>
+                  <Ionicons
+                    name={selected ? "checkmark-circle" : "add-circle-outline"}
+                    size={20}
+                    color={colors.accent}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle}>{item.name}</Text>
+                    <Text style={styles.rowMeta}>
+                      {muscles} | {equipment}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => void toggleFavorite(item.name)} style={styles.iconButton}
+                  accessibilityRole="checkbox" accessibilityState={{ checked: favorite }}
+                  accessibilityLabel={`Favorite, ${item.name}`}>
+                  <Ionicons
+                    name={favorite ? "star" : "star-outline"}
+                    size={16}
+                    color={colors.accent}
+                  />
+                </TouchableOpacity>
+              </View>
+            );
+          }}
         />
 
         <View style={styles.customRow}>
@@ -299,9 +331,7 @@ export default function AddExerciseScreen() {
             accessibilityRole="button" disabled={!customExercise.trim()}
             style={[styles.addButton, !customExercise.trim() && { opacity: 0.45 }]}
             onPress={() => {
-              const trimmed = customExercise.trim();
-              if (!trimmed) return;
-              setSelectedExercises(prev => prev.some(name => name.toLowerCase() === trimmed.toLowerCase()) ? prev : [...prev, trimmed]);
+              selectCustom(customExercise);
               setCustomExercise("");
             }}
           >
@@ -315,6 +345,8 @@ export default function AddExerciseScreen() {
 }
 
 const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
+  saveError: { color: colors.danger, paddingHorizontal: 16, paddingVertical: 6 },
+  emptyAction: { minHeight: 44, justifyContent: "center" },
   safe: { flex: 1, backgroundColor: colors.canvas },
   keyboardAvoiding: { flex: 1 },
   header: {

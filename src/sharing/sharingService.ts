@@ -37,8 +37,12 @@ export async function sharingCall<T>(
     : (getAuth().currentUser?.uid ?? null);
   return (await call({ supportedPlanVersion: 2, supportsSetRoles: true, ...data, op, expectedUid })).data;
 }
-export function sharingError(error: unknown): string {
+export function sharingError(error: unknown, operation?: "username" | "block"): string {
   const code = (error as { code?: string })?.code || "";
+  if (operation === "block" && /unavailable|internal|deadline-exceeded|unknown/.test(code))
+    return "Couldn’t confirm the block. Check your connection and tap Block sender to try again.";
+  if (operation === "username" && /unavailable|internal|not-found|deadline-exceeded/.test(code))
+    return "Couldn't confirm your username. Check your connection and try again.";
   if (/not-found/.test(code))
     return "This shared plan is unavailable or has expired. Ask the sender to share it again.";
   if (/unavailable|internal/.test(code))

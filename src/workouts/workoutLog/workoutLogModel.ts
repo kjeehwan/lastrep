@@ -1,3 +1,4 @@
+import { exerciseKey } from "../exerciseIdentity";
 import type { EffortInput } from "../effortScale";
 import type { ExerciseTargets, GroupTargets } from "../exerciseTargets";
 export type Unit = "kg" | "lbs" | "km" | "mi";
@@ -116,10 +117,6 @@ export type Routine = {
 };
 
 export const DRAFT_KEY_PREFIX = "workout-log-draft-v1";
-export const FAVORITES_KEY = "workout-favorite-exercises-v1";
-export const FAVORITES_KEY_PREFIX = "workout-favorite-exercises-v1";
-export const REST_PREFS_KEY = "workout-rest-preferences-v1";
-export const REST_PREFS_KEY_PREFIX = "workout-rest-preferences-v1";
 export const RECOMMENDATION_LENGTH_KEY_PREFIX =
   "workout-recommendation-length-v1";
 export const TEMPO_FORMAT_HINT =
@@ -387,8 +384,7 @@ export const formatWeightInput = (
   return `${Math.round(val * 10) / 10}`;
 };
 
-export const normalizeExerciseName = (value: string) =>
-  value.trim().toLowerCase();
+export const normalizeExerciseName = exerciseKey;
 export function indexPreviousExerciseSets(pastWorkouts: PastWorkout[]) {
   const map = new Map<string, PastWorkout["exercises"][number]["sets"]>();
   for (const workout of pastWorkouts) {

@@ -10,7 +10,10 @@ const fake = vi.hoisted(() => ({
 }));
 vi.mock("../ui/appDialog", () => ({ confirmAppDialog: (...args: unknown[]) => fake.confirm(...args) }));
 vi.mock("react-native", () => ({ Platform: fake.platform, Linking: { sendIntent: fake.sendIntent } }));
-vi.mock("expo-application", () => ({ get applicationId() { return fake.applicationId; } }));
+vi.mock("expo-application", () => ({
+  get applicationId() { return fake.applicationId; },
+  get applicationName() { return fake.applicationId.endsWith(".dev") ? "Lastrep Dev" : "Lastrep"; },
+}));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async (key: string) => fake.storage.get(key) ?? null, setItem: async (key: string, value: string) => { fake.storage.set(key, value); } } }));
 vi.mock("../config/firebaseConfig", () => ({ auth: { currentUser: { uid: "alice" } }, db: {} }));
 vi.mock("../health/healthSyncConsent", () => ({ isHealthSyncEnabled: async (_uid: string, type: string) => type === "sleep" && fake.consent }));
@@ -50,10 +53,12 @@ it.each(["com.kjeehwan.lastrep", "com.kjeehwan.lastrep.dev"])("opens app permiss
   expect(fake.confirm).not.toHaveBeenCalled();
 });
 it("waits for guidance confirmation before opening general settings", async () => {
+  fake.applicationId = "com.kjeehwan.lastrep.dev";
   let confirm!: (value: boolean) => void;
   fake.confirm.mockImplementation(() => new Promise<boolean>((resolve) => { confirm = resolve; }));
   const opening = openHealthConnectSettingsScreen();
   await vi.waitFor(() => expect(fake.confirm).toHaveBeenCalled());
+  expect(fake.confirm).toHaveBeenCalledWith("Health Connect permissions", expect.stringContaining("App permissions → Lastrep Dev"), "Open Health Connect");
   expect(fake.sendIntent).not.toHaveBeenCalled();
   confirm(true);
   expect(await opening).toBe(true);

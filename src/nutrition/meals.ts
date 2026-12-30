@@ -12,13 +12,14 @@ import {
   orderBy,
   query,
   type QueryDocumentSnapshot,
+  runTransaction,
   setDoc,
   Timestamp,
   type Unsubscribe,
   where,
   writeBatch,
 } from "firebase/firestore";
-import { db } from "../config/firebaseConfig";
+import { auth, db } from "../config/firebaseConfig";
 import {
   NUTRITION_PROFILE_FIELDS,
   NUTRITION_MEAL_FIELDS,
@@ -288,14 +289,15 @@ export async function saveNutritionProfile(
   );
 }
 
-export async function createMeal(uid: string, payload: NutritionMealWrite, dayMeals?: NutritionMeal[]): Promise<void> {
+export async function createMeal(uid: string, payload: NutritionMealWrite, dayMeals?: NutritionMeal[]): Promise<string> {
   const existing = (dayMeals ?? await getMealsForDate(uid, payload.loggedAt.toDate()))
     .filter((meal) => mealSectionId(meal) === mealSectionId(payload));
-  await addDoc(collection(db, USERS_COLLECTION, uid, NUTRITION_MEALS_SUBCOLLECTION), {
+  const created = await addDoc(collection(db, USERS_COLLECTION, uid, NUTRITION_MEALS_SUBCOLLECTION), {
     ...payload,
     createdAt: Timestamp.now(),
     mealTimeMinutes: initialMealTime(existing),
   });
+  return created.id;
 }
 
 export async function saveSectionMealTime(uid: string, meals: NutritionMeal[], minutes: number): Promise<void> {
@@ -320,4 +322,27 @@ export async function updateMeal(
 
 export async function deleteMeal(uid: string, mealId: string): Promise<void> {
   await deleteDoc(doc(db, USERS_COLLECTION, uid, NUTRITION_MEALS_SUBCOLLECTION, mealId));
+}
+
+export class MealChangedError extends Error {}
+
+// Freeze the confirmed IDs. A concurrent addition is never part of this deletion.
+export async function clearMealEntries(uid: string, dateKey: string, section: string, entries: readonly NutritionMeal[]) {
+  const matches = (entry: NutritionMealWrite) =>
+    mealSectionId(entry) === section && formatDateKey(entry.loggedAt.toDate()) === dateKey;
+  if (!uid || !entries.length || entries.length > 500 || !entries.every(matches) ||
+      new Set(entries.map(entry => entry.id)).size !== entries.length) throw new MealChangedError();
+  const refs = entries.map(entry => doc(db, USERS_COLLECTION, uid, NUTRITION_MEALS_SUBCOLLECTION, entry.id));
+  await runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new MealChangedError();
+    const snapshots = await Promise.all(refs.map(ref => transaction.get(ref)));
+    snapshots.forEach((snapshot, index) => {
+      const current = snapshot.data() as NutritionMealWrite | undefined;
+      if (!current || !matches(current) || !current.updatedAt?.isEqual(entries[index].updatedAt)) {
+        throw new MealChangedError();
+      }
+    });
+    if (auth.currentUser?.uid !== uid) throw new MealChangedError();
+    refs.forEach(ref => transaction.delete(ref));
+  });
 }

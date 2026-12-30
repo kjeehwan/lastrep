@@ -51,7 +51,7 @@ it("reports repeated concurrent changes instead of publishing an incoherent scop
   await expect(getSleepJournalWindow("alice", range)).rejects.toThrow("changed on another device");
   expect(fake.roots).toBe(8);
 });
-it("covers the selected date, chart and chart-selected week together", () => {
-  expect(sleepDisplayRange("2026-10-30", "2026-10-10", "2026-10-20"))
-    .toEqual({ start: "2026-10-04", end: "2026-10-30" });
+it("covers the selected night and its week even at the oldest chart bar", () => {
+  expect(sleepDisplayRange("2026-10-10", "2026-10-20"))
+    .toEqual({ start: "2026-10-04", end: "2026-10-20" });
 });

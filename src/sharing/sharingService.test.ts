@@ -97,6 +97,27 @@ describe("persistent send intent", () => {
     ).rejects.toThrow("Sign in");
     expect(fake.dispatch).not.toHaveBeenCalled();
   });
+  it("stops a send during an account switch and isolates each account's retry", async () => {
+    const owner = fake.uid;
+    const interrupted = sendWorkoutInLastrep(owner, plan, ["recipient"]);
+    // The initial auth check passed, but storage has not resolved.
+    fake.uid = "other-demo-account";
+    await expect(interrupted).rejects.toThrow("Account changed");
+    expect(fake.dispatch).not.toHaveBeenCalled();
+    const ownerKey = `workout-sharing-send-v1:${owner}`;
+    const pending = JSON.parse(fake.store.get(ownerKey)!);
+    fake.dispatch.mockResolvedValue({ data: { recipients: [] } });
+    await sendWorkoutInLastrep(fake.uid, plan, ["recipient"]);
+    expect(fake.dispatch.mock.calls[0][0].requestId).not.toBe(pending.id);
+    expect(fake.store.has(ownerKey)).toBe(true);
+    fake.uid = owner;
+    await sendWorkoutInLastrep(owner, plan, ["recipient"]);
+    expect(fake.dispatch.mock.calls[1][0]).toMatchObject({
+      requestId: pending.id,
+      expectedUid: owner,
+    });
+    expect(fake.store.size).toBe(0);
+  });
   it("starts a fresh intent when the user deliberately sends after the old retry window", async () => {
     fake.store.set(
       `workout-sharing-send-v1:${fake.uid}`,
@@ -115,4 +136,18 @@ describe("persistent send intent", () => {
       Date.now() - 10_000,
     );
   });
+});
+
+it("keeps username service failures separate from sharing and link errors", () => {
+  for (const code of ["unavailable", "internal", "not-found", "deadline-exceeded"]) {
+    expect(sharingError({ code: "functions/" + code }, "username")).toMatch(/confirm your username/);
+  }
+  expect(sharingError(new Error("That username is taken."), "username")).toBe("That username is taken.");
+});
+
+it("offers a block-specific retry only for temporary failure", () => {
+  const offline = { code: "functions/unavailable" };
+  expect(sharingError(offline, "block")).toMatch(/confirm the block.*connection.*Block sender/);
+  expect(sharingError(offline)).not.toMatch(/block/);
+  expect(sharingError({ code: "functions/unauthenticated" }, "block")).toMatch(/Sign in/);
 });

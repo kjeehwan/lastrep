@@ -16,8 +16,17 @@ describe("workout appearance", () => {
     expect(isWorkoutPilot("fixture", app, "demo-other", build, fixture)).toBe(false);
     expect(isWorkoutPilot("fixture", app + ".dev", project, build, fixture)).toBe(false);
   });
+  it.each([undefined, "", fixture])("enables the redesign for every signed-in v61 account with flag %s", flag => {
+    expect(isWorkoutPilot("fixture", app, project, "61", flag)).toBe(true);
+    expect(isWorkoutPilot("other", app, project, "61", flag)).toBe(true);
+    expect(isWorkoutPilot("", app, project, "61", flag)).toBe(false);
+    expect(isWorkoutPilot("other", app + ".dev", project, "61", flag)).toBe(false);
+    expect(isWorkoutPilot("other", app, "demo-other", "61", flag)).toBe(false);
+    expect(isWorkoutPilot("other", null, project, "61", flag)).toBe(false);
+    expect(isWorkoutPilot("other", app, undefined, "61", flag)).toBe(false);
+  });
   it("keeps the pilot disabled on other builds", () => {
-    for (const build of [null, "57", "61"]) {
+    for (const build of [null, "57", "62"]) {
       expect(isWorkoutPilot("fixture", app, project, build, fixture)).toBe(false);
     }
   });

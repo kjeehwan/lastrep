@@ -9,8 +9,8 @@ import type { RestClock } from "./timerClock";
 const presets = { Off: 0, "60s": 60, "90s": 90, "120s": 120 } as const;
 
 /** Presentation only: the workout owns all duration, clock and dismissal state. */
-export function RestTimerSheet({ name, clock, preference, custom, onCustomChange, onPreset, onCustomApply, onReset, onToggle, onClose, needsPermission, onEnableAlerts }: {
-  name: string; clock: RestClock; preference: number; custom: string;
+export function RestTimerSheet({ planning = false, name, clock, preference, custom, onCustomChange, onPreset, onCustomApply, onReset, onToggle, onClose, needsPermission, onEnableAlerts }: {
+  planning?: boolean; name: string; clock: RestClock; preference: number; custom: string;
   onCustomChange: (value: string) => void; onPreset: (seconds: number) => void;
   onCustomApply: () => void; onReset: () => void; onToggle: () => void; onClose: () => void;
   needsPermission: boolean; onEnableAlerts: () => void;
@@ -20,7 +20,7 @@ export function RestTimerSheet({ name, clock, preference, custom, onCustomChange
   const large = fontScale >= 1.5;
   const text = { color: colors.ink, fontFamily: notebookFonts.body, fontSize: 16 };
   const selected = Object.keys(presets).find(key => presets[key as keyof typeof presets] === preference) ?? "";
-  return <ProfileSheet title="Rest timer" onClose={onClose} footer={
+  return <ProfileSheet title={planning ? "Rest between sets" : "Rest timer"} onClose={onClose} footer={planning ? <ProfileAction primary label="Done" onPress={onClose} /> :
     // AdaptiveModalCard supplies 12 dp above the footer; match it below the rule.
     <View style={{ borderTopWidth: 1, borderTopColor: colors.rule, paddingTop: 12 }}>
       <View style={{ flexDirection: large ? "column" : "row", gap: 12 }}>
@@ -44,6 +44,6 @@ export function RestTimerSheet({ name, clock, preference, custom, onCustomChange
         </View>
       </View>
     </View>
-    {needsPermission ? <ProfileAction label="Allow rest timer alerts" onPress={onEnableAlerts} /> : null}
+    {!planning && needsPermission ? <ProfileAction label="Allow rest timer alerts" onPress={onEnableAlerts} /> : null}
   </ProfileSheet>;
 }

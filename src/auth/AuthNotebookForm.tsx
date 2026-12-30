@@ -1,6 +1,7 @@
 import { NotebookTextInput } from "../ui/notebook/NotebookTextInput";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { usePasswordVisibility } from "./usePasswordVisibility";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LastrepLogo from "../../components/LastrepLogo";
 import { useNotebook, useNotebookStyles } from "../ui/notebook/Notebook";
@@ -9,6 +10,7 @@ import { notebookFonts, type NotebookColors } from "../ui/notebook/tokens";
 import type { AuthMode } from "./authPresentation";
 import { focusedInputScrollOffset } from "../ui/keyboardViewport";
 import { Eye, EyeOff } from "lucide-react-native";
+import { PasswordDialog } from "./PasswordDialog";
 
 type Props = {
   mode: AuthMode; email: string; password: string;
@@ -53,7 +55,9 @@ export function AuthNotebookForm({ mode, email, password, onEmailChange, onPassw
     return () => { shown.remove(); hidden.remove(); if (frame.current !== null) cancelAnimationFrame(frame.current); };
   }, [revealFocus]);
   useEffect(() => { revealFocus(); }, [width, height, fontScale, revealFocus]);
-  const [showPassword, setShowPassword] = useState(false);
+  const [visible, reveal] = usePasswordVisibility();
+  const showPassword = visible === "password";
+  const [resetOpen, setResetOpen] = useState(false);
   const [focused, setFocused] = useState<"email" | "password" | null>(null);
   const signUp = mode === "sign-up";
   const busy = active !== null;
@@ -63,18 +67,35 @@ export function AuthNotebookForm({ mode, email, password, onEmailChange, onPassw
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onLayout={revealFocus} onContentSizeChange={revealFocus} scrollEventThrottle={16} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 24 }]}>
         <LastrepLogo variant="header" />
-        <View style={styles.intro}><Text accessibilityRole="header" style={styles.title}>{signUp ? "Start your notebook." : "Welcome back."}</Text><Text style={styles.supporting}>{signUp ? "A place for your training, nutrition and recovery." : "Pick up where you left off."}</Text></View>
+        <View style={styles.intro}>
+          <Text accessibilityRole="header" style={styles.title}>{signUp ? "Start your notebook." : "Welcome to Lastrep."}</Text>
+          <Text style={styles.supporting}>{signUp ? "A place for your training, nutrition and recovery." : "Plan your training. Track your progress."}</Text>
+        </View>
         <View style={styles.form}>
           <View style={styles.field}><Text style={styles.label} nativeID="auth-email-label">Email</Text><NotebookTextInput ref={emailInput} accessibilityLabel="Email" accessibilityLabelledBy="auth-email-label" style={[styles.input, focused === "email" && styles.focused]} placeholder="you@example.com" placeholderTextColor={colors.muted} value={email} onChangeText={onEmailChange} editable={!busy} disableFullscreenUI autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" selectionColor={colors.accent} returnKeyType="next" onSubmitEditing={() => passwordInput.current?.focus()} onFocus={() => { setFocused("email"); revealFocus(); }} onBlur={() => setFocused(null)} /></View>
-          <View style={styles.field}><Text style={styles.label} nativeID="auth-password-label">Password</Text><View style={styles.passwordRow}><NotebookTextInput ref={passwordInput} accessibilityLabel="Password" accessibilityLabelledBy="auth-password-label" style={[styles.input, styles.passwordInput, focused === "password" && styles.focused]} value={password} onChangeText={onPasswordChange} editable={!busy} disableFullscreenUI secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} autoComplete={signUp ? "new-password" : "current-password"} textContentType={signUp ? "newPassword" : "password"} selectionColor={colors.accent} returnKeyType="done" onSubmitEditing={onSubmit} onFocus={() => { setFocused("password"); revealFocus(); }} onBlur={() => setFocused(null)} /><Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => setShowPassword(value => !value)} style={styles.visibility}>{showPassword ? <EyeOff size={22} strokeWidth={1.5} color={colors.ink} accessible={false} /> : <Eye size={22} strokeWidth={1.5} color={colors.ink} accessible={false} />}</Pressable></View>{signUp ? <Text style={styles.supporting}>At least 6 characters.</Text> : null}</View>
+          <View style={styles.field}><Text style={styles.label} nativeID="auth-password-label">Password</Text><View style={styles.passwordRow}><NotebookTextInput ref={passwordInput} accessibilityLabel="Password" accessibilityLabelledBy="auth-password-label" style={[styles.input, styles.passwordInput, focused === "password" && styles.focused]} value={password} onChangeText={onPasswordChange} editable={!busy} disableFullscreenUI secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} autoComplete={signUp ? "new-password" : "current-password"} textContentType={signUp ? "newPassword" : "password"} selectionColor={colors.accent} returnKeyType="done" onSubmitEditing={onSubmit} onFocus={() => { setFocused("password"); revealFocus(); }} onBlur={() => setFocused(null)} /><Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => reveal(showPassword ? null : "password")} style={styles.visibility}>{showPassword ? <EyeOff size={22} strokeWidth={1.5} color={colors.ink} accessible={false} /> : <Eye size={22} strokeWidth={1.5} color={colors.ink} accessible={false} />}</Pressable></View>{signUp ? <Text style={styles.supporting}>At least 6 characters.</Text> : null}</View>
           {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
           {action(active === "email" ? signUp ? "Signing up..." : "Signing in..." : signUp ? "Sign up" : "Sign in", onSubmit, true)}
+          {!signUp && <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy }}
+            style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}
+            onPress={() => {
+              Keyboard.dismiss();
+              reveal(null);
+              onPasswordChange("");
+              setResetOpen(true);
+            }}>
+            <Text style={[styles.buttonText, { color: colors.accent }]}>Forgot password?</Text>
+          </Pressable>}
         </View>
         <View style={styles.divider}><View style={styles.rule} /><Text style={styles.supporting}>or</Text><View style={styles.rule} /></View>
         {action(active === "google" ? "Connecting..." : "Continue with Google", onGoogle)}
-        <View style={styles.footer}><Text style={[styles.supporting, styles.centered]}>{signUp ? "Already have an account?" : "Don't have an account?"}</Text>{action(signUp ? "Sign in" : "Sign up", onSwitch)}</View>
+        <View style={styles.footer}>
+          <Text style={[styles.supporting, styles.centered]}>{signUp ? "Already have an account?" : "New here?"}</Text>
+          {action(signUp ? "Sign in" : "Create an account", onSwitch)}
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
+    {resetOpen && <PasswordDialog mode="reset" email={email} onSent={onEmailChange} onClose={() => setResetOpen(false)} />}
   </View>;
 }
 

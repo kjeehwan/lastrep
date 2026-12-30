@@ -1,7 +1,18 @@
 export type AuthMode = "sign-in" | "sign-up";
 
+type AuthFields = { mode: AuthMode; email: string; password: string };
+
+export function switchAuthMode({ mode, email }: AuthFields): AuthFields {
+  return { mode: mode === "sign-up" ? "sign-in" : "sign-up", email, password: "" };
+}
+
+export function emailError(email: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? null : "Please enter a valid email address.";
+}
+
 export function validateAuthFields(mode: AuthMode, email: string, password: string): string | null {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Please enter a valid email address.";
+  const invalidEmail = emailError(email);
+  if (invalidEmail) return invalidEmail;
   if (!password) return "Please enter your password.";
   if (mode === "sign-up" && password.length < 6) return "Use a password with at least 6 characters.";
   return null;

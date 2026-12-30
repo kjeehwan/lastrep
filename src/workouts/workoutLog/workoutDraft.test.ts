@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { readWorkoutDraftRoutineId, serializeWorkoutDraft } from "./workoutDraft";
+import { readWorkoutDraftRoutineId, serializeWorkoutDraft, workoutSaveFailureMessage } from "./workoutDraft";
+
+describe("workoutSaveFailureMessage", () => {
+  it("explains how to retry when the local draft survived a connection failure", () => {
+    expect(workoutSaveFailureMessage({ code: "unavailable", message: "Connection failed." }, true))
+      .toBe("Your workout is still on this device. Reconnect and try again.");
+  });
+
+  it("avoids promising a draft before local persistence or after a successful save", () => {
+    expect(workoutSaveFailureMessage({ code: "unavailable" }, false))
+      .toBe("We couldn't save your workout. Please try again.");
+  });
+
+  it("keeps unrelated failures separate from offline recovery", () => {
+    expect(workoutSaveFailureMessage({ code: "permission-denied" }, true))
+      .toBe("We couldn't save your workout. Please try again.");
+  });
+});
 
 describe("serializeWorkoutDraft", () => {
   it("preserves the workout draft fields expected by hydration", () => {

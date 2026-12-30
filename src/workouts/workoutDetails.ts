@@ -15,7 +15,10 @@ export function detailsDraft(details: SavedWorkoutDetails): WorkoutDetailsDraft 
 
 export function parseWorkoutDetails(draft: WorkoutDetailsDraft, original: SavedWorkoutDetails, now = new Date()): SavedWorkoutDetails {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft.date);
-  const date = parts ? new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12) : new Date(NaN);
+  // Correct the calendar day without replacing the recorded local time with noon.
+  const date = new Date(original.date);
+  if (parts) date.setFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+  else date.setTime(NaN);
   if (!Number.isFinite(date.getTime()) || toDateKey(date) !== draft.date) throw new Error("Choose a valid workout date.");
   if (draft.date > toDateKey(now)) throw new Error("Choose today or an earlier date for a completed workout.");
   const initial = detailsDraft(original);

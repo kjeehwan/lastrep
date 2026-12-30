@@ -1,6 +1,14 @@
+import { isExpectedOfflineError } from "../../utils/networkErrors";
 import type { RestClock } from "./timerClock";
 import type { RecommendationUsage } from "./recommendationFeedback";
+import type { AppliedRecommendation } from "./workoutRecommendation";
 import type { ProgramLink } from "../programFlow";
+
+export function workoutSaveFailureMessage(error: unknown, draftAwaitingSave: boolean): string {
+  return draftAwaitingSave && isExpectedOfflineError(error)
+    ? "Your workout is still on this device. Reconnect and try again."
+    : "We couldn't save your workout. Please try again.";
+}
 
 export type WorkoutDraftSnapshot<TExercises, TUnits> = {
   exercises: TExercises;
@@ -15,12 +23,15 @@ export type WorkoutDraftSnapshot<TExercises, TUnits> = {
   workoutTimerStartedAtMs?: number | null;
   restTimerByExercise?: Record<string, RestClock>;
   recommendationUsage?: RecommendationUsage;
+  appliedRecommendation?: AppliedRecommendation | null;
   programLink?: ProgramLink | null;
   completedProgramWorkoutId?: string | null;
   deloadBackup?: {id:string;before:TExercises;after:TExercises}|null;
   workoutSlot?: string;
   workoutSaveId?: string | null;
   routineBuilderMode?: boolean;
+  routineEditId?: string | null;
+  returnToLibrary?: boolean;
   routineBuilderReturnSlot?: string | null;
   programRoutineAssignment?: { programId: string; day: number; returnSlot: string; routineId: string } | null;
 };

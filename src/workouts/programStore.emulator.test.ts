@@ -3,7 +3,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/
 import { doc, getDoc, getDocs, collection, setDoc, Timestamp } from "firebase/firestore";
 import { afterAll,beforeAll,beforeEach,describe,it,expect,vi } from "vitest";
 import { changeProgramSchedule, newProgramRun, programDayLink, type ProgramRecord } from "./programFlow";
-import { activateStoredProgram, deleteStoredProgram, reconcileStoredProgramCalendar, saveLinkedWorkout, saveProgram } from "./programStore";
+import { activateStoredProgram, deleteStoredProgram, migrateLegacyProgram, reconcileStoredProgramCalendar, saveLinkedWorkout, saveProgram } from "./programStore";
 const harness = vi.hoisted(() => ({db:null as any,auth:{currentUser:{uid:"alice"} as {uid:string}|null}}));
 vi.mock("../config/firebaseConfig",()=>({get db(){return harness.db;},auth:harness.auth}));
 const enabled = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
@@ -13,6 +13,38 @@ describe.skipIf(!enabled)("program persistence",()=>{
  beforeAll(async()=>{const [host,port]=process.env.FIRESTORE_EMULATOR_HOST!.split(":");environment=await initializeTestEnvironment({projectId:"demo-lastrep-program-tests",firestore:{host,port:Number(port),rules:readFileSync("firestore.rules","utf-8")}});});
  beforeEach(async()=>{await environment.clearFirestore();harness.db=environment.authenticatedContext("alice").firestore();harness.auth.currentUser={uid:"alice"};await setDoc(doc(harness.db,"users","alice"),{nickname:"Local test"});});
  afterAll(async()=>environment?.cleanup());
+ it("leaves creation to registration when a newly signed-in account has no profile", async()=>{
+  const uid="new-user";
+  harness.auth.currentUser={uid};
+  harness.db=environment.authenticatedContext(uid).firestore();
+  const ref=doc(harness.db,"users",uid);
+  await Promise.all([migrateLegacyProgram(uid),migrateLegacyProgram(uid)]);
+  expect((await getDoc(ref)).exists()).toBe(false);
+  const profile={nickname:"New",onboarding:{version:1,completed:false,step:"experience"}};
+  await setDoc(ref,profile);
+  await migrateLegacyProgram(uid);
+  expect((await getDoc(ref)).data()).toEqual({...profile,workoutProgramsMigrated:true,activeWorkoutProgramId:null});
+ });
+ it("still copies an existing legacy schedule once without changing onboarding", async()=>{
+  const ref=doc(harness.db,"users","alice");
+  const days=Array.from({length:7},(_,i)=>({dayNumber:i+1,type:"workout",title:"Chest",routineId:"routine"}));
+  await setDoc(ref,{nickname:"Existing",workoutProgram:{isActive:true,days}});
+  await migrateLegacyProgram("alice");
+  await migrateLegacyProgram("alice");
+  const profile=(await getDoc(ref)).data();
+  expect(profile).toMatchObject({nickname:"Existing",activeWorkoutProgramId:"legacy-program",workoutProgramsMigrated:true});
+  expect(profile).not.toHaveProperty("onboarding");
+  const programs=await getDocs(collection(ref,"workoutPrograms"));
+  expect(programs.size).toBe(1);
+  expect(programs.docs[0].data().days[0]).toMatchObject({routineId:"routine",type:"workout"});
+ });
+ it("leaves an already migrated profile and its active program alone", async()=>{
+  const ref=doc(harness.db,"users","alice");
+  const profile={nickname:"Existing",workoutProgramsMigrated:true,activeWorkoutProgramId:"p"};
+  await setDoc(ref,profile);
+  await migrateLegacyProgram("alice");
+  expect((await getDoc(ref)).data()).toEqual(profile);
+ });
  it("repairs stale program dates only from matching workout identities and is idempotent",async()=>{
   const p={...program,days:[program.days[0],{...program.days[0],routineId:"legs",title:"Legs"},program.days[1],program.days[0]]};
   await saveProgram("alice",p);

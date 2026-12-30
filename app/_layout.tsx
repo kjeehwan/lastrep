@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { onAuthStateChanged } from 'firebase/auth';
+import { bedtimeReminder } from '../src/sleep/bedtimeReminder';
 import { setRestAlertOwner } from '../src/workouts/workoutLog/restAlertsNative';
 import { useRestAlertNavigation } from '../src/workouts/workoutLog/useRestAlertNavigation';
 import { useEffect } from 'react';
@@ -66,7 +67,11 @@ function RootContent() {
   const colorScheme = useColorScheme();
   const pathname = usePathname();
   const pilot = useWorkoutPilot(auth);
-  const pilotRoute = pathname === "/home" || pathname === "/workout" || pathname.startsWith("/workout/");
+  // Keep the outgoing diary in its own theme throughout meal and search transitions.
+  const pilotRoute = pathname === "/onboarding/welcome" ||
+    pathname === "/home" || pathname === "/sleep" || pathname === "/profile" || pathname === "/settings" ||
+    pathname === "/nutrition" || pathname.startsWith("/nutrition/") ||
+    pathname === "/workout" || pathname.startsWith("/workout/");
   const overlayPalette = pilot && pilotRoute
     ? workoutPalette(colorScheme === "dark" ? notebookDark : notebookPaper, true)
     : undefined;
@@ -99,6 +104,12 @@ function RootContent() {
       />
     );
   }
+
+  useEffect(() => onAuthStateChanged(auth, user => {
+    void bedtimeReminder?.setOwner(user?.uid ?? "").catch(() => {
+      console.warn("Could not update the local bedtime reminder.");
+    });
+  }), []);
 
   useEffect(() => {
     if (__DEV__ || isDevBillingBuild()) {

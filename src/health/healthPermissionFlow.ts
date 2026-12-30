@@ -1,5 +1,5 @@
 import type { Permission } from "react-native-health-connect";
-import type { HealthSyncPreferences } from "./healthSyncConsent";
+import type { HealthSyncPreferences, HealthSyncType } from "./healthSyncConsent";
 
 export const healthReadPermissions: Permission[] = [
   { accessType: "read", recordType: "SleepSession" },
@@ -14,12 +14,23 @@ type PermissionClient = {
   requestPermission: (permissions: Permission[]) => Promise<unknown[]>;
 };
 
+function syncType({ recordType }: Permission): HealthSyncType {
+  if (recordType === "SleepSession") return "sleep";
+  if (recordType === "Steps") return "steps";
+  return "bodyComposition";
+}
+
 export function getEnabledHealthReadPermissions(preferences: HealthSyncPreferences): Permission[] {
-  return healthReadPermissions.filter(({ recordType }) => {
-    if (recordType === "SleepSession") return preferences.sleep;
-    if (recordType === "Steps") return preferences.steps;
-    return preferences.bodyComposition;
-  });
+  return healthReadPermissions.filter(permission => preferences[syncType(permission)]);
+}
+
+export function healthGrants(granted: unknown[], samsungBody = false): Record<HealthSyncType, boolean> {
+  const missing = new Set(missingPermissions(granted, healthReadPermissions).map(syncType));
+  return {
+    sleep: !missing.has("sleep"),
+    steps: !missing.has("steps"),
+    bodyComposition: samsungBody || !missing.has("bodyComposition"),
+  };
 }
 
 function missingPermissions(granted: unknown[], requested: Permission[]): Permission[] {

@@ -5,7 +5,7 @@ import { BottomTabBar } from "expo-router/js-tabs";
 import { TabOfflineBanner } from "../../components/OfflineBanner";
 import { onAuthStateChanged } from "firebase/auth";
 import React, { useEffect, useRef } from "react";
-import { Text, TouchableOpacity, useWindowDimensions, type TouchableOpacityProps } from "react-native";
+import { AppState, Platform, Text, TouchableOpacity, useWindowDimensions, type TouchableOpacityProps } from "react-native";
 import { useColorScheme } from "../../hooks/use-color-scheme";
 import { notebookDark, notebookPaper, notebookFonts } from "../../src/ui/notebook/tokens";
 import { NotebookTabIcon } from "../../src/ui/notebook/NotebookTabIcon";
@@ -13,15 +13,17 @@ import { useOverlayPalette } from "../../src/ui/notebook/Notebook";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { auth } from "../../src/config/firebaseConfig";
 import { useOfflineStatus } from "../../src/hooks/useOfflineStatus";
-import { getProfileLeaveGuard } from "../../src/profile/leaveGuard";
+import { getProfileLeaveGuard, leaveProfileForTab, type ProfileTab } from "../../src/profile/leaveGuard";
+import { autoSyncBodyComposition } from "../../src/bodyComposition/bodyComposition";
+import { createBodySyncSession } from "../../src/bodyComposition/bodySyncSession";
 import { autoSyncSleepFromHealthConnectIfEligible } from "../../src/sleep/sleep";
 import { showAppDialog } from "../../src/ui/appDialog";
 import { scheduleAfterInteractions } from "../../src/utils/scheduleAfterInteractions";
 
 export const unstable_settings = { anchor: "home" };
 
-function createProfileTabLeaveListener(targetName: string) {
-  return ({ navigation }: { navigation: { getState: () => { index: number; routes: { name: string }[] }; navigate: (name: string) => void } }) => ({
+function createProfileTabLeaveListener(targetName: ProfileTab) {
+  return ({ navigation }: { navigation: { getState: () => { index: number; routes: { name: string }[] } } }) => ({
     tabPress: (event: { preventDefault: () => void }) => {
       const state = navigation.getState();
       const activeRoute = state.routes[state.index];
@@ -35,28 +37,20 @@ function createProfileTabLeaveListener(targetName: string) {
       event.preventDefault();
       showAppDialog({
         title: "Unsaved changes",
-        message: "You have unsaved changes. Save before leaving?",
+        message: "Save your Profile changes before leaving?",
         buttonLayout: "vertical",
         buttons: [
           {
             text: "Save and leave",
+            variant: "primary",
             role: "default",
-            onPress: () => {
-              void (async () => {
-                const ok = await (guard.save?.() ?? Promise.resolve(false));
-                if (ok) {
-                  navigation.navigate(targetName);
-                }
-              })();
-            },
+            onPress: () => void leaveProfileForTab(guard, targetName, "save"),
           },
           {
             text: "Discard and leave",
+            variant: "secondary",
             role: "destructive",
-            onPress: () => {
-              guard.discard?.();
-              navigation.navigate(targetName);
-            },
+            onPress: () => void leaveProfileForTab(guard, targetName, "discard"),
           },
           { text: "Keep editing", role: "cancel" },
         ],
@@ -74,7 +68,29 @@ export default function TabsLayout() {
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 12) + (notebook ? 8 : 0);
-  const { isOffline } = useOfflineStatus();
+  const { isOffline, ready } = useOfflineStatus();
+
+  useEffect(() => {
+    if (Platform.OS !== "android" || !ready || isOffline) return;
+    let session: ReturnType<typeof createBodySyncSession> | undefined;
+    const unsubscribe = onAuthStateChanged(auth, user => {
+      session?.close();
+      session = undefined;
+      if (!user) return;
+      session = createBodySyncSession(user.uid, () => auth.currentUser?.uid === user.uid, autoSyncBodyComposition);
+      if (AppState.currentState === "active" || AppState.currentState == null) session.activate();
+    });
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") session?.activate();
+      else session?.cancelPending();
+    });
+    return () => {
+      session?.close();
+      subscription.remove();
+      unsubscribe();
+    };
+  }, [ready, isOffline]);
+
   const inFlightRef = useRef(false);
   const syncTaskRef = useRef<{ cancel: () => void } | null>(null);
 

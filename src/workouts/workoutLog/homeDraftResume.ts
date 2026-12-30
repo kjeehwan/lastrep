@@ -1,9 +1,9 @@
-import { parseWorkoutDraftPlan } from "../../services/decision/todayPlanContext";
+import { parseDraftSummary } from "../../services/decision/todayPlanContext";
 import { normalizeProgramLink } from "../programFlow";
 import { programDraftSlot, type DraftSlots } from "./workoutDraftSlots";
 
 export function homeWorkoutDraft(raw: string | null) {
-  const plan = parseWorkoutDraftPlan(raw);
+  const plan = parseDraftSummary(raw);
   if (!plan || !raw) return null;
   // The parser above has already validated the JSON. Keep navigation details
   // separate from the summary used for training guidance.
@@ -15,15 +15,28 @@ export function homeWorkoutDraft(raw: string | null) {
   return { plan, slot };
 }
 
+// Prefer the open workout, then the most recently saved eligible slot.
+export function chooseHomeDraft(workouts: DraftSlots, activeSlot: string | null) {
+  const candidates = Object.entries(workouts).sort(([a, left], [b, right]) =>
+    Number(b === activeSlot) - Number(a === activeSlot) ||
+    Number(right.draftSavedAt ?? 0) - Number(left.draftSavedAt ?? 0));
+  for (const [slot, draft] of candidates) {
+    const summary = homeWorkoutDraft(JSON.stringify(draft));
+    if (summary) return { plan: summary.plan, slot };
+  }
+  return null;
+}
+
 export type HomeDraftRead = {
   uid: string;
   draft: ReturnType<typeof homeWorkoutDraft> | "unavailable";
 };
 
-export function homeWorkoutCard(read: HomeDraftRead | null, uid: string | null, firstTime: boolean) {
+export function homeWorkoutCard(read: HomeDraftRead | null, uid: string | null, firstTime: boolean | null) {
   if (!read || read.uid !== uid) return { kind: "loading" } as const;
   if (read.draft === "unavailable") return { kind: "unavailable" } as const;
   if (read.draft) return { kind: "continue", draft: { uid: read.uid, ...read.draft } } as const;
+  if (firstTime === null) return { kind: "loading" } as const;
   return { kind: firstTime ? "onboarding" : "start" } as const;
 }
 

@@ -1,18 +1,21 @@
+import { displayIdentity } from "../../../src/sharing/displayIdentity";
+import { useSharing } from "../../../src/sharing/SharingProvider";
 import { SharingSettingsSection } from "../../../src/sharing/SharingSettingsSection";
 import { RestNotificationsSection } from "../../../src/settings/RestNotificationsSection";
 import { FlaskConical, UserRound, Mail, FileText, CreditCard, Crown, RotateCcw, LogOut, Trash2, Palette, Sun, Moon, Monitor, Check, X, CalendarDays, TimerReset, Bug, ShieldCheck } from "lucide-react-native";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { doc, onSnapshot } from "firebase/firestore";
-import { NotebookProvider, useNotebook } from "../../../src/ui/notebook/Notebook";
+import { NotebookProvider, useNotebook, useOverlayPalette } from "../../../src/ui/notebook/Notebook";
 import { NotebookModal } from "../../../src/ui/notebook/NotebookModal";
 import { AdaptiveModalCard } from "../../../src/ui/AdaptiveModalCard";
 import { PopupBackdrop } from "../../../src/ui/PopupBackdrop";
 import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
 import { useNotebookStatusBar } from "../../../src/ui/notebook/useNotebookStatusBar";
-import { notebookFonts } from "../../../src/ui/notebook/tokens";
-import { SettingsSection, SettingsRow, SettingsText, SettingsVersionIcon } from "../../../src/settings/SettingsNotebookControls";
+import { notebookFonts, notebookHeadingFont } from "../../../src/ui/notebook/tokens";
+import { SettingsGroup, SettingsSection, SettingsRow, SettingsText, SettingsVersionIcon } from "../../../src/settings/SettingsNotebookControls";
 import { formatInstalledVersion, settingsAccessLabel } from "../../../src/settings/settingsPresentation";
 import { useOfflineStatus } from "../../../src/hooks/useOfflineStatus";
+import { PasswordSettings } from "../../../src/settings/PasswordSettings";
 import { isExpectedOfflineError } from "../../../src/utils/networkErrors";
 import { Href, Redirect, useFocusEffect, useNavigation, useRouter } from "expo-router";
 import type { NavigationProp } from "@react-navigation/native";
@@ -28,6 +31,9 @@ import { auth, db } from "../../../src/config/firebaseConfig";
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from "../../../src/config/legalConfig";
 import { useEntitlement } from "../../../src/hooks/useEntitlement";
 import { showAppDialog } from "../../../src/ui/appDialog";
+import { ProfilePhoto } from "../../../src/profile/ProfilePhoto";
+import { AccountNameWithAccess, type AccessLabel } from "../../../src/profile/AccountNameWithAccess";
+import { profilePhotoReference } from "../../../src/profile/profilePhotoReference";
 import { clearProfilePhotoCache } from "../../../src/profile/profilePhotos";
 import { clearDailySteps } from "../../../src/health/dailySteps";
 import { clearHealthSyncConsent } from "../../../src/health/healthSyncConsent";
@@ -40,18 +46,35 @@ import termsOfUse from "../../../src/settings/termsOfUse.json";
 const FUNCTIONS_REGION = "asia-northeast3";
 
 export default function SettingsIndex() {
-  return <NotebookProvider><SettingsContent /></NotebookProvider>;
+  return <NotebookProvider palette={useOverlayPalette()}><SettingsContent /></NotebookProvider>;
 }
+function SettingsIdentity({ uid, photo, name, plan, email }: {
+  uid: string | null; photo: string; name: string; plan: AccessLabel; email: string | null;
+}) {
+  const { colors } = useNotebook();
+  return <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+    <ProfilePhoto key={uid} uid={uid} reference={photo} initial={uid ? name.replace(/^@/, "").charAt(0).toUpperCase() : "L"}
+      fallbackBackgroundColor={colors.accentSoft} fallbackTextColor={colors.accent}
+      fallbackFontFamily={notebookFonts.semibold} contentFit="cover"
+      style={{ width: 48, height: 48, borderRadius: 24 }} />
+    <View style={{ flex: 1, gap: 3 }}>
+      <AccountNameWithAccess name={name} plan={plan} fontSize={20} />
+      {email ? <Text textBreakStrategy="balanced" style={{ color: colors.muted, fontFamily: notebookFonts.body, fontSize: 15 }}>{email}</Text> : null}
+    </View>
+  </View>;
+}
+
 function SettingsContent() {
   useNotebookStatusBar();
   const { colors } = useNotebook();
+  const pilot = !!colors.pilot;
   const appearance = useAppTheme();
   const [showAppearance, setShowAppearance] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
   const { isOffline, ready: networkReady } = useOfflineStatus();
   const nativeMetadata = requireOptionalNativeModule<{ nativeApplicationVersion?: string; nativeBuildVersion?: string }>("ExpoApplication");
   const installedVersion = formatInstalledVersion(nativeMetadata?.nativeApplicationVersion, nativeMetadata?.nativeBuildVersion);
-  const [account, setAccount] = useState<{ uid: string; nickname: string } | null>(null);
+  const [account, setAccount] = useState<{ uid: string; nickname: string; photo: string } | null>(null);
   const [accountLoadFailed, setAccountLoadFailed] = useState(false);
   const [sessionFeedback, setSessionFeedback] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
@@ -93,7 +116,7 @@ function SettingsContent() {
     return onSnapshot(doc(db, "users", uid), (snapshot) => {
       const data = snapshot.data();
       if (!data) { setAccountLoadFailed(true); return; }
-      setAccount({ uid, nickname: typeof data.nickname === "string" && data.nickname.trim() ? data.nickname.trim() : "Your account" });
+      setAccount({ uid, photo: profilePhotoReference(data), nickname: typeof data.nickname === "string" && data.nickname.trim() ? data.nickname.trim() : "Your account" });
       setAccountLoadFailed(false);
     }, (error) => {
       setAccountLoadFailed(true);
@@ -102,7 +125,11 @@ function SettingsContent() {
   }, [uid]);
 
   const accountLoaded = account?.uid === uid && !!uid;
-  const nickname = accountLoaded ? account!.nickname : accountLoadFailed ? "Profile not loaded" : "Loading account...";
+  const sharing = useSharing();
+  const accountName = accountLoaded ? displayIdentity({
+    username: sharing.uid === uid ? sharing.settings.username : "",
+    nickname: account!.nickname,
+  }, "Your account") : accountLoadFailed ? "Profile not loaded" : "Loading account...";
   const accessLabel = settingsAccessLabel(accountLoaded, entitlement.state);
   const busy = deletingAccount || signingOut;
   const accountDisabled = busy || !uid || !networkReady || isOffline;
@@ -266,32 +293,36 @@ function SettingsContent() {
   if (redirectTo) return <Redirect href={redirectTo} />;
 
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={["top", "left", "right"]}>
-    <NotebookHeader title="Settings" onBack={handleGoBack} />
-    <ScrollView pointerEvents={busy ? "none" : "auto"} contentContainerStyle={{ width: "100%", maxWidth: 800, alignSelf: "center", padding: 20, paddingBottom: 56, gap: 24 }}>
+    <NotebookHeader compact={pilot} title="Settings" onBack={handleGoBack} />
+    <ScrollView pointerEvents={busy ? "none" : "auto"} contentContainerStyle={{ width: "100%", maxWidth: 800, alignSelf: "center", padding: 20, paddingBottom: 56, gap: pilot ? 18 : 24 }}>
       {isOffline ? <SettingsText live>Offline. Store and account operations need a connection. Saved details remain visible.</SettingsText> : null}
-      <SettingsSection first title="Account">
-        <SettingsRow strong icon={<UserRound size={20} strokeWidth={1.5} color={colors.ink} />} label={nickname}>
+      {pilot ? <>
+        <SettingsIdentity uid={accountLoaded ? uid : null} photo={accountLoaded ? account.photo : ""}
+          name={accountName} plan={accessLabel} email={email} />
+        {!accountLoaded && accountLoadFailed ? <SettingsText live>Saved profile details are unavailable. They will update when the connection returns.</SettingsText> : null}
+      </> : <SettingsSection first title="Account">
+        <SettingsRow strong icon={<UserRound size={20} strokeWidth={1.5} color={colors.ink} />} label={accountName}>
           <View style={{ alignSelf: "flex-start", borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4 }}><Text style={{ fontFamily: notebookFonts.semibold, fontSize: 13, color: colors.ink }}>{accessLabel}</Text></View>
           {email ? <SettingsText>{email}</SettingsText> : null}
           {!accountLoaded && accountLoadFailed ? <SettingsText live>Saved profile details are unavailable. They will update when the connection returns.</SettingsText> : null}
         </SettingsRow>
-      </SettingsSection>
-      <SettingsSection title="Appearance">
+      </SettingsSection>}
+      <SettingsGroup featured title="Preferences">
         <SettingsRow icon={<Palette size={20} strokeWidth={1.5} color={colors.ink} />} label="Appearance" value={appearance.preference[0].toUpperCase() + appearance.preference.slice(1)} disabled={appearance.saving || busy} onPress={() => setShowAppearance(true)} />
         {!showAppearance && appearance.feedback ? <SettingsText live>{appearance.feedback}</SettingsText> : null}
-      </SettingsSection>
+        <RestNotificationsSection key={uid} uid={uid} />
+      </SettingsGroup>
       <SharingSettingsSection />
-      <RestNotificationsSection key={uid} uid={uid} />
-      <SettingsSection title="Support">
+      <SettingsGroup title="Support">
         <SettingsRow icon={<FileText size={20} strokeWidth={1.5} color={colors.ink} />} label="App guide" onPress={() => router.push({ pathname: "/onboarding/welcome", params: { replay: "1" } })} />
         <SettingsRow icon={<Mail size={20} strokeWidth={1.5} color={colors.ink} />} label="Report a problem" onPress={() => void contactSupport()} />
         <SettingsRow icon={<SettingsVersionIcon />} label="App version" value={installedVersion} />
-      </SettingsSection>
-      <SettingsSection title="Legal">
+      </SettingsGroup>
+      <SettingsGroup title="Legal">
         <SettingsRow icon={<FileText size={20} strokeWidth={1.5} color={colors.ink} />} label="Privacy policy" onPress={() => void openPrivacyPolicy()} />
         <SettingsRow icon={<FileText size={20} strokeWidth={1.5} color={colors.ink} />} label={termsOfUse.title} onPress={() => setShowTerms(true)} />
-      </SettingsSection>
-      {!NEW_PURCHASES_ENABLED ? <SettingsSection title="Beta access">
+      </SettingsGroup>
+      {!NEW_PURCHASES_ENABLED ? <SettingsGroup title="Beta access">
         <SettingsRow icon={<FlaskConical size={20} strokeWidth={1.5} color={colors.ink} />} label={BETA_ACCESS_TITLE}>
           <SettingsText>{BETA_ACCESS_DESCRIPTION}</SettingsText>
           <SettingsText>{BETA_PRICING_DESCRIPTION}</SettingsText>
@@ -304,7 +335,7 @@ function SettingsContent() {
           <SettingsRow icon={<RotateCcw size={20} strokeWidth={1.5} color={colors.ink} />} label={restoring ? "Checking purchases..." : "Restore purchases"} disabled={accountDisabled || restoring} onPress={() => void handleRestorePurchases()} />
           {restoreFeedback ? <SettingsText live>{restoreFeedback}</SettingsText> : null}
         </> : null}
-      </SettingsSection> : <SettingsSection title="Subscription">
+      </SettingsGroup> : <SettingsGroup title="Subscription">
         {entitlement.state === "loading" || !accountLoaded ? <SettingsRow icon={<CreditCard size={20} strokeWidth={1.5} color={colors.ink} />} label="Subscription status"><SettingsText>Checking subscription status...</SettingsText></SettingsRow> : devBillingBuild ? <SettingsRow icon={<CreditCard size={20} strokeWidth={1.5} color={colors.ink} />} label="Billing unavailable">
           <SettingsText>Use the Play-installed app to test subscriptions.</SettingsText>
           {entitlement.state === "active" ? <SettingsText>Premium access does not necessarily mean you have a paid Google Play subscription.</SettingsText> : null}
@@ -321,31 +352,31 @@ function SettingsContent() {
           <SettingsRow icon={<RotateCcw size={20} strokeWidth={1.5} color={colors.ink} />} label={restoring ? "Checking purchases..." : "Restore purchases"} disabled={accountDisabled || restoring} onPress={() => void handleRestorePurchases()} />
         </>}
         {restoreFeedback ? <SettingsText live>{restoreFeedback}</SettingsText> : null}
-      </SettingsSection>}
-      <SettingsSection title="Session">
+      </SettingsGroup>}
+      <SettingsGroup title="Account actions">
+        {uid && auth.currentUser?.uid === uid && <PasswordSettings key={uid} owner={auth.currentUser} disabled={busy || restoring} />}
         <SettingsRow icon={<LogOut size={20} strokeWidth={1.5} color={colors.ink} />} label={signingOut ? "Signing out..." : "Sign out"} disabled={accountDisabled || restoring} onPress={handleSignOut} />
         {sessionFeedback ? <SettingsText live>{sessionFeedback}</SettingsText> : null}
-      </SettingsSection>
-      <SettingsSection title="Delete account">
+        <View style={{ height: 1, backgroundColor: colors.rule, marginVertical: 8 }} />
         <SettingsRow icon={<Trash2 size={20} strokeWidth={1.5} color={colors.danger} />} label={deletingAccount ? "Deleting account..." : "Delete account"} destructive disabled={accountDisabled || restoring} onPress={handleDeleteAccount}>
           <SettingsText>Permanently deletes your account and associated Lastrep data.</SettingsText>
         </SettingsRow>
         {deleteFeedback ? <SettingsText live>{deleteFeedback}</SettingsText> : null}
-      </SettingsSection>
-      {__DEV__ ? <SettingsSection title="Development tools">
+      </SettingsGroup>
+      {__DEV__ ? <SettingsGroup title="Development tools">
         <SettingsRow icon={<ShieldCheck size={20} strokeWidth={1.5} color={colors.ink} />} label="Access" value={accessLabel} />
         <SettingsRow icon={<Crown size={20} strokeWidth={1.5} color={colors.ink} />} label="Set Premium" disabled={accountDisabled} onPress={() => void setDevEntitlement(true)} />
         <SettingsRow icon={<UserRound size={20} strokeWidth={1.5} color={colors.ink} />} label="Set Free" disabled={accountDisabled} onPress={() => void setDevEntitlement(false)} />
         <SettingsRow icon={<CalendarDays size={20} strokeWidth={1.5} color={colors.ink} />} label="Reset daily limit" disabled={accountDisabled} onPress={() => void resetDailyLimit()} />
         <SettingsRow icon={<TimerReset size={20} strokeWidth={1.5} color={colors.ink} />} label="Reset cooldown" disabled={accountDisabled} onPress={() => void resetCooldown()} />
         <SettingsRow icon={<Bug size={20} strokeWidth={1.5} color={colors.ink} />} label="RevenueCat debug" disabled={busy} onPress={() => router.push("/settings/revenuecat-dev" as Href)} />
-      </SettingsSection> : null}
+      </SettingsGroup> : null}
     </ScrollView>
-    <NotebookModal visible={showTerms} transparent animationType="fade" onRequestClose={() => setShowTerms(false)}>
-      <PopupBackdrop onClose={() => setShowTerms(false)} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: colors.overlay }}>
+    <NotebookModal visible={showTerms} transparent dimBackground animationType="fade" onRequestClose={() => setShowTerms(false)}>
+      <PopupBackdrop onClose={() => setShowTerms(false)} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
         <AdaptiveModalCard contentSized style={{ width: "100%", maxWidth: 560, padding: 20, backgroundColor: colors.surface, borderRadius: 16 }} contentContainerStyle={{ gap: 16 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Text accessibilityRole="header" style={{ flex: 1, color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 24 }}>{termsOfUse.title}</Text>
+            <Text accessibilityRole="header" style={{ flex: 1, color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: pilot ? 21 : 24 }}>{termsOfUse.title}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close terms of use" onPress={() => setShowTerms(false)} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><X size={20} strokeWidth={1.5} color={colors.muted} /></Pressable>
           </View>
           <SettingsText>Updated {termsOfUse.updated}</SettingsText>
@@ -357,11 +388,11 @@ function SettingsContent() {
         </AdaptiveModalCard>
       </PopupBackdrop>
     </NotebookModal>
-    <NotebookModal visible={showAppearance} transparent animationType="fade" onRequestClose={() => setShowAppearance(false)}>
-      <PopupBackdrop onClose={() => setShowAppearance(false)} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: colors.overlay }}>
+    <NotebookModal visible={showAppearance} transparent dimBackground animationType="fade" onRequestClose={() => setShowAppearance(false)}>
+      <PopupBackdrop onClose={() => setShowAppearance(false)} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center" }}>
         <AdaptiveModalCard contentSized style={{ width: "100%", maxWidth: 560, padding: 20, gap: 16, backgroundColor: colors.surface, borderRadius: 16 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Text accessibilityRole="header" style={{ flex: 1, color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 24 }}>Appearance</Text>
+            <Text accessibilityRole="header" style={{ flex: 1, color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: pilot ? 21 : 24 }}>Appearance</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close appearance" onPress={() => setShowAppearance(false)} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><X size={20} strokeWidth={1.5} color={colors.muted} /></Pressable>
           </View>
           <View accessibilityRole="radiogroup" accessibilityLabel="Appearance">

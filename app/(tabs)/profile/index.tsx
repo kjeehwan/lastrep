@@ -1,14 +1,18 @@
+import { displayIdentity } from "../../../src/sharing/displayIdentity";
+import { ProfileOverview, type ProfileDetail } from "../../../src/profile/ProfileOverview";
 import { AppGuideNavigation, AppGuideTip } from "../../../src/onboarding/live/AppGuide";
 import { resolveDistanceUnit, type DistanceUnit } from "../../../src/workouts/workoutLog/exercisePresentation";
 import { useSharing } from "../../../src/sharing/SharingProvider";
 import { useDailySteps } from "../../../src/health/useDailySteps";
-import { hasStepsPermission } from "../../../src/health/dailySteps";
-import { NotebookProvider, useNotebook } from "../../../src/ui/notebook/Notebook";
+import { readHealthAccess, type HealthAccess } from "../../../src/health/healthAccess";
+import { applicationName } from "expo-application";
+import { supportsSilentSamsungReads } from "../../../src/bodyComposition/samsungHealth";
+import { NotebookProvider, useNotebook, useOverlayPalette } from "../../../src/ui/notebook/Notebook";
 import { NotebookInfoButton } from "../../../src/ui/notebook/NotebookInfoButton";
 import { NotebookHeader } from "../../../src/ui/notebook/NotebookHeader";
 import { useNotebookStatusBar } from "../../../src/ui/notebook/useNotebookStatusBar";
 import { notebookFonts, type NotebookColors } from "../../../src/ui/notebook/tokens";
-import { cancelProfileSection, profileMeasurementChanged, validateProfileEditor, type ProfileEditor } from "../../../src/profile/profileNotebookDraft";
+import { cancelProfileSection, profileMeasurementChanged, profileMetricError, validateProfileEditor, type ProfileEditor } from "../../../src/profile/profileNotebookDraft";
 import { feetAndInchesFromCm, tdeeHeightCmFromFeetAndInches, tdeeHeightRangeLabel } from "../../../src/profile/tdeeHeight";
 import { ProfileText, ProfileAction, ProfileSection, ProfileRow, ProfileField, ProfileChoices, ProfileSheet } from "../../../src/profile/ProfileNotebookControls";
 import { useEntitlement } from "../../../src/hooks/useEntitlement";
@@ -21,7 +25,7 @@ import { cloudPhotoPath, profilePhotoReference, snapshotWithPhoto } from "../../
 import { stageProfilePhoto, saveProfilePhotoOnly, commitProfilePhoto, discardProfilePhotoUpload } from "../../../src/profile/profilePhotos";
 import { profileSaveSections } from "../../../src/profile/profileSaveSections";
 import * as ImagePicker from "expo-image-picker";
-import { Href, Redirect, useFocusEffect, useLocalSearchParams, useIsFocused, usePreventRemove, useRouter } from "expo-router";
+import { Href, Redirect, useFocusEffect, useLocalSearchParams, useIsFocused, usePreventRemove, useNavigation, useRouter } from "expo-router";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, Timestamp, updateDoc } from "firebase/firestore";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -55,14 +59,11 @@ import {
 } from "../../../src/health/healthSyncConsent";
 import { showAppAlert, showAppDialog } from "../../../src/ui/appDialog";
 import { getEnabledHealthReadPermissions, manageHealthReadPermissions } from "../../../src/health/healthPermissionFlow";
-import { HEALTH_APP_CONNECTION_HELP, HEALTH_SYNC_HELP } from "../../../src/health/healthSyncHelp";
+import { HEALTH_APP_CONNECTION_HELP, healthSetupMessage, healthSyncHelp, missingHealthDataHelp } from "../../../src/health/healthSyncHelp";
 import {
-  autoSyncBodyCompositionFromHealthConnectIfEligible,
-  autoSyncBodyCompositionFromSamsungHealthIfEligible,
+  bodyCompositionProfileFromData,
   getBodyCompositionProfile,
   getEffectiveBodyCompositionSnapshot,
-  hasHealthBodyCompositionPermission,
-  hasSamsungHealthBodyCompositionPermission,
   requestSamsungHealthBodyCompositionPermission,
   saveManualBodyCompositionEntry,
   syncBodyCompositionFromHealthConnect,
@@ -81,12 +82,9 @@ import {
 import { clearProfileLeaveGuard, setProfileLeaveGuard } from "../../../src/profile/leaveGuard";
 import type { DietPhase, TrainingPhase } from "../../../src/types/decision";
 import {
-  getHealthConnectAvailability,
   getSleepProfile,
-  hasHealthSleepPermission,
   openHealthConnectAppPermissionsScreen,
   syncSleepFromHealthConnect,
-  type HealthConnectAvailability,
 } from "../../../src/sleep/sleep";
 import { getUserData } from "../../../src/userData";
 import { scheduleAfterInteractions } from "../../../src/utils/scheduleAfterInteractions";
@@ -190,20 +188,23 @@ const formatBodyCompositionSource = (
 };
 
 // Phase 2A: keep only nickname + goal for prompts; remove body metrics
-export default function ProfileIndex() { return <NotebookProvider><ProfileContent /></NotebookProvider>; }
+export default function ProfileIndex() { return <NotebookProvider palette={useOverlayPalette()}><ProfileContent /></NotebookProvider>; }
 function ProfileContent() {
   useNotebookStatusBar();
   const { colors } = useNotebook();
+  const pilot = !!colors.pilot;
+  const [detail, setDetail] = useState<ProfileDetail | null>(null);
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [editor, setEditor] = useState<{ section: ProfileEditor; before: string; focus?: string } | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [help, setHelp] = useState<{ title: string; message: string; showSyncTimestamps?: boolean } | null>(null);
   const [historyVisible, setHistoryVisible] = useState(false);
   const router = useRouter();
+  const navigation = useNavigation<{ isFocused(): boolean; navigate(name: string): void }>();
   const focused = useIsFocused();
 
   const { fontScale } = useWindowDimensions();
-  const params = useLocalSearchParams<{ from?: string; openHealth?: string; openTraining?: string; guideHealth?: string; guideProfile?: string }>();
+  const params = useLocalSearchParams<{ from?: string; openHealth?: string; openTraining?: string; openNutrition?: string; guideHealth?: string; guideProfile?: string }>();
   const returnTo = typeof params.from === "string" && params.from.startsWith("/") ? params.from : null;
   const { isOffline, ready: networkReady } = useOfflineStatus();
   const loadedProfileUidRef = useRef<string | null>(null);
@@ -235,16 +236,15 @@ function ProfileContent() {
   const [healthFeedback, setHealthFeedback] = useState<string | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
   const [reviewHealthAccessInSettings, setReviewHealthAccessInSettings] = useState(false);
-  const [healthAvailability, setHealthAvailability] = useState<HealthConnectAvailability>("unsupported");
-  const [healthPermissionState, setHealthPermissionState] = useState<
-    "granted" | "denied" | "revoked" | "unavailable" | "unsupported" | "unknown"
-  >("unknown");
-  const [bodyHealthPermissionGranted, setBodyHealthPermissionGranted] = useState(false);
-  const [healthConnectBodyPermissionGranted, setHealthConnectBodyPermissionGranted] = useState(false);
+  const [deviceHealth, setDeviceHealth] = useState<HealthAccess | "failed" | null>(null);
+  const healthCheckGeneration = useRef(0);
+  const healthSnapshot = deviceHealth === "failed" ? null : deviceHealth;
+  const healthAvailability = healthSnapshot?.availability ?? (Platform.OS === "android" ? "unavailable" : "unsupported");
   const { refresh: refreshSteps } = useDailySteps(uid);
-  const [stepsPermissionGranted, setStepsPermissionGranted] = useState(false);
   const healthAccountUidRef = useRef<string | null>(null);
   const [healthAccess, setHealthAccess] = useState<{ uid: string; preferences: HealthSyncPreferences | null } | null>(null);
+  const [healthLoadFailed, setHealthLoadFailed] = useState(false);
+  const [healthLoadAttempt, setHealthLoadAttempt] = useState(0);
   const healthConsentLoaded = healthAccess !== null && healthAccess.uid === uid;
   const healthPreferences = healthConsentLoaded ? healthAccess.preferences : null;
   const [pendingHealthType, setPendingHealthType] = useState<HealthSyncType | null>(null);
@@ -276,6 +276,7 @@ function ProfileContent() {
   }, [healthFeedback, revealHealthFeedback]);
   const healthSyncYRef = useRef(0);
   const [healthSectionY, setHealthSectionY] = useState<number | null>(null);
+  const [nutritionSectionY, setNutritionSectionY] = useState<number | null>(null);
   const [trainingSectionY, setTrainingSectionY] = useState<number | null>(null);
   const openedTrainingFromRouteRef = useRef<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
@@ -300,6 +301,7 @@ function ProfileContent() {
   const [tdeeSex, setTdeeSex] = useState<TdeeSex>("male");
   const [tdeeActivity, setTdeeActivity] = useState<TdeeActivity>("moderate");
   const [appliedTdeeEstimate, setAppliedTdeeEstimate] = useState<number | null>(null);
+  const [latestImport, setLatestImport] = useState<{ uid: string; profile: BodyCompositionProfile } | null>(null);
   const [bodyCompositionProfile, setBodyCompositionProfile] = useState<BodyCompositionProfile | null>(null);
   const [bodyCompositionEffective, setBodyCompositionEffective] = useState<BodyCompositionMetricSnapshot>(
     getEffectiveBodyCompositionSnapshot({
@@ -404,7 +406,11 @@ function ProfileContent() {
     if (!uid) return;
     return onSnapshot(doc(db, 'users', uid), { includeMetadataChanges: true }, (snap) => {
       const data = snap.data();
-      if (!data) return;
+      if (!data || auth.currentUser?.uid !== uid) return;
+      if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites && data.bodyCompositionProfile?.importFingerprint) {
+        const profile = bodyCompositionProfileFromData(data.bodyCompositionProfile);
+        setLatestImport({ uid, profile });
+      }
       if (shouldRetryProfileLoad(loadedProfileUidRef.current, uid, initialSnapshotRef.current != null, snap.metadata.fromCache)) {
         setProfileLoadAttempt((attempt) => attempt + 1);
       }
@@ -474,7 +480,7 @@ function ProfileContent() {
     const heightCm = Number(tdeeHeightCm.trim());
     if (
       typeof tdeeWeightKg !== "number" ||
-      !Number.isFinite(tdeeWeightKg) ||
+      !Number.isFinite(tdeeWeightKg) || tdeeWeightKg <= 0 || tdeeWeightKg > 500 ||
       !Number.isFinite(age) ||
       !Number.isFinite(heightCm) ||
       age < 13 || age > 100 || heightCm < 100 || heightCm > 250
@@ -508,6 +514,27 @@ function ProfileContent() {
     },
     []
   );
+
+  // Keep the latest committed import even when it arrives during initial load
+  // or editing. Rebase just the measurement fields once the draft is clean.
+  useEffect(() => {
+    if (!latestImport || latestImport.uid !== uid || auth.currentUser?.uid !== uid ||
+        !initialSnapshot || hasUnsavedChanges || editor || savingProfile || loading ||
+        profileLoadFailed || latestImport.profile.importFingerprint === bodyCompositionProfile?.importFingerprint) return;
+    const effective = getEffectiveBodyCompositionSnapshot(latestImport.profile);
+    const baseline = JSON.parse(initialSnapshot) as ProfileSnapshot;
+    baseline.bodyWeight = formatWeightForUnit(effective.weightKg, weightUnit);
+    baseline.bodyFatPercent = formatPercent(effective.bodyFatPercent);
+    baseline.muscleMass = formatWeightForUnit(effective.skeletalMuscleMassKg, weightUnit);
+    baseline.leanMass = formatWeightForUnit(effective.leanBodyMassKg, weightUnit);
+    return scheduleAfterInteractions(() => {
+      if (auth.currentUser?.uid !== uid || savingProfileRef.current ||
+          latestSnapshotRef.current !== initialSnapshot || initialSnapshotRef.current !== initialSnapshot) return;
+      applyBodyCompositionState(latestImport.profile, weightUnit);
+      setInitialSnapshot(JSON.stringify(baseline));
+    }).cancel;
+  }, [latestImport, uid, initialSnapshot, hasUnsavedChanges, editor, savingProfile, loading,
+    profileLoadFailed, bodyCompositionProfile, applyBodyCompositionState, weightUnit]);
 
   const restoreFromSnapshot = useCallback((snapshotText: string) => {
     try {
@@ -550,44 +577,23 @@ function ProfileContent() {
 
   const refreshHealthConnectStatus = useCallback(async () => {
     const userId = auth.currentUser?.uid;
-    setHealthLoading(true);
+    const generation = ++healthCheckGeneration.current;
+    const current = () => auth.currentUser?.uid === userId && generation === healthCheckGeneration.current;
     try {
-      const availability = await getHealthConnectAvailability();
-      const [samsungBodyGranted, stepsGranted, sleepGranted, bodyGranted] = await Promise.all([
-        hasSamsungHealthBodyCompositionPermission().catch(() => false),
-        availability === "available" ? hasStepsPermission().catch(() => false) : Promise.resolve(false),
-        availability === "available" ? hasHealthSleepPermission() : Promise.resolve(false),
-        availability === "available" ? hasHealthBodyCompositionPermission() : Promise.resolve(false),
-      ]);
-      if (auth.currentUser?.uid !== userId) return;
-      setStepsPermissionGranted(stepsGranted);
-      setHealthAvailability(availability);
-      setBodyHealthPermissionGranted(samsungBodyGranted);
-      setHealthPermissionState(availability === "unsupported" ? "unsupported" : availability !== "available" ? "unavailable" : sleepGranted ? "granted" : "denied");
-      setHealthConnectBodyPermissionGranted(bodyGranted);
+      const snapshot = await readHealthAccess();
+      if (current()) setDeviceHealth(snapshot);
     } catch {
-      if (auth.currentUser?.uid !== userId) return;
-      setStepsPermissionGranted(false);
-      setHealthPermissionState("unknown");
-      setBodyHealthPermissionGranted(false);
-      setHealthConnectBodyPermissionGranted(false);
-    } finally {
-      if (auth.currentUser?.uid === userId) setHealthLoading(false);
+      if (current()) {
+        setDeviceHealth("failed");
+        setHealthFeedback(null);
+      }
     }
   }, []);
 
   const refreshBodyComposition = useCallback(
-    async (userId: string, unit: WeightUnit, rebaseIfClean = false) => {
-      const shouldRebase =
-        rebaseIfClean && initialSnapshotRef.current === latestSnapshotRef.current;
+    async (userId: string, unit: WeightUnit) => {
       const profile = await getBodyCompositionProfile(userId);
-      if (rebaseIfClean && !shouldRebase) {
-        setBodyCompositionProfile(profile);
-        setBodyCompositionEffective(getEffectiveBodyCompositionSnapshot(profile));
-      } else applyBodyCompositionState(profile, unit);
-      if (shouldRebase) {
-        scheduleAfterInteractions(() => setInitialSnapshot(latestSnapshotRef.current));
-      }
+      if (auth.currentUser?.uid === userId) applyBodyCompositionState(profile, unit);
     },
     [applyBodyCompositionState]
   );
@@ -598,6 +604,7 @@ function ProfileContent() {
       if (!user) {
         loadedProfileUidRef.current = null;
         healthAccountUidRef.current = null;
+        setLatestImport(null);
         setHealthAccess(null);
         setUid(null);
         setRedirectTo("/auth/sign-in");
@@ -605,9 +612,18 @@ function ProfileContent() {
       }
       if (healthAccountUidRef.current !== user.uid) {
         healthAccountUidRef.current = user.uid;
+        setDetail(null);
+        setEditor(null);
+        setPhotoActionMenuVisible(false);
         setPendingHealthType(null);
         setReviewHealthAccessInSettings(false);
-        setStepsPermissionGranted(false);
+        healthCheckGeneration.current++;
+        setDeviceHealth(null);
+        setHealthFeedback(null);
+        setHealthLoadFailed(false);
+        setHealthLoading(false);
+        setLastSleepSyncAt(null);
+        lastProfileHealthRefreshAtRef.current = 0;
         setUid(user.uid);
       }
       // Connectivity retries only an unfinished initial load, never an existing draft.
@@ -719,19 +735,24 @@ function ProfileContent() {
         }
       } catch (error) {
         console.log("Failed to load health sync consent state", error);
-        if (!cancelled) setHealthFeedback("Couldn't load sync choices. Reopen Profile to try again.");
+        if (!cancelled && auth.currentUser?.uid === uid) setHealthLoadFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [uid]);
+  }, [uid, healthLoadAttempt]);
 
   useFocusEffect(
     useCallback(() => {
       if (!uid) return;
+      setHealthFeedback(null);
+      void refreshHealthConnectStatus();
       const subscription = AppState.addEventListener("change", (state) => {
-        if (state === "active") void refreshHealthConnectStatus();
+        if (state === "active") {
+          setHealthFeedback(null);
+          void refreshHealthConnectStatus();
+        }
       });
       return () => subscription.remove();
     }, [uid, refreshHealthConnectStatus])
@@ -743,27 +764,14 @@ function ProfileContent() {
       if (Date.now() - lastProfileHealthRefreshAtRef.current >= 60_000) {
         profileFocusTaskRef.current?.cancel();
         profileFocusTaskRef.current = scheduleAfterInteractions(() => runProfileRefresh(async () => {
-          await refreshHealthConnectStatus();
-          if (!uid) return;
-          const samsungAutoSyncResult = await autoSyncBodyCompositionFromSamsungHealthIfEligible(uid, {
-            minIntervalMinutes: 60,
-          });
-          const bodyAutoSyncResult =
-            samsungAutoSyncResult === "synced"
-              ? "synced"
-              : await autoSyncBodyCompositionFromHealthConnectIfEligible(uid, {
-                  minIntervalMinutes: 60,
-                });
-          if (bodyAutoSyncResult === "synced") {
-            await refreshBodyComposition(uid, weightUnit, true);
-          }
           const sleepProfile = await getSleepProfile(uid);
+          if (auth.currentUser?.uid !== uid) return;
           setLastSleepSyncAt(sleepProfile.lastSyncedAt);
           lastProfileHealthRefreshAtRef.current = Date.now();
         }, (error) => console.log("Could not refresh Profile health data", error)));
       }
       return () => profileFocusTaskRef.current?.cancel();
-    }, [refreshBodyComposition, refreshHealthConnectStatus, uid, weightUnit, isOffline, networkReady])
+    }, [uid, isOffline, networkReady])
   );
 
   useEffect(() => {
@@ -775,6 +783,9 @@ function ProfileContent() {
   }, [loading, profileLoadFailed, initialSnapshot, currentSnapshot]);
 
   const healthConnectMessage = () => {
+    if (healthLoadFailed) return "Couldn't load your sync choices.";
+    if (deviceHealth === "failed") return "Couldn't check Health Connect access.";
+    if (!healthConsentLoaded || !healthSnapshot) return "Checking settings...";
     if (isOffline) return "Reconnect before syncing.";
     if (healthAvailability === "provider_update_required") return "Update Health Connect to sync.";
     if (healthAvailability === "unavailable") return "Health Connect is unavailable on this device.";
@@ -827,7 +838,22 @@ function ProfileContent() {
     else void updateHealthChoice(type, enabled);
   };
 
+  // The pilot opens the requested section directly. The continuous page scrolls to it.
   useEffect(() => {
+    if (!pilot || !focused || loading) return;
+    if (!(params.guideProfile || params.guideHealth || params.openTraining || params.openNutrition || params.openHealth)) return;
+    // Navigation is visible work. Do not wait for background refreshes to go idle.
+    const frame = requestAnimationFrame(() => {
+      setDetail(params.guideProfile ? null : params.guideHealth ? "health" : params.openTraining ? "training"
+        : params.openNutrition ? "nutrition" : "health");
+      router.setParams({ guideProfile: undefined, guideHealth: undefined, openTraining: undefined,
+        openNutrition: undefined, openHealth: undefined });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pilot, focused, loading, params.guideProfile, params.guideHealth, params.openTraining, params.openNutrition, params.openHealth, router]);
+
+  useEffect(() => {
+    if (pilot || !focused) return;
     if (
       loading ||
       !healthConsentLoaded ||
@@ -845,19 +871,31 @@ function ProfileContent() {
       });
     });
     return task.cancel;
-  }, [healthConsentLoaded, loading, params.openHealth, params.openTraining, params.guideHealth]);
+  }, [pilot, focused, healthConsentLoaded, loading, params.openHealth, params.openTraining, params.guideHealth]);
+
+  useEffect(() => {
+    if (pilot || !focused) return;
+    if (loading || nutritionSectionY == null || !params.openNutrition) return;
+    const task = scheduleAfterInteractions(() => {
+      profileScrollRef.current?.scrollTo({ y: Math.max(0, nutritionSectionY - 12), animated: true });
+      router.setParams({ openNutrition: undefined });
+    });
+    return task.cancel;
+  }, [pilot, focused, loading, nutritionSectionY, params.openNutrition, router]);
 
   // Guide selection reveals the real section without requesting access.
   useEffect(() => {
+    if (pilot || !focused) return;
     if (loading || (!params.guideHealth && !params.guideProfile) || (params.guideHealth && healthSectionY == null)) return;
     const task = scheduleAfterInteractions(() => {
       profileScrollRef.current?.scrollTo({ y: params.guideHealth ? Math.max(0, (healthSectionY ?? 0) - 12) : 0, animated: true });
       router.setParams({ guideHealth: undefined, guideProfile: undefined });
     });
     return task.cancel;
-  }, [loading, healthSectionY, params.guideHealth, params.guideProfile, router]);
+  }, [pilot, focused, loading, healthSectionY, params.guideHealth, params.guideProfile, router]);
 
   useEffect(() => {
+    if (pilot || !focused) return;
     if (loading || trainingSectionY == null || !params.openTraining || openedTrainingFromRouteRef.current === params.openTraining) return;
     const task = scheduleAfterInteractions(() => {
       openedTrainingFromRouteRef.current = params.openTraining ?? null;
@@ -867,7 +905,7 @@ function ProfileContent() {
       router.setParams({ openTraining: undefined, openHealth: undefined });
     });
     return task.cancel;
-  }, [loading, params.openTraining, router, trainingSectionY]);
+  }, [pilot, focused, loading, params.openTraining, router, trainingSectionY]);
 
   const clearHealthConsentAccepted = useCallback(async () => {
     if (!uid || auth.currentUser?.uid !== uid || healthChoiceSavingRef.current) return;
@@ -900,7 +938,7 @@ function ProfileContent() {
       if (auth.currentUser?.uid !== uid) return;
       let result: Awaited<ReturnType<typeof manageHealthReadPermissions>>;
       if (reviewHealthAccessInSettings || !Object.values(preferences).some(Boolean) || healthAvailability !== "available") {
-        if (healthAvailability !== "available" && preferences.bodyComposition && !bodyHealthPermissionGranted
+        if (supportsSilentSamsungReads() && healthAvailability !== "available" && preferences.bodyComposition && !healthSnapshot?.samsung
           && await requestSamsungHealthBodyCompositionPermission().catch(() => false)) {
           await refreshHealthConnectStatus();
           return;
@@ -915,17 +953,16 @@ function ProfileContent() {
         const requested = getEnabledHealthReadPermissions(preferences);
         result = await manageHealthReadPermissions(healthConnect, openHealthConnectAppPermissionsScreen, requested);
         if (auth.currentUser?.uid !== uid) return;
-        if (result === "granted" && preferences.bodyComposition && !bodyHealthPermissionGranted) {
+        if (supportsSilentSamsungReads() && result === "granted" && preferences.bodyComposition && !healthSnapshot?.samsung) {
           await requestSamsungHealthBodyCompositionPermission().catch(() => false);
         }
       }
       if (auth.currentUser?.uid !== uid) return;
       if (result === "incomplete") {
         setReviewHealthAccessInSettings(true);
-        report("Some permissions are still off. Tap Health Connect permissions again to review them in Android settings.");
       } else if (result === "unavailable") {
         setReviewHealthAccessInSettings(true);
-        report("Couldn't open Health Connect. In Android Settings, search for Health Connect, then choose App permissions > Lastrep.");
+        report(`Couldn't open Health Connect. In Android Settings, search for Health Connect, then choose App permissions → ${applicationName || "Lastrep"}.`);
       }
       await refreshHealthConnectStatus();
     } catch {
@@ -936,7 +973,7 @@ function ProfileContent() {
     } finally {
       if (auth.currentUser?.uid === uid) setHealthLoading(false);
     }
-  }, [bodyHealthPermissionGranted, healthAvailability, refreshHealthConnectStatus, reviewHealthAccessInSettings, uid]);
+  }, [healthSnapshot, healthAvailability, refreshHealthConnectStatus, reviewHealthAccessInSettings, uid]);
 
   const handleDisconnectHealth = useCallback(() => {
     showAppDialog({
@@ -1025,18 +1062,12 @@ function ProfileContent() {
     try {
       const preferences = await getHealthSyncPreferences(uid) ?? healthSyncOff;
       if (auth.currentUser?.uid !== uid) return;
-      const [sleepGranted, healthConnectBodyGrantedNext, stepsGranted] = await Promise.all([
-        preferences.sleep ? hasHealthSleepPermission() : false,
-        preferences.bodyComposition ? hasHealthBodyCompositionPermission() : false,
-        preferences.steps ? hasStepsPermission() : false,
-      ]);
-      let samsungBodyGranted = false;
-      try {
-        samsungBodyGranted = preferences.bodyComposition && await hasSamsungHealthBodyCompositionPermission();
-      } catch {
-        // Direct Samsung access is optional; Health Connect remains available.
-      }
-
+      const { grants, samsung } = await readHealthAccess();
+      if (auth.currentUser?.uid !== uid) return;
+      const sleepGranted = preferences.sleep && grants.sleep;
+      const stepsGranted = preferences.steps && grants.steps;
+      const samsungBodyGranted = preferences.bodyComposition && samsung;
+      const healthConnectBodyGrantedNext = preferences.bodyComposition && !samsung && grants.bodyComposition;
       if (!sleepGranted && !samsungBodyGranted && !healthConnectBodyGrantedNext && !stepsGranted) {
         setHealthFeedback(
           "Permissions are required before syncing health data. Use Health Connect permissions to review access, then try again."
@@ -1062,9 +1093,7 @@ function ProfileContent() {
         if (auth.currentUser?.uid !== uid) return;
         setLastSleepSyncAt(sleepProfile.lastSyncedAt);
       }
-      if (bodyResult?.status === "success" || bodyResult?.status === "unchanged") {
-        await refreshBodyComposition(uid, weightUnit, true);
-      }
+
 
       const messages: string[] = [];
       if (sleepResult?.status === "success") {
@@ -1074,7 +1103,7 @@ function ProfileContent() {
       } else if (sleepResult?.status === "permission_denied") {
         messages.push("Sleep permission missing.");
       } else if (sleepResult?.status === "error") {
-        messages.push(`Sleep sync failed: ${sleepResult.message}`);
+        messages.push("Couldn't sync sleep. Check access and try again.");
       }
 
       if (bodyResult?.status === "success") {
@@ -1090,13 +1119,17 @@ function ProfileContent() {
       } else if (bodyResult?.status === "permission_denied") {
         messages.push("Body composition permission missing.");
       } else if (bodyResult?.status === "error") {
-        messages.push(`Body composition sync failed: ${bodyResult.message}`);
+        messages.push("Couldn't sync body composition. Check access and try again.");
       }
       if (stepsResult?.status === "ready") messages.push(stepsResult.snapshot?.steps == null ? "No step data found today." : "Steps updated.");
       else if (stepsResult?.status === "permission" || stepsResult?.status === "disconnected") messages.push("Steps access is off.");
       else if (stepsResult?.status === "error") messages.push("Couldn't sync steps. Try again.");
       if (messages.length === 0) {
         messages.push("Nothing was synced.");
+      }
+      if (bodyResult?.status === "no_data" || sleepResult?.status === "no_data" ||
+          (stepsResult?.status === "ready" && stepsResult.snapshot?.steps == null)) {
+        messages.push(missingHealthDataHelp);
       }
       setHealthFeedback(messages.join(" "));
       await refreshHealthConnectStatus();
@@ -1105,7 +1138,7 @@ function ProfileContent() {
     } finally {
       setHealthLoading(false);
     }
-  }, [isOffline, refreshBodyComposition, refreshHealthConnectStatus, uid, weightUnit, refreshSteps]);
+  }, [isOffline, refreshHealthConnectStatus, uid, refreshSteps]);
 
   const save = useCallback(async (): Promise<boolean> => {
     if (!uid || savingProfileRef.current) return false;
@@ -1339,11 +1372,12 @@ function ProfileContent() {
     blurPromptOpenRef.current = true;
     showAppDialog({
       title: "Unsaved changes",
-      message: "You have unsaved changes. Save before leaving?",
+      message: "Save your Profile changes before leaving?",
       buttonLayout: "vertical",
       buttons: [
         {
           text: "Save and leave",
+          variant: "primary",
           role: "default",
           onPress: () => {
             blurPromptOpenRef.current = false;
@@ -1356,6 +1390,7 @@ function ProfileContent() {
         },
         {
           text: "Discard and leave",
+          variant: "secondary",
           role: "destructive",
           onPress: () => {
             blurPromptOpenRef.current = false;
@@ -1397,11 +1432,12 @@ function ProfileContent() {
     }
     showAppDialog({
       title: "Unsaved changes",
-      message: "You have unsaved changes. Save before leaving?",
+      message: "Save your Profile changes before leaving?",
       buttonLayout: "vertical",
       buttons: [
         {
           text: "Save and leave",
+          variant: "primary",
           role: "default",
           onPress: () => {
             void (async () => {
@@ -1412,6 +1448,7 @@ function ProfileContent() {
         },
         {
           text: "Discard and leave",
+          variant: "secondary",
           role: "destructive",
           onPress: () => {
             if (initialSnapshot) {
@@ -1426,11 +1463,16 @@ function ProfileContent() {
   }, [hasUnsavedChanges, initialSnapshot, navigateBack, restoreFromSnapshot, save]);
 
   const handleGoBack = () => {
+    if (pilot && detail) { setDetail(null); return; }
     attemptLeave();
   };
 
   useEffect(() => {
     setProfileLeaveGuard({
+      // Dispatch from Profile. Preloaded destination tabs cannot navigate while unfocused.
+      navigateToTab: (name) => {
+        if (navigation.isFocused() && auth.currentUser?.uid === uid) navigation.navigate(name);
+      },
       hasUnsavedChanges,
       isSaving: () => savingProfileRef.current,
       save,
@@ -1443,7 +1485,7 @@ function ProfileContent() {
     return () => {
       clearProfileLeaveGuard();
     };
-  }, [hasUnsavedChanges, initialSnapshot, restoreFromSnapshot, save]);
+  }, [hasUnsavedChanges, initialSnapshot, navigation, restoreFromSnapshot, save, uid]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1456,20 +1498,19 @@ function ProfileContent() {
           setPhotoActionMenuVisible(false);
           return true;
         }
-        attemptLeave();
+        if (pilot && detail) setDetail(null);
+        else attemptLeave();
         return true;
       });
       return () => sub.remove();
-    }, [attemptLeave, pendingHealthType, photoActionMenuVisible])
+    }, [attemptLeave, pendingHealthType, photoActionMenuVisible, pilot, detail])
   );
 
   const syncChoices = healthPreferences ?? healthSyncOff;
   const healthSwitchDisabled = !healthConsentLoaded || healthChoiceSaving || healthLoading || Platform.OS !== "android";
-  const healthSyncRows = [
-    { type: "sleep", granted: healthPermissionState === "granted" },
-    { type: "bodyComposition", granted: bodyHealthPermissionGranted || healthConnectBodyPermissionGranted },
-    { type: "steps", granted: stepsPermissionGranted },
-  ] as const;
+  const healthSyncRows = (["sleep", "bodyComposition", "steps"] as const).map(type => ({
+    type, granted: healthSnapshot?.grants[type] ?? false,
+  }));
   const hasEnabledHealthSync = healthSyncRows.some(({ type }) => syncChoices[type]);
   const canSyncEnabledType = healthSyncRows.some(({ type, granted }) => syncChoices[type] && granted);
 
@@ -1484,9 +1525,22 @@ function ProfileContent() {
   const visibleBodyCompositionHistory = bodyHistoryExpanded
     ? bodyCompositionHistory.slice(0, 8)
     : bodyCompositionHistory.slice(0, 3);
+  const weightEntry = bodyCompositionHistory.find(entry => entry.weightKg != null);
+  const weightDate = weightEntry?.recordedAt && formatWeightForUnit(weightEntry.weightKg, weightUnit) === bodyWeight
+    ? weightEntry.recordedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : null;
   const entitlement = useEntitlement(!!uid, uid);
   const username = sharing.uid === uid ? sharing.settings.username : "";
   const displayName = username || nickname.trim();
+  const calories = { Cut: cutCalories, Maintain: maintainCalories, Bulk: bulkCalories }[dietPhase];
+  const enabledRows = healthSyncRows.filter(({ type }) => syncChoices[type]);
+  const needsPermission = enabledRows.some(row => !row.granted);
+  const healthSummary = healthLoadFailed ? "Check settings again" : !healthConsentLoaded ? "Checking settings..." : !enabledRows.length ? "Set up health sync"
+    : deviceHealth === "failed" ? "Check access again"
+    : !healthSnapshot ? "Checking access..."
+    : needsPermission ? "Review permissions"
+    : enabledRows.map(({ type }) => healthSyncLabels[type]).join(" \u00b7 ") + " on";
+  const plan = entitlement.state === "loading" ? "Checking access" : entitlement.isSubscribed ? "Premium" : "Free";
   const openEditor = (section: ProfileEditor, focus?: string) => {
     setEditorError(null);
     setAppliedTdeeEstimate(null);
@@ -1512,7 +1566,12 @@ function ProfileContent() {
       return;
     }
     const error = validateProfileEditor(editor.section, buildSnapshot(), editor.before);
-    if (error) { setEditorError(error); return; }
+    if (error) {
+      const invalid = profileMetricError(editor.section, buildSnapshot(), editor.before);
+      if (invalid) setEditor({ ...editor, focus: invalid.label });
+      setEditorError(error);
+      return;
+    }
     setEditor(null); setEditorError(null);
   };
   const phaseDisplay = (kind: "training" | "diet") => {
@@ -1520,76 +1579,99 @@ function ProfileContent() {
     const raw = kind === "training" ? trainingPhaseEdit : dietPhaseEdit;
     const draft: PhaseEdit | null = raw ? JSON.parse(raw) : null;
     const week = draft?.startDateKey ? phaseWeekFromDate(draft.startDateKey, new Date(phaseNowMs)) : draft?.week ?? currentPhaseWeek(phaseData, key, phaseNowMs);
-    return `${draft ? draft.name || draft.phase : phaseName(phaseData, key)} / ${week == null ? "Week not recorded" : `Week ${week}`}${draft ? " on save" : ""}`;
+    const name = draft ? draft.name || draft.phase : phaseName(phaseData, key);
+    if (pilot && week == null) return name;
+    return `${name} / ${week == null ? "Week not recorded" : `Week ${week}`}${draft ? " on save" : ""}`;
   };
   const displayValue = (raw: string, unit: string) => raw.trim() ? `${raw} ${unit}` : "Not recorded";
-  const titles: Record<ProfileEditor, string> = { identity: "Profile identity", training: "Training phase", diet: "Diet phase", availability: "Days available", units: "Units and effort", body: "Body composition", tdee: "TDEE calculator", nutrition: "Nutrition targets", sleep: "Sleep target" };
-  const metricField = (label: string, value: string, onChangeText: (text: string) => void, unit: string, placeholder: string) => <ProfileField key={label} inline label={label} value={value} onChangeText={onChangeText} unit={unit} placeholder={placeholder} keyboardType="decimal-pad" autoFocus={editor?.focus === label} />;
+  const titles: Record<ProfileEditor, string> = { identity: pilot ? "Edit profile" : "Photo and bio", training: "Training phase", diet: "Diet phase", availability: "Days available", units: "Units and effort", body: "Body composition", tdee: "TDEE calculator", nutrition: "Nutrition targets", sleep: "Sleep target" };
+  const metricField = (label: string, value: string, onChangeText: (text: string) => void, unit: string, placeholder: string) => <ProfileField key={label} inline label={label} value={value} onChangeText={(text) => { setEditorError(null); onChangeText(text); }} unit={unit} placeholder={placeholder} keyboardType="decimal-pad" autoFocus={editor?.focus === label} />;
   const healthTimestamps = [
     ["Last sleep check", lastSleepSyncAt?.toDate(), "Not checked yet"],
     ["Last body measurement import", bodyCompositionProfile?.lastSyncedAt?.toDate(), "Not imported yet"],
   ] as const;
 
+  const calculator = <ProfileSection title="TDEE calculator">
+        <ProfileText muted>{tdeeEstimateKcal == null ? "Estimate maintenance calories using your weight, height, age and activity." : `Estimated maintenance / ${Math.round(convertEnergyValue(tdeeEstimateKcal, "kcal", energyUnit))} ${energyUnit} per day`}</ProfileText>
+        <ProfileAction label="Calculate" onPress={() => openEditor("tdee")} />
+      </ProfileSection>;
+
   if (redirectTo) return <Redirect href={redirectTo} />;
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={["top", "left", "right"]}>
-    <NotebookHeader title="Profile" onBack={() => { if (!savingProfile) handleGoBack(); }} action={savingProfile ? "Saving..." : hasUnsavedChanges ? "Save" : undefined} onAction={() => void save()} disabled={loading || savingProfile || !hasUnsavedChanges || initialSnapshot == null} />
-      <AppGuideNavigation />
+    <NotebookHeader compact={pilot} title="Profile" onBack={() => { if (!savingProfile) handleGoBack(); }} action={savingProfile ? "Saving..." : hasUnsavedChanges ? "Save" : undefined} onAction={() => void save()} disabled={loading || savingProfile || !hasUnsavedChanges || initialSnapshot == null} />
+      <AppGuideNavigation profileSection={!pilot ? undefined : detail === "health" ? "health" : detail ? "other" : "overview"} />
+    {hasUnsavedChanges && !savingProfile && !editor ? <Text accessibilityLiveRegion="polite" style={[styles.helperText, { paddingHorizontal: 20, paddingVertical: 8, color: colors.ink }]}>Unsaved changes</Text> : null}
     {savingProfile ? <View accessibilityLiveRegion="polite" style={{ paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.rule }}><ProfileText>{saveFeedback ?? "Saving profile..."} Please keep Lastrep open.</ProfileText></View> : null}
     {!savingProfile && !hasUnsavedChanges && saveFeedback === "Changes saved." ? <View style={{ paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.rule }}><Text accessibilityLiveRegion="polite" style={styles.helperText}>✓ Changes saved</Text></View> : null}
-    {loading ? <ProfileText>Loading profile...</ProfileText> : profileLoadFailed ? <View style={{ padding: 20, gap: 12 }}><ProfileText muted>Your saved profile has not loaded. Reconnect to load it; no changes have been saved.</ProfileText><ProfileAction label="Retry" disabled={isOffline || !networkReady} onPress={() => setProfileLoadAttempt((attempt) => attempt + 1)} /></View> : <ScrollView ref={profileScrollRef} onContentSizeChange={revealHealthFeedback} pointerEvents={savingProfile ? "none" : "auto"} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 56, gap: 28, width: "100%", maxWidth: 800, alignSelf: "center" }}>
+    {loading ? <ProfileText>Loading profile...</ProfileText> : profileLoadFailed ? <View style={{ padding: 20, gap: 12 }}><ProfileText muted>Your saved profile has not loaded. Reconnect to load it; no changes have been saved.</ProfileText><ProfileAction label="Retry" disabled={isOffline || !networkReady} onPress={() => setProfileLoadAttempt((attempt) => attempt + 1)} /></View> : <ScrollView key={pilot ? detail ?? "overview" : "continuous"} ref={profileScrollRef} onContentSizeChange={revealHealthFeedback} pointerEvents={savingProfile ? "none" : "auto"} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: pilot ? 24 : 56, gap: pilot ? 14 : 28, width: "100%", maxWidth: 800, alignSelf: "center" }}>
       <AppGuideTip topic="profile" id={saveFeedback === "Changes saved." && !hasUnsavedChanges ? "profile-saved" : "profile-overview"} title={saveFeedback === "Changes saved." && !hasUnsavedChanges ? "Profile changes saved" : "Make Lastrep fit your training"}>{saveFeedback === "Changes saved." && !hasUnsavedChanges ? "Your preferences are saved. Use the guide bar to explore another topic, or keep adjusting your Profile." : "Adjust your training phases, units and daily targets. Tap Save at the top when you are finished."}</AppGuideTip>
       {isOffline ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>Offline. Your edits stay here; reconnect before saving.</Text> : saveFeedback && saveFeedback !== "Changes saved." && !savingProfile ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{saveFeedback}</Text> : null}
-      <ProfileSection first title="Identity" action={<ProfileAction label="Edit" onPress={() => openEditor("identity")} />}>
+      {pilot && !detail ? <ProfileOverview uid={uid} username={username} displayName={displayName}
+        plan={plan} photo={profilePhotoUri} bio={profileDescription}
+        onEdit={() => openEditor("identity")} onUsername={() => sharing.openUsername(nickname)} onOpen={setDetail}
+        summaries={{
+          training: [trainingPhaseEdit ? (JSON.parse(trainingPhaseEdit) as PhaseEdit).name || trainingPhase : phaseName(phaseData, "trainingPhase"), availabilityDays + (availabilityDays === 1 ? " day / week" : " days / week")].join(" \u00b7 "),
+          nutrition: !calories && !proteinTargetGrams ? "Set your daily targets" : [dietPhase, calories && calories + " " + energyUnit, proteinTargetGrams && proteinTargetGrams + " g protein"].filter(Boolean).join(" \u00b7 "),
+          sleep: sleepTargetHours ? sleepTargetHours + (Number(sleepTargetHours) === 1 ? " hour a night" : " hours a night") : "Set your target",
+          body: bodyWeight ? [bodyWeight + " " + weightUnit, weightDate].filter(Boolean).join(" \u00b7 ") : bodyCompositionHistory.length ? "View measurements" : "Add a measurement",
+          units: [effortScale.toUpperCase(), weightUnit, distanceUnit, heightUnit, energyUnit].join(" \u00b7 "),
+          health: healthSummary,
+        }} /> : null}
+      {!pilot ? <ProfileSection first title="Identity" action={<ProfileAction label="Edit photo or bio" onPress={() => openEditor("identity")} />}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 20 }}>
           <ProfilePhoto fallbackBackgroundColor={colors.subtle} fallbackTextColor={colors.ink} fallbackFontFamily={notebookFonts.semibold} uid={uid} reference={profilePhotoUri} initial={displayName.charAt(0).toUpperCase() || "L"} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.subtle }} contentFit="cover" />
-          <View style={{ flex: 1, gap: 8 }}><Text style={{ fontFamily: notebookFonts.editorial, fontSize: 28, color: colors.ink }}>{displayName || "Your profile"}</Text><Text style={{ fontFamily: notebookFonts.semibold, fontSize: 13, color: colors.ink, alignSelf: "flex-start", borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4 }}>{entitlement.state === "loading" ? "Checking access" : entitlement.isSubscribed ? "Premium" : "Free"}</Text>{profileDescription ? <ProfileText muted>{profileDescription}</ProfileText> : null}</View>
+          <View style={{ flex: 1, gap: 8 }}><Text style={{ fontFamily: notebookFonts.editorial, fontSize: 28, color: colors.ink }}>{displayIdentity({ username, nickname }, "Your profile")}</Text><Text style={{ fontFamily: notebookFonts.semibold, fontSize: 13, color: colors.ink, alignSelf: "flex-start", borderWidth: 1, borderColor: colors.border, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4 }}>{plan}</Text>{profileDescription ? <ProfileText muted>{profileDescription}</ProfileText> : null}</View>
         </View>
-        <ProfileRow label="Username" value={username ? `@${username}` : "Choose username"} onPress={() => sharing.openUsername(nickname)} />
-      </ProfileSection>
-      <View onLayout={(event) => setTrainingSectionY(event.nativeEvent.layout.y)}>
-      <ProfileSection title="Training">
+        <ProfileRow label="Username" value={username ? "Change username" : "Choose username"} onPress={() => sharing.openUsername(nickname)} />
+      </ProfileSection> : null}
+      {(!pilot || detail === "training") ? <View onLayout={(event) => setTrainingSectionY(event.nativeEvent.layout.y)}>
+      <ProfileSection first={pilot} title="Training">
         <ProfileRow wideValue label="Training phase" value={phaseDisplay("training")} onPress={() => openEditor("training")} />
         <ProfileRow wideValue label="Diet phase" value={phaseDisplay("diet")} onPress={() => openEditor("diet")} />
         <ProfileRow label="Availability" value={`${availabilityDays} days / week`} onPress={() => openEditor("availability")} />
       </ProfileSection>
-      </View>
-      <ProfileSection title="Units">
-        <ProfileRow label="Exercise effort" value={effortScale.toUpperCase()} onPress={() => openEditor("units")} />
-        <ProfileRow label="Weight" value={weightUnit} onPress={() => openEditor("units")} />
-        <ProfileRow label="Distance" value={distanceUnit} onPress={() => openEditor("units")} />
-        <ProfileRow label="Height" value={heightUnit} onPress={() => openEditor("units")} />
-        <ProfileRow label="Food energy" value={energyUnit} onPress={() => openEditor("units")} />
-      </ProfileSection>
-      <ProfileSection title="Body composition">
+      </View> : null}
+      {(!pilot || detail === "units") ? <ProfileSection first={pilot} title="Units">
+        <ProfileRow label="Exercise effort" value={effortScale.toUpperCase()} onPress={() => openEditor("units", "Exercise effort")} />
+        <ProfileRow label="Weight" value={weightUnit} onPress={() => openEditor("units", "Weight")} />
+        <ProfileRow label="Distance" value={distanceUnit} onPress={() => openEditor("units", "Distance")} />
+        <ProfileRow label="Height" value={heightUnit} onPress={() => openEditor("units", "Height")} />
+        <ProfileRow label="Food energy" value={energyUnit} onPress={() => openEditor("units", "Food energy")} />
+      </ProfileSection> : null}
+      {(!pilot || detail === "body") ? <ProfileSection first={pilot} title="Body composition">
         <ProfileRow label="Weight" value={displayValue(bodyWeight, weightUnit)} onPress={() => openEditor("body", "Weight")} />
         <ProfileRow label="Body fat" value={displayValue(bodyFatPercent, "%")} onPress={() => openEditor("body", "Body fat")} />
         <ProfileRow label="Lean body mass" value={displayValue(leanMass, weightUnit)} onPress={() => openEditor("body", "Lean body mass")} help={() => setHelp({ title: "Body composition", message: "Lean body mass is your body weight excluding fat. It includes muscle, organs, bones and water; it is not skeletal muscle mass." })} />
         <ProfileRow label="Skeletal muscle" value={displayValue(muscleMass, weightUnit)} onPress={() => openEditor("body", "Skeletal muscle")} help={() => setHelp({ title: "Body composition", message: "Skeletal muscle mass is the mass of muscles that move your skeleton. It is only part of lean body mass and must not be inferred from a lean-mass reading." })} />
-        <ProfileText muted>{latestBodyCompositionSource} / {latestBodyCompositionLabel}</ProfileText>
+        {!pilot || bodyCompositionEffective.recordedAt ? <ProfileText muted>{latestBodyCompositionSource} / {latestBodyCompositionLabel}</ProfileText> : null}
         {typeof bodyCompositionEffective.legacyMuscleMassKg === "number" ? <ProfileText muted>Older muscle value: {formatWeightForUnit(bodyCompositionEffective.legacyMuscleMassKg, weightUnit)} {weightUnit}. Type unverified; not used as lean or skeletal muscle.</ProfileText> : null}
         <ProfileAction label="View body history" onPress={() => setHistoryVisible(true)} />
-      </ProfileSection>
-      <ProfileSection title="TDEE calculator">
-        <ProfileText muted>{tdeeEstimateKcal == null ? "Estimate maintenance calories using your weight, height, age and activity." : `Estimated maintenance / ${Math.round(convertEnergyValue(tdeeEstimateKcal, "kcal", energyUnit))} ${energyUnit} per day`}</ProfileText>
-        <ProfileAction label="Calculate" onPress={() => openEditor("tdee")} />
-      </ProfileSection>
-      <ProfileSection title="Nutrition targets">
-        <ProfileRow label="Cut" value={displayValue(cutCalories, energyUnit)} onPress={() => openEditor("nutrition")} />
-        <ProfileRow label="Maintain" value={displayValue(maintainCalories, energyUnit)} onPress={() => openEditor("nutrition")} />
-        <ProfileRow label="Bulk" value={displayValue(bulkCalories, energyUnit)} onPress={() => openEditor("nutrition")} />
-        <ProfileRow label="Protein" value={displayValue(proteinTargetGrams, "g / day")} onPress={() => openEditor("nutrition")} />
-      </ProfileSection>
-      <ProfileSection title="Sleep target"><ProfileRow label="Daily target" value={`${sleepTargetHours} hours`} onPress={() => openEditor("sleep")} /></ProfileSection>
-      <View onLayout={(event) => { healthSyncYRef.current = event.nativeEvent.layout.y; setHealthSectionY(event.nativeEvent.layout.y); }}>
-        <AppGuideTip topic="health" id="health-real" title="Optional health connection">Turn on the data you want to import. Use Health Connect permissions to allow access.</AppGuideTip>
-        <ProfileSection title="Health sync" action={<NotebookInfoButton label="About Health sync" onPress={() => setHelp({ title: "Health sync", message: HEALTH_SYNC_HELP, showSyncTimestamps: true })} />}>
-          <ProfileText muted>Choose what Lastrep imports on this device.</ProfileText>
+      </ProfileSection> : null}
+      {!pilot ? calculator : null}
+      {(!pilot || detail === "nutrition") ? <View onLayout={event => setNutritionSectionY(event.nativeEvent.layout.y)}>
+        <ProfileSection first={pilot} title="Nutrition targets">
+          <ProfileRow label="Cut" value={displayValue(cutCalories, energyUnit)} onPress={() => openEditor("nutrition")} />
+          <ProfileRow label="Maintain" value={displayValue(maintainCalories, energyUnit)} onPress={() => openEditor("nutrition")} />
+          <ProfileRow label="Bulk" value={displayValue(bulkCalories, energyUnit)} onPress={() => openEditor("nutrition")} />
+          <ProfileRow label="Protein" value={displayValue(proteinTargetGrams, "g / day")} onPress={() => openEditor("nutrition")} />
+        </ProfileSection>
+      </View> : null}
+      {pilot && detail === "nutrition" ? calculator : null}
+      {(!pilot || detail === "sleep") ? <ProfileSection first={pilot} title="Sleep target"><ProfileRow label="Daily target" value={`${sleepTargetHours} hours`} onPress={() => openEditor("sleep")} /></ProfileSection> : null}
+      {(!pilot || detail === "health") ? <View onLayout={(event) => { healthSyncYRef.current = event.nativeEvent.layout.y; setHealthSectionY(event.nativeEvent.layout.y); }}>
+        <AppGuideTip topic="health" id="health-real" title="Optional health connection">Health Connect lets Lastrep read records shared by other health apps. You can skip this and enter data by hand.</AppGuideTip>
+        <ProfileSection first={pilot} title="Health sync" action={<NotebookInfoButton label="About Health sync" onPress={() => setHelp({ title: "Health sync", message: !healthSnapshot ? healthConnectMessage() ?? "" : healthSyncHelp(!!healthPreferences, healthAvailability, applicationName || "Lastrep"), showSyncTimestamps: true })} />}>
+          <View accessibilityLiveRegion="polite">
+            <ProfileText muted>{healthConnectMessage() ?? healthSetupMessage(enabledRows, reviewHealthAccessInSettings)}</ProfileText>
+          </View>
           {healthSyncRows.map(({ type, granted }, index) => {
             const enabled = syncChoices[type];
-            const permissionNeeded = enabled && !granted;
+            const permissionNeeded = enabled && !granted && healthSnapshot?.availability === "available";
             const accessibilityLabel = `Sync ${healthSyncLabels[type].toLowerCase()}`;
             const toggle = <Switch
-              accessibilityLabel={accessibilityLabel}
+              accessible={!!healthPreferences}
+              importantForAccessibility={healthPreferences ? "yes" : "no"}
+              accessibilityLabel={healthPreferences ? accessibilityLabel : undefined}
               accessibilityHint={permissionNeeded ? "Permission needed" : undefined}
               disabled={healthSwitchDisabled}
               value={enabled}
@@ -1601,34 +1683,52 @@ function ProfileContent() {
               <View style={{ flex: 1 }}>
                 <ProfileText>{healthSyncLabels[type]}</ProfileText>
                 {permissionNeeded ? <ProfileText muted>Permission needed</ProfileText> : null}
+                {type === "bodyComposition" && bodyCompositionProfile?.lastSyncedAt ? (
+                  <ProfileText muted>Last import {bodyCompositionProfile.lastSyncedAt.toDate().toLocaleDateString()}</ProfileText>
+                ) : null}
               </View>
               {healthPreferences ? toggle : (
                 // Open first-time consent without moving the native switch.
                 <Pressable
                   accessibilityLabel={accessibilityLabel}
                   accessibilityRole="switch"
+                  accessibilityHint="Opens sync details before you decide"
+                  style={{ minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "center" }}
                   accessibilityState={{ checked: false, disabled: healthSwitchDisabled }}
                   disabled={healthSwitchDisabled}
                   onPress={() => handleHealthToggle(type, true)}
                 >
-                  <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                  <View collapsable={false} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
                     {toggle}
                   </View>
                 </Pressable>
               )}
             </View>;
           })}
-          {healthConnectMessage() ? <ProfileText muted>{healthConnectMessage()}</ProfileText> : null}
-          {hasEnabledHealthSync ? <ProfileAction label={healthLoading ? "Working..." : "Sync now"} primary disabled={healthLoading || healthChoiceSaving || !canSyncEnabledType || isOffline} onPress={handleSyncHealthConnectData} /> : null}
-          {healthPreferences && Platform.OS === "android" ? <ProfileAction label="Health Connect permissions" disabled={healthLoading || healthChoiceSaving} onPress={handleManageHealthPermissions} /> : null}
-          {healthPreferences ? <ProfileAction label="Disconnect" disabled={healthLoading || healthChoiceSaving} onPress={handleDisconnectHealth} /> : null}
-          {healthAvailability === "provider_update_required" || healthAvailability === "unavailable" ? <ProfileAction label="Set up Health Connect" disabled={healthLoading} onPress={handleOpenPlayStore} /> : null}
+          {healthLoadFailed || deviceHealth === "failed" ? (
+            <ProfileAction label="Retry" primary disabled={healthLoading} onPress={() => {
+              if (healthLoadFailed) {
+                setHealthLoadFailed(false);
+                setHealthLoadAttempt(n => n + 1);
+              }
+              void refreshHealthConnectStatus();
+            }} />
+          ) : null}
+          {healthSnapshot && (healthAvailability === "provider_update_required" || healthAvailability === "unavailable") ? (
+            <ProfileAction label="Set up Health Connect" primary disabled={healthLoading} onPress={handleOpenPlayStore} />
+          ) : null}
+          {healthPreferences && healthSnapshot?.availability === "available" ? (
+            <ProfileAction label="Health Connect permissions" primary={needsPermission}
+              disabled={healthLoading || healthChoiceSaving} onPress={handleManageHealthPermissions} />
+          ) : null}
+          {hasEnabledHealthSync && canSyncEnabledType ? <ProfileAction label={healthLoading ? "Working..." : "Sync now"} primary={!needsPermission} disabled={healthLoading || healthChoiceSaving || isOffline} onPress={handleSyncHealthConnectData} /> : null}
           {healthFeedback ? <View accessibilityLiveRegion="polite" onLayout={revealHealthFeedback}><ProfileText muted>{healthFeedback}</ProfileText></View> : null}
-          <Pressable accessibilityRole="button" onPress={() => setHelp({ title: "Connect another health app", message: HEALTH_APP_CONNECTION_HELP })} style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
-            <Text style={{ color: colors.accent, fontFamily: notebookFonts.semibold, fontSize: 14, textDecorationLine: "underline" }}>Connect another health app</Text>
+          <Pressable accessibilityRole="button" onPress={() => setHelp({ title: "How to connect another health app", message: HEALTH_APP_CONNECTION_HELP })} style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
+            <Text style={{ color: colors.accent, fontFamily: notebookFonts.semibold, fontSize: 14, textDecorationLine: "underline" }}>How to connect another health app</Text>
           </Pressable>
+          {healthPreferences ? <ProfileAction label="Disconnect" disabled={healthLoading || healthChoiceSaving} onPress={handleDisconnectHealth} /> : null}
         </ProfileSection>
-      </View>
+      </View> : null}
     </ScrollView>}
     {editor && (editor.section === "training" || editor.section === "diet") ? <PhaseEditor
       key={`${uid}:${editor.section}`} phaseKey={editor.section === "training" ? "trainingPhase" : "dietPhase"}
@@ -1638,26 +1738,28 @@ function ProfileContent() {
         else { setDietPhase(edit.phase as DietPhase); setDietPhaseEdit(JSON.stringify(edit)); }
         setEditor(null);
       }} /> : null}
-    {editor && editor.section !== "training" && editor.section !== "diet" ? <ProfileSheet title={titles[editor.section]} onClose={cancelEditor} footer={<>
-      {editor.section === "tdee" ? <Text accessibilityLiveRegion="polite" style={[styles.helperText, { color: colors.ink }]}>{tdeeEstimateKcal == null
-        ? (tdeeWeightKg == null ? "Add your weight in Body composition to see the estimate." : "Enter a valid age and height to see the estimate.")
+    {editor && !sharing.usernameOpen && editor.section !== "training" && editor.section !== "diet" ? <ProfileSheet title={titles[editor.section]} onClose={cancelEditor} footer={<>
+      {editorError ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.danger, fontSize: 16, fontFamily: notebookFonts.body }}>{editorError}</Text> : null}
+      {!editorError && editor.section === "tdee" ? <Text accessibilityLiveRegion="polite" style={[styles.helperText, { color: colors.ink }]}>{tdeeEstimateKcal == null
+        ? (tdeeWeightKg == null || tdeeWeightKg > 500 ? "Enter a valid weight to see the estimate." : "Enter a valid age and height to see the estimate.")
         : `Estimated maintenance: ${Math.round(convertEnergyValue(tdeeEstimateKcal, "kcal", energyUnit))} ${energyUnit} per day`}</Text> : null}
+      {pilot && editor.section === "identity" && <ProfileText muted>Tap Done, then Save on Profile.</ProfileText>}
       <ProfileAction label="Done" primary onPress={acceptEditor} /><ProfileAction label="Cancel" onPress={cancelEditor} />
     </>}>
-      <AppGuideTip inDialog topic="profile" id={`profile-save-${editor.section}`} title="Keep your changes">Tap Done, then Save on Profile to keep your changes.</AppGuideTip>
-      <ProfileText muted>Changes are staged until you tap Save on Profile.</ProfileText>
+      {(!pilot || editor.section !== "identity") && <ProfileText muted>Tap Done, then Save on Profile.</ProfileText>}
       {editor.section === "identity" ? <>
-        <View style={{ alignItems: "center", gap: 8 }}><ProfilePhoto fallbackBackgroundColor={colors.subtle} fallbackTextColor={colors.ink} fallbackFontFamily={notebookFonts.semibold} uid={uid} reference={profilePhotoUri} initial={nickname.trim().charAt(0).toUpperCase() || "L"} style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: colors.subtle }} contentFit="cover" /><ProfileAction label={profilePhotoUri ? "Change photo" : "Add photo"} onPress={() => setPhotoActionMenuVisible(true)} /></View>
-        <ProfileField label="Description" value={profileDescription} onChangeText={setProfileDescription} placeholder="A few words about you" multiline maxLength={160} />
+        <View style={{ alignItems: "center", gap: 8 }}><ProfilePhoto fallbackBackgroundColor={pilot ? colors.accentSoft : colors.subtle} fallbackTextColor={pilot ? colors.accent : colors.ink} fallbackFontFamily={notebookFonts.semibold} uid={uid} reference={profilePhotoUri} initial={displayName.charAt(0).toUpperCase() || "L"} style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: colors.subtle }} contentFit="cover" /><ProfileAction label={profilePhotoUri ? "Change photo" : "Add photo"} onPress={() => setPhotoActionMenuVisible(true)} /></View>
+        {pilot && <ProfileRow label="Username" value={displayIdentity({ username }, "Choose username")} onPress={() => sharing.openUsername(nickname)} />}
+        <ProfileField label="Bio" value={profileDescription} onChangeText={setProfileDescription} placeholder="A few words about you" multiline maxLength={160} />
       </> : null}
       {editor.section === "availability" ? <><ProfileText>{availabilityDays} days / week</ProfileText><Slider accessibilityLabel="Days available per week" accessibilityValue={{ min: 1, max: 7, now: availabilityDays }} value={availabilityDays} minimumValue={1} maximumValue={7} step={1} minimumTrackTintColor={colors.accent} maximumTrackTintColor={colors.rule} thumbTintColor={colors.ink} onValueChange={(value: number) => setAvailabilityDays(Math.round(value))} /></> : null}
       {editor.section === "units" ? <>
-        <ProfileChoices equalCells label="Exercise effort" values={["RPE", "RIR"]} selected={effortScale.toUpperCase()} onChange={(value) => setEffortScale(value.toLowerCase() as EffortScale)} />
-        <ProfileText muted>Applies to all resistance exercises. RPE 8 is approximately 2 RIR. Your recorded history is unchanged.</ProfileText>
-        <ProfileChoices equalCells label="Weight" values={["kg", "lbs"] as WeightUnit[]} selected={weightUnit} onChange={applyWeightUnit} />
-        <ProfileChoices equalCells label="Distance" values={["km", "mi"] as DistanceUnit[]} selected={distanceUnit} onChange={setDistanceUnit} />
-        <ProfileChoices equalCells label="Height" values={["cm", "ft/in"] as HeightUnit[]} selected={heightUnit} onChange={setHeightUnit} />
-        <ProfileChoices equalCells label="Food energy" values={["kcal", "kJ"] as EnergyUnit[]} selected={energyUnit} onChange={applyEnergyUnit} />
+        {editor.focus === "Exercise effort" ? <ProfileChoices equalCells label="Exercise effort" values={["RPE", "RIR"]} selected={effortScale.toUpperCase()} onChange={(value) => setEffortScale(value.toLowerCase() as EffortScale)} /> : null}
+        {editor.focus === "Exercise effort" ? <ProfileText muted>Applies to all resistance exercises. RPE 8 is approximately 2 RIR. Your recorded history is unchanged.</ProfileText> : null}
+        {editor.focus === "Weight" ? <ProfileChoices equalCells label="Weight" values={["kg", "lbs"] as WeightUnit[]} selected={weightUnit} onChange={applyWeightUnit} /> : null}
+        {editor.focus === "Distance" ? <ProfileChoices equalCells label="Distance" values={["km", "mi"] as DistanceUnit[]} selected={distanceUnit} onChange={setDistanceUnit} /> : null}
+        {editor.focus === "Height" ? <ProfileChoices equalCells label="Height" values={["cm", "ft/in"] as HeightUnit[]} selected={heightUnit} onChange={setHeightUnit} /> : null}
+        {editor.focus === "Food energy" ? <ProfileChoices equalCells label="Food energy" values={["kcal", "kJ"] as EnergyUnit[]} selected={energyUnit} onChange={applyEnergyUnit} /> : null}
       </> : null}
       {editor.section === "body" ? <>
         {metricField("Weight", bodyWeight, setBodyWeight, weightUnit, weightUnit === "kg" ? "e.g. 80.15" : "e.g. 176.7")}
@@ -1666,12 +1768,15 @@ function ProfileContent() {
         {metricField("Skeletal muscle", muscleMass, setMuscleMass, weightUnit, weightUnit === "kg" ? "e.g. 35.0" : "e.g. 77.2")}
       </> : null}
       {editor.section === "tdee" ? <>
-        <ProfileField label="Age" value={tdeeAge} onChangeText={setTdeeAge} placeholder="e.g. 30" keyboardType="number-pad" />
+        {!JSON.parse(editor.before).bodyWeight && bodyCompositionEffective.weightKg == null ? <>
+          {metricField("Weight", bodyWeight, setBodyWeight, weightUnit, weightUnit === "kg" ? "e.g. 80" : "e.g. 176")}
+          <ProfileText muted>Saving Profile also adds this weight to Body composition.</ProfileText>
+        </> : <ProfileText muted>Using {bodyWeight || formatWeightForUnit(bodyCompositionEffective.weightKg, weightUnit)} {weightUnit} from Body composition.</ProfileText>}
+        <ProfileField label="Age" value={tdeeAge} onChangeText={(text) => { setEditorError(null); setTdeeAge(text); }} placeholder="e.g. 30" keyboardType="number-pad" />
         {heightUnit === "ft/in" ? <>
           <ProfileField label="Height in feet" value={tdeeHeightImperial.feet} onChangeText={(value) => changeTdeeImperialHeight("feet", value)} placeholder="e.g. 5" unit="ft" keyboardType="number-pad" />
           <ProfileField label="Additional inches" value={tdeeHeightImperial.inches} onChangeText={(value) => changeTdeeImperialHeight("inches", value)} placeholder="e.g. 9" unit="in" keyboardType="decimal-pad" />
-        </> : <ProfileField label="Height" value={tdeeHeightCm} onChangeText={setTdeeHeightCm} placeholder="e.g. 175" unit="cm" keyboardType="decimal-pad" />}
-        <ProfileText muted>Uses your latest weight from Body composition.</ProfileText>
+        </> : <ProfileField label="Height" value={tdeeHeightCm} onChangeText={(text) => { setEditorError(null); setTdeeHeightCm(text); }} placeholder="e.g. 175" unit="cm" keyboardType="decimal-pad" />}
         <ProfileChoices label="Sex used for calculation" values={["female", "male"] as TdeeSex[]} selected={tdeeSex} onChange={setTdeeSex} />
         <View style={{ gap: 8 }}><ProfileText>Activity</ProfileText>{(Object.keys(TDEE_ACTIVITY_MULTIPLIERS) as TdeeActivity[]).map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === tdeeActivity }} onPress={() => setTdeeActivity(value)} style={{ padding: 12, minHeight: 48, borderWidth: 1, borderRadius: 6, borderColor: value === tdeeActivity ? colors.primary : colors.border, backgroundColor: value === tdeeActivity ? colors.primary : colors.surface }}><Text style={{ color: value === tdeeActivity ? colors.onPrimary : colors.ink, fontFamily: notebookFonts.body, fontSize: 16 }}>{TDEE_ACTIVITY_MULTIPLIERS[value].label}</Text></Pressable>)}</View>
         <ProfileAction label={appliedTdeeEstimate != null && appliedTdeeEstimate === tdeeEstimateKcal ? "Targets applied to draft" : "Use for nutrition targets"} primary disabled={tdeeEstimateKcal == null} onPress={() => { applyTdeeEstimate(); }} />
@@ -1685,8 +1790,7 @@ function ProfileContent() {
         {metricField("Bulk", bulkCalories, setBulkCalories, energyUnit, "e.g. 2900")}
         {metricField("Protein", proteinTargetGrams, setProteinTargetGrams, "g / day", "e.g. 160")}
       </> : null}
-      {editor.section === "sleep" ? <ProfileField label="Daily sleep target" unit="hours" value={sleepTargetHours} onChangeText={setSleepTargetHours} keyboardType="decimal-pad" placeholder="e.g. 7.5" /> : null}
-      {editorError ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontSize: 16, fontFamily: notebookFonts.body }}>{editorError}</Text> : null}
+      {editor.section === "sleep" ? <ProfileField label="Daily sleep target" unit="hours" value={sleepTargetHours} onChangeText={(text) => { setEditorError(null); setSleepTargetHours(text); }} keyboardType="decimal-pad" placeholder="e.g. 7.5" /> : null}
     </ProfileSheet> : null}
     {photoActionMenuVisible ? <ProfileSheet title="Profile photo" onClose={() => setPhotoActionMenuVisible(false)} footer={<ProfileAction label="Cancel" onPress={() => setPhotoActionMenuVisible(false)} />}><ProfileAction label={profilePhotoUri ? "Choose another photo" : "Choose photo"} onPress={handlePickProfilePhoto} />{profilePhotoUri ? <ProfileAction label="Remove photo" onPress={handleRemoveProfilePhoto} /> : null}</ProfileSheet> : null}
     {help ? <ProfileSheet title={help.title} onClose={() => setHelp(null)} footer={<ProfileAction label="Close" onPress={() => setHelp(null)} />}>
@@ -1705,7 +1809,7 @@ function ProfileContent() {
       {bodyCompositionHistory.length > 3 ? <ProfileAction label={bodyHistoryExpanded ? "Show less" : "Show more"} onPress={() => setBodyHistoryExpanded((value) => !value)} /> : null}
     </ProfileSheet> : null}
     {pendingHealthType ? <ProfileSheet title={`Sync ${healthSyncLabels[pendingHealthType].toLowerCase()}`} onClose={() => { if (!healthChoiceSaving) setPendingHealthType(null); }} footer={<><ProfileAction label="Turn on sync" primary disabled={healthChoiceSaving} onPress={() => void updateHealthChoice(pendingHealthType, true)} /><ProfileAction label="Not now" disabled={healthChoiceSaving} onPress={() => setPendingHealthType(null)} /></>}>
-      <ProfileText>Lastrep imports the data you turn on here and allow through Android health permissions.</ProfileText>
+      <ProfileText>Turn on sync to save this choice. If access is missing, tap Health Connect permissions next and allow Lastrep to read your data.</ProfileText>
       <ProfileText>Steps appear in Home Daily movement and do not change nutrition targets. Other health data supports recovery, sleep and body-composition trends. Relevant summaries may also support AI-assisted training recommendations.</ProfileText>
       <ProfileText>Imported summaries are stored in your Lastrep account. Before the first AI-assisted plan, Lastrep separately explains what is sent to OpenAI and asks you to continue.</ProfileText>
       <ProfileText>Turn off a switch any time to pause new imports and keep your saved history.</ProfileText>

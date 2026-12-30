@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { authErrorMessage, validateAuthFields } from "./authPresentation";
+import { authErrorMessage, switchAuthMode, validateAuthFields } from "./authPresentation";
 
 describe("authentication form feedback", () => {
+  it("keeps only the latest email across repeated mode switches", () => {
+    const signIn = switchAuthMode({ mode: "sign-up", email: "one@example.test", password: "private" });
+    expect(signIn).toEqual({ mode: "sign-in", email: "one@example.test", password: "" });
+    const signUp = switchAuthMode({ ...signIn, email: "two@example.test", password: "different" });
+    expect(signUp).toEqual({ mode: "sign-up", email: "two@example.test", password: "" });
+    expect(switchAuthMode(signUp).password).toBe("");
+  });
   it("validates fields without rejecting short passwords on existing accounts", () => {
     expect(validateAuthFields("sign-in", "bad", "example")).toBe("Please enter a valid email address.");
     expect(validateAuthFields("sign-up", "demo@example.test", "")).toBe("Please enter your password.");

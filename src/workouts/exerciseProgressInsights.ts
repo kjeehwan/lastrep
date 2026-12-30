@@ -6,6 +6,7 @@ export type ProgressSet = {
 };
 
 export type ProgressSessionInput = {
+  id?: string;
   date: Date;
   sets: ProgressSet[];
 };
@@ -67,7 +68,7 @@ export const buildExerciseProgressInsights = (
       priorBest = Math.max(priorBest, estimatedOneRepMaxKg);
 
       return [{
-        key: `${session.date.getTime()}-${estimatedOneRepMaxKg}`,
+        key: session.id ?? `${session.date.getTime()}-${estimatedOneRepMaxKg}`,
         date: session.date,
         estimatedOneRepMaxKg,
         bestWeightKg: topSet.weightKg,

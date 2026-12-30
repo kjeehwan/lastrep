@@ -6,8 +6,9 @@ This is the entry point for a new development thread, not a replacement for the
 code, design specification, or current task checkpoint. Status below is dated;
 inspect Git and relevant implementation before treating it as current.
 
-Use the [product backlog](product-backlog.md) for current priorities, deferred
-work and the next verification step. Update it when priorities or status change.
+Start reviews with the [review tracker](review-tracker.md) for current scope,
+status, next action and verification milestones. Use the [product backlog](product-backlog.md)
+for dated evidence, release operations and longer-term product priorities.
 
 ## Product Purpose
 

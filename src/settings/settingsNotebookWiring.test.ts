@@ -3,6 +3,17 @@ import { expect, it } from "vitest";
 
 const source = readFileSync("app/(tabs)/settings/index.tsx", "utf8");
 
+it("uses the account-gated overlay palette for the Settings list, header and sheets", () => {
+  const root = readFileSync("app/_layout.tsx", "utf8");
+  expect(root).toMatch(/const pilotRoute = [^;]*pathname === "\/settings"/);
+  expect(root).toContain("const overlayPalette = pilot && pilotRoute");
+  expect(source).toContain("<NotebookProvider palette={useOverlayPalette()}>");
+  expect(source).toContain('compact={pilot} title="Settings"');
+  expect(source.match(/fontFamily: notebookHeadingFont\(colors\)/g)).toHaveLength(2);
+  expect(source).toContain('photo={accountLoaded ? account.photo : ""}');
+  expect(source).toContain('<SettingsGroup featured title="Preferences">');
+});
+
 it("shares appearance across navigation, notebook screens and dialogs without changing route keys", () => {
   const root = readFileSync("app/_layout.tsx", "utf8");
   expect(root).toContain('<AppThemeProvider><RootContent /></AppThemeProvider>');

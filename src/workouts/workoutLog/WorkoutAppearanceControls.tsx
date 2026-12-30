@@ -6,7 +6,7 @@ import { notebookFonts, type NotebookColors } from "../../ui/notebook/tokens";
 const target = { minWidth: 48, minHeight: 48, justifyContent: "center", alignItems: "center" } as const;
 
 export function VersionF2Header({ colors, back, action, label, disabled }: {
-  colors: NotebookColors; back: () => void; label: "Start" | "Finish";
+  colors: NotebookColors; back: () => void; label: "Start timer" | "Finish";
   action?: () => void; disabled: boolean;
 }) {
   return <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", paddingHorizontal: 6, paddingVertical: 6,

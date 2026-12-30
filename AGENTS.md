@@ -4,12 +4,35 @@
 
 - Read `docs/project-overview.md` for the product, source map and working agreement.
   For UI work, read the relevant sections of `docs/training-notebook-design.md`.
+- For reviews, start with [the review tracker](docs/review-tracker.md).
+  It owns the next action and milestones. Reuse linked evidence and update
+  the tracker before handoff. Older handoffs may contain superseded tasks.
 - Read the relevant feature notes and latest checkpoint, then verify the active
   implementation. Historical mockups, unused functions and old checkpoints are
   not evidence of current behavior. Trace callers before attributing a feature
   to AI, a provider or a backend.
 - Inspect Git status and the intended base before editing. Preserve unrelated
   user changes. Work on a focused branch; never discard changes for convenience.
+
+## Keep usage proportional
+
+- Read focused excerpts and reuse verified context. Batch related checks,
+  filter logs to results and failures, and avoid repeated full-file reads.
+- For Android, prefer label assertions and bounded waits for routine navigation.
+  Inspect screenshots at design checkpoints and unexpected states. Use the local
+  `.dev-tools/android_check.py` when available. Verify foreground before input.
+- Run focused checks while iterating, then broader regression checks and one
+  documentation update per coherent change. Preserve safety and native coverage.
+- Check context at feature boundaries and during long tasks. Use
+  `python .dev-tools/usage_check.py` when available. Around 60% context use,
+  give the user one heads-up. If usage is unavailable, avoid guessing a percentage.
+- Keep related work in the same chat by default and allow automatic compaction.
+  Update the review tracker at each review milestone. After compaction, resume
+  from the latest decisions and linked evidence.
+- Recommend a fresh chat only for a concrete reason, such as persistent loss
+  of context, degraded performance or a substantially different project phase.
+  At a safe stopping point, provide a short handoff and ready-to-paste prompt.
+  Do not interrupt an active check or skip cleanup.
 
 ## Review architecture proportionately
 

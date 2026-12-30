@@ -1,3 +1,4 @@
+import { applicationId } from "expo-application";
 import { NativeModules, Platform } from "react-native";
 
 type SamsungHealthBodyCompositionPayload = {
@@ -15,18 +16,27 @@ type SamsungHealthBodyCompositionPayload = {
 };
 
 type SamsungHealthBodyCompositionModuleShape = {
+  supportsSilentReads?: boolean;
   isAvailable(): Promise<boolean>;
   hasBodyCompositionPermission(): Promise<boolean>;
   requestBodyCompositionPermission(): Promise<boolean>;
   readLatestBodyComposition(): Promise<SamsungHealthBodyCompositionPayload | null>;
 };
 
-const moduleRef = NativeModules.SamsungHealthBodyComposition as
+// The Play package has no Samsung partnership. Even Dev should exercise
+// the shipping Health Connect flow unless a tester explicitly opts in.
+const directTesting = typeof __DEV__ !== "undefined" && __DEV__ &&
+  applicationId === "com.kjeehwan.lastrep.dev" &&
+  process.env.EXPO_PUBLIC_TEST_SAMSUNG_HEALTH === "1";
+const moduleRef = (directTesting ? NativeModules.SamsungHealthBodyComposition : undefined) as
   | SamsungHealthBodyCompositionModuleShape
   | undefined;
 
 export const isSamsungHealthBodyCompositionSupported = (): boolean =>
   Platform.OS === "android" && !!moduleRef;
+
+// Older native clients can launch a resolution activity even on permission probes.
+export const supportsSilentSamsungReads = () => moduleRef?.supportsSilentReads === true;
 
 export const isSamsungHealthBodyCompositionAvailable = async (): Promise<boolean> => {
   if (!isSamsungHealthBodyCompositionSupported()) return false;
