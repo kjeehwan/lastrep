@@ -3,8 +3,8 @@ import * as Linking from "expo-linking";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { NotebookProvider, useNotebook } from "../src/ui/notebook/Notebook";
-import { notebookFonts } from "../src/ui/notebook/tokens";
+import { NotebookProvider, useNotebook, useOverlayPalette } from "../src/ui/notebook/Notebook";
+import { notebookFonts, notebookHeadingFont } from "../src/ui/notebook/tokens";
 import { useSharing } from "../src/sharing/SharingProvider";
 import { NotebookHeader } from "../src/ui/notebook/NotebookHeader";
 import { useNotebookStatusBar } from "../src/ui/notebook/useNotebookStatusBar";
@@ -58,7 +58,7 @@ function SharedWorkout() {
               accessibilityRole="header"
               style={{
                 color: colors.ink,
-                fontFamily: notebookFonts.editorial,
+                fontFamily: notebookHeadingFont(colors),
                 fontSize: 28,
                 lineHeight: 36,
               }}
@@ -95,7 +95,7 @@ function SharedWorkout() {
 }
 export default function SharedWorkoutRoute() {
   return (
-    <NotebookProvider>
+    <NotebookProvider palette={useOverlayPalette()}>
       <SharedWorkout />
     </NotebookProvider>
   );

@@ -1,5 +1,10 @@
+export function isNotebookEntry(pathname: string): boolean {
+  return pathname === "/auth/sign-in" || pathname === "/auth/sign-up" ||
+    pathname === "/shared-workout" || pathname.startsWith("/w/");
+}
+
 export function usesNotebookDesign(pathname: string): boolean {
-  return pathname.startsWith("/w/") || ["experience", "availability", "nickname", "health", "welcome", "practice"].some(step => pathname === `/onboarding/${step}`) || pathname === "/shared-workout" || pathname === "/auth/sign-in" || pathname === "/auth/sign-up" || pathname === "/home" || ["/workout", "/nutrition", "/sleep", "/profile", "/settings"].some((root) => pathname === root || pathname.startsWith(`${root}/`));
+  return isNotebookEntry(pathname) || ["experience", "availability", "nickname", "health", "welcome", "practice"].some(step => pathname === `/onboarding/${step}`) || pathname === "/home" || ["/workout", "/nutrition", "/sleep", "/profile", "/settings"].some((root) => pathname === root || pathname.startsWith(`${root}/`));
 }
 
 export function notebookTabBarHeight(bottomInset: number, fontScale: number): number {
@@ -11,5 +16,5 @@ export function offlineBannerLayout(inTabs: boolean, insets: { left: number; rig
 }
 
 export function notebookDialogTabHeight(pathname: string, bottomInset: number, fontScale: number): number | undefined {
-  return usesNotebookDesign(pathname) && pathname !== "/shared-workout" && !pathname.startsWith("/w/") && !pathname.startsWith("/auth/") && !pathname.startsWith("/onboarding/") ? notebookTabBarHeight(bottomInset, fontScale) : undefined;
+  return usesNotebookDesign(pathname) && !isNotebookEntry(pathname) && !pathname.startsWith("/onboarding/") ? notebookTabBarHeight(bottomInset, fontScale) : undefined;
 }

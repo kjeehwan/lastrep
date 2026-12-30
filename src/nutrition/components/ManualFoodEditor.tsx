@@ -6,7 +6,7 @@ import { useNutritionColors } from "../notebookPalette";
 import { NotebookModal } from "../../ui/notebook/NotebookModal";
 import { KeyboardAwareModalFrame } from "../../ui/KeyboardAwareModalFrame";
 import { AdaptiveModalCard } from "../../ui/AdaptiveModalCard";
-import { notebookFonts } from "../../ui/notebook/tokens";
+import { notebookFonts, notebookHeadingFont } from "../../ui/notebook/tokens";
 import { useFoodEditorStyles } from "./foodEditorStyles";
 
 export function ManualFoodEditor({ onClose, onSave }: { onClose: () => void; onSave: (food: ManualFood) => Promise<void> }) {
@@ -31,7 +31,7 @@ export function ManualFoodEditor({ onClose, onSave }: { onClose: () => void; onS
   return <NotebookModal visible transparent animationType="fade" onRequestClose={close}>
     <KeyboardAwareModalFrame style={styles.backdrop} onDismiss={close}>
       <AdaptiveModalCard contentSized style={styles.card} contentContainerStyle={{ gap: 20 }}>
-        <Text style={{ ...text, fontFamily: notebookFonts.editorial, fontSize: 22 }}>Manual food entry</Text>
+        <Text accessibilityRole="header" style={{ ...text, fontFamily: notebookHeadingFont(colors), fontSize: 22 }}>Manual food entry</Text>
         <View style={{ gap: 8 }}><Text nativeID="manual-food-name" style={text}>Food name</Text><NotebookTextInput accessibilityLabel="Manual food name" accessibilityLabelledBy="manual-food-name" disableFullscreenUI editable={!pending} style={input} value={name} onChangeText={setName} maxLength={80} placeholder={name ? undefined : "e.g. Homemade rice bowl"} placeholderTextColor={colors.muted} /></View>
         <Text style={{ ...text, color: colors.muted }}>Enter nutrition for the whole amount you are adding. No weight is inferred.</Text>
         {["Calories (kcal)", "Protein (g)", "Carbs (g)", "Fat (g)"].map((label, index) => <View key={label} style={{ gap: 8 }}>

@@ -8,16 +8,74 @@ precedence. IDs identify journeys and scores describe observed tasks out of 40.
 
 ## Next action
 
-**Prepare for the [next closed test](product-backlog.md#next-closed-test).**
+**Review the local startup and visual fixes for the [next closed test](product-backlog.md#next-closed-test).**
 [Play and EAS both confirmed 60](product-backlog.md#december-30-play-and-eas-version-check).
-Production is at full rollout. [Candidate 61 is ready for source integration](product-backlog.md#december-30-v61-redesign-and-local-checks).
-The redesign applies to all signed-in v61 testers. The reviewed changes
-are grouped on `feat/v61-redesign` for a PR into `main`. Check hosted CI
-and review the PR before a separate merge decision. The code is unreserved.
-No build or deployment authorized. The
+Production is at full rollout. PRs #140 and #141 merged through `cf42a0d`.
+All signed-in v61 testers get the redesign. CI and local production preflight
+passed on that earlier revision, including 19 enabled Expo Doctor checks.
+The [phone follow-up](#december-30-samsung-startup-and-visual-follow-up)
+is local on `review/v61-phone-consistency`. After approval and integration,
+repeat fresh production preflight and Expo Doctor on the exact candidate.
+Version 61 is unreserved. No production build or deployment authorized. The
 [Android follow-up](product-backlog.md#december-30-android-verification)
 passed on Dev. Investigate the Windows emulator shutdown crash before
 another such run. Prefer the phone for non-disruptive checks.
+
+## December 30 Samsung startup and visual follow-up
+
+- **Android startup fixed on Dev.** Request the native gesture module before
+  the first root render so lazy loading cannot defer registry initialization.
+  The existing Dev client reached authentication. A matching arm64 Dev debug
+  rebuild passed repeated signed-out cold starts, a signed-in cold start with
+  draft recovery, and scrolling and navigation in the workout editor.
+  The exact dependency trigger remains unknown. Check cold starts on Play.
+- **Design changes.** Authentication, password reset dialog and shared-plan
+  entry follow the same palette as the tabs on v61 and isolated Android Dev.
+  The gate only controls appearance. Earlier build restrictions remain.
+  The Workout menu has the compact header. Four shortcuts use two columns,
+  and six retain three columns at ordinary text sizes.
+- **Broader review.** Compared 32 paired views in light and dark on the
+  Samsung phone with a disposable local account. Covered all five tabs,
+  Settings, public entry, unavailable shared link, calendar, sharing off,
+  workout states, exercise and food pickers, sleep, targets and dialogs.
+  Also sampled routines, program editor, history, keyboard and larger text.
+  Use the prior journey evidence for flows beyond these visual states.
+- **Two findings fixed.** Nutrition dialogs now use the theme heading.
+  Checked manual entry, food details and Save this meal in both themes.
+  A missing food module during a Dev refresh cleared after a clean Metro
+  restart. Search returned results and the synthetic meal appeared in the
+  diary. Home Readiness now stacks at 150% and showed full labels before and
+  after scrolling. Confirmed ordinary and 130% text and 150% Workout controls.
+- **Checks.** TypeScript, lint, Android native verification, web export and
+  1,243 tests passed with 108 skipped. Restored System appearance, dark mode
+  and 100% text. Signed out and verified empty local Auth and Firestore.
+  No production build, release verification or iOS review in this pass.
+
+## December 30 Samsung comparison and design consistency
+
+- **Initial startup finding.** The installed Dev client crashed before sign-in on
+  `cf42a0d`, including a clean dependency install. Android reported
+  “Tried to access a non-existent registry” in `RNGestureHandlerRootHelper`.
+  In a disposable copy, requesting `RNGestureHandlerModule` before mounting
+  the root changed the missing module ID to 0 and allowed startup. The checks
+  below used that diagnostic copy. See the follow-up above for the fix.
+- **Weight passed.** Samsung Health → Health Connect → automatic foreground
+  import on a disposable local account. The point measurement was inside the
+  one-year query. Source minute, saved time, weight, one history row, Profile
+  date and displayed kg matched. Turned off the test account's sync and
+  removed its copy and account. Source records and OS grants unchanged.
+  Direct Samsung SDK accuracy, other metrics, sleep and steps remain separate.
+- **Consistency review.** A second synthetic account showed a common dark
+  palette, type and bottom tabs across Home, Workout, Nutrition, Sleep and
+  Profile. Also viewed Settings, Training, the empty workout editor, Add
+  exercise and food search. Light mode was sampled and System restored.
+  Workout menu uses a taller header than Nutrition, Sleep and Profile.
+  The empty editor leaves Build workout alone below three shortcuts.
+  Both initial findings were addressed in the follow-up.
+- **Theme boundaries.** Code inspection found the base palette in sign-in,
+  sign-up and shared plan entry (including /w links). Welcome redirects to Home.
+  The follow-up extended the palette to entry screens. External reset
+  branding remains separate.
 
 ## Time-dependent sign-off
 
@@ -139,7 +197,7 @@ and devices. Reopen a task for a specific change, failure or missing condition.
 | [Settings](product-backlog.md#december-25-body-sync-and-settings-review) 29 → 28 → 31 | Rest controls, settings and access badge. Play subscription actions remain gated. |
 | [Calendar and workout history](product-backlog.md#december-25-calendar-and-workout-history-review) 21 → 32 | Saved workouts, date edits and totals. Individual lift history belongs to 06. |
 | [Sharing and Inbox](product-backlog.md#december-2526-sharing-and-inbox) 25 → 32 | Internal Dev delivery, cached data and account isolation. External recipients belong to 08. |
-| [Health connection](product-backlog.md#december-26-health-connection-closeout) 24 → 31 | Android Dev steps 1–5 complete. [Automatic body import](product-backlog.md#december-26-automatic-body-import-verification) has separate Dev evidence. Source comparison requires consent. Uncoached Play setup with sharing off remains open. |
+| [Health connection](product-backlog.md#december-26-health-connection-closeout) 24 → 31 | Android Dev steps 1–5 complete. [Automatic body import](product-backlog.md#december-26-automatic-body-import-verification) and [weight comparison via Health Connect](#december-30-samsung-comparison-and-design-consistency) passed. Uncoached Play setup with sharing off remains open. |
 
 ## Verification milestones
 

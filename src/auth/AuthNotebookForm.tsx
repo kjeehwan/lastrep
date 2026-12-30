@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LastrepLogo from "../../components/LastrepLogo";
 import { useNotebook, useNotebookStyles } from "../ui/notebook/Notebook";
 import { useNotebookStatusBar } from "../ui/notebook/useNotebookStatusBar";
-import { notebookFonts, type NotebookColors } from "../ui/notebook/tokens";
+import { notebookFonts, notebookHeadingFont, type NotebookColors } from "../ui/notebook/tokens";
 import type { AuthMode } from "./authPresentation";
 import { focusedInputScrollOffset } from "../ui/keyboardViewport";
 import { Eye, EyeOff } from "lucide-react-native";
@@ -102,7 +102,7 @@ export function AuthNotebookForm({ mode, email, password, onEmailChange, onPassw
 const createStyles = (colors: NotebookColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
   content: { width: "100%", maxWidth: 540, alignSelf: "center", paddingHorizontal: 20, paddingTop: 28, gap: 24 },
-  intro: { gap: 10 }, title: { fontFamily: notebookFonts.editorial, fontSize: 26, lineHeight: 32, color: colors.ink },
+  intro: { gap: 10 }, title: { fontFamily: notebookHeadingFont(colors), fontSize: 26, lineHeight: 32, color: colors.ink },
   supporting: { fontFamily: notebookFonts.body, fontSize: 14, lineHeight: 20, color: colors.muted },
   form: { gap: 12 }, field: { gap: 8 }, label: { fontFamily: notebookFonts.semibold, fontSize: 14, lineHeight: 20, color: colors.ink },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.surface, fontFamily: notebookFonts.body, fontSize: 16, color: colors.ink },

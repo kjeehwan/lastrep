@@ -3337,7 +3337,7 @@ export default function WorkoutLog() {
           importantForAccessibility={showMyRoutinesModal ? "no-hide-descendants" : "auto"}>
         {versionF2 ? <VersionF2Header colors={colors} back={handleGoBack}
           label={started ? "Finish" : "Start timer"} action={exercises.length ? (started ? finishWorkout : startWorkoutTimer) : undefined} disabled={saving} />
-          : <NotebookHeader compact={keyboardHeight > 0 && width > height} title={routineBuilderMode && workoutView === "editor" ? routineEditId ? "Edit routine" : "Create routine" : "Workout"}
+          : <NotebookHeader compact={(!!colors.pilot && workoutView === "choices") || (keyboardHeight > 0 && width > height)} title={routineBuilderMode && workoutView === "editor" ? routineEditId ? "Edit routine" : "Create routine" : "Workout"}
             onBack={handleGoBack} right={!routineBuilderMode || workoutView === "choices" ? <SharingInboxButton /> :
               <TouchableOpacity accessibilityRole="button" accessibilityLabel="Routine draft actions" style={styles.iconButton} onPress={() => setBuilderMenu(true)}>
                 <Ionicons name="ellipsis-horizontal" size={20} color={colors.ink} />

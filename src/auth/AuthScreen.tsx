@@ -15,13 +15,13 @@ import { AuthNotebookForm } from "./AuthNotebookForm";
 import { requestGoogleIdToken } from "./googleSignIn";
 import { useAuthRequest } from "./useAuthRequest";
 import { type AuthMode, switchAuthMode, validateAuthFields } from "./authPresentation";
-import { NotebookProvider } from "../ui/notebook/Notebook";
+import { NotebookProvider, useOverlayPalette } from "../ui/notebook/Notebook";
 import { auth } from "../config/firebaseConfig";
 import { createOnboardingUser, resolveOnboardingDestination } from "../onboarding/onboardingService";
 import { buildDefaultUserDoc, getDecisionUsage, getUserData, saveUserData } from "../userData";
 
 export function AuthScreen({ initialMode }: { initialMode: AuthMode }) {
-  return <NotebookProvider><AuthContent initialMode={initialMode} /></NotebookProvider>;
+  return <NotebookProvider palette={useOverlayPalette()}><AuthContent initialMode={initialMode} /></NotebookProvider>;
 }
 
 function AuthContent({ initialMode }: { initialMode: AuthMode }) {
