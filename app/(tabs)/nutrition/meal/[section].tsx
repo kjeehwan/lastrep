@@ -15,7 +15,7 @@ import { getNutritionProfile ,
   updateMeal,
 } from "@/src/nutrition/meals";
 import { notebookSheet, useNotebookStyles } from "@/src/ui/notebook/Notebook";
-import { notebookFonts, type NotebookColors } from "@/src/ui/notebook/tokens";
+import { notebookHeadingFont, type NotebookColors } from "@/src/ui/notebook/tokens";
 import { NotebookModal as Modal } from "@/src/ui/notebook/NotebookModal";
 import { nutritionPalette, useNutritionColors } from "@/src/nutrition/notebookPalette";
 import { AdaptiveModalCard } from "../../../../src/ui/AdaptiveModalCard";
@@ -737,7 +737,7 @@ const createStyles = (baseColors: NotebookColors) => {
   quickActionDisabled: { opacity: 0.45 },
   modalBackdrop: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: colors.overlay },
   modalCard: { width: "100%", maxWidth: 560, padding: 20, gap: 20, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 8 },
-  modalTitle: { color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 22, marginBottom: 8 },
+  modalTitle: { color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: 22, marginBottom: 8 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 4, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, justifyContent: "center" },
   chipActive: { borderColor: colors.ink, backgroundColor: colors.subtle },

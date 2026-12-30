@@ -10,11 +10,14 @@ export function nextWorkoutSet(exercises: Exercise[], editing: string | null) {
 }
 
 // Appearance only. Play controls distribution of the closed-test bundle.
-// Promoting the same bundle keeps the redesign for all signed-in users.
+export function hasRedesignedEntry(app: string | null, project: string | undefined, build: string | null) {
+  return app === "com.kjeehwan.lastrep" && project === "lastrep-ebac5" && build === "61";
+}
+
 export function isWorkoutPilot(uid: string, app: string | null, project: string | undefined,
   build: string | null, fingerprint: string | undefined) {
+  if (hasRedesignedEntry(app, project, build)) return !!uid;
   if (!uid || app !== "com.kjeehwan.lastrep" || project !== "lastrep-ebac5") return false;
-  if (build === "61") return true;
   if ((build !== "58" && build !== "59" && build !== "60") || !fingerprint) return false;
   const hash = new Sha1();
   // Preserve the original account restriction for earlier builds.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { notebookDark, notebookPaper, notebookFonts, notebookHeadingFont } from "../../ui/notebook/tokens";
-import { isWorkoutPilot, nextWorkoutSet, setPalette, workoutPalette } from "./workoutAppearance";
+import { hasRedesignedEntry, isWorkoutPilot, nextWorkoutSet, setPalette, workoutPalette } from "./workoutAppearance";
 
 const exercise = (id: string, done: boolean[]) => ({
   id, name: id, sets: done.map(checked => ({ weightKg: 70, reps: "8", done: checked })),
@@ -8,6 +8,15 @@ const exercise = (id: string, done: boolean[]) => ({
 
 describe("workout appearance", () => {
   const app = "com.kjeehwan.lastrep", project = "lastrep-ebac5";
+  it("themes public entry screens only on the designated production build", () => {
+    expect(hasRedesignedEntry(app, project, "61")).toBe(true);
+    for (const build of [null, "58", "59", "60", "62"]) {
+      expect(hasRedesignedEntry(app, project, build)).toBe(false);
+    }
+    expect(hasRedesignedEntry(app + ".dev", project, "61")).toBe(false);
+    expect(hasRedesignedEntry(app, "demo-other", "61")).toBe(false);
+    expect(isWorkoutPilot("", app, project, "61", undefined)).toBe(false);
+  });
   const fixture = "027a48c8a8727885a0aa7936d0d7e668b683c423";
   it.each(["58", "59", "60"])("limits automatic pilot access to the original pilot account on build %s", build => {
     expect(isWorkoutPilot("fixture", app, project, build, fixture)).toBe(true);

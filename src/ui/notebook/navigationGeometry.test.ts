@@ -1,5 +1,16 @@
 import { expect, it } from "vitest";
-import { notebookDialogTabHeight, notebookTabBarHeight, offlineBannerLayout, usesNotebookDesign } from "./navigationGeometry";
+import { isNotebookEntry, notebookDialogTabHeight, notebookTabBarHeight, offlineBannerLayout, usesNotebookDesign } from "./navigationGeometry";
+
+it("restricts the public palette to authentication and shared plan entry", () => {
+  for (const path of ["/auth/sign-in", "/auth/sign-up", "/w/example-token", "/shared-workout"]) {
+    expect(isNotebookEntry(path)).toBe(true);
+    expect(usesNotebookDesign(path)).toBe(true);
+    expect(notebookDialogTabHeight(path, 24, 1)).toBeUndefined();
+  }
+  for (const path of ["/auth/unknown", "/home", "/workout", "/settings", "/onboarding/welcome"]) {
+    expect(isNotebookEntry(path)).toBe(false);
+  }
+});
 
 it("keeps offline notices in the auth layout and clear of side navigation and tabs", () => {
   const insets = { left: 32, right: 48, bottom: 24 };

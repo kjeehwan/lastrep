@@ -6,7 +6,7 @@ import { ManualFoodEditor } from "@/src/nutrition/components/ManualFoodEditor";
 import { type ManualFood } from "@/src/nutrition/manualFood";
 import { NotebookHeader } from "@/src/ui/notebook/NotebookHeader";
 import { notebookSheet, useNotebookStyles } from "@/src/ui/notebook/Notebook";
-import { notebookFonts, type NotebookColors } from "@/src/ui/notebook/tokens";
+import { notebookFonts, notebookHeadingFont, type NotebookColors } from "@/src/ui/notebook/tokens";
 import { NotebookModal as Modal } from "@/src/ui/notebook/NotebookModal";
 import { nutritionPalette, useNutritionColors } from "@/src/nutrition/notebookPalette";
 import { AdaptiveModalCard } from "../../../../src/ui/AdaptiveModalCard";
@@ -1203,7 +1203,7 @@ const createStyles = (baseColors: NotebookColors) => {
     gap: 8,
   },
   scannerMessage: { color: colors.warning, fontSize: 12, lineHeight: 17 },
-  modalTitle: { color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 22, marginBottom: 8 },
+  modalTitle: { color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: 22, marginBottom: 8 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 4, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, justifyContent: "center" },
   chipActive: { borderColor: colors.ink, backgroundColor: colors.subtle },

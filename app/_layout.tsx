@@ -13,7 +13,7 @@ import { useWorkoutPilot } from "../src/workouts/workoutLog/WorkoutTabAppearance
 import { workoutPalette } from "../src/workouts/workoutLog/workoutAppearance";
 import { NotebookOverlayPalette } from "../src/ui/notebook/Notebook";
 import { notebookDark, notebookPaper } from "../src/ui/notebook/tokens";
-import { LogBox, Platform } from 'react-native';
+import { LogBox, Platform, TurboModuleRegistry } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { OfflineBannerProvider } from '@/components/OfflineBanner';
@@ -23,11 +23,17 @@ import { initializeRevenueCat, isDevBillingBuild, syncRevenueCatIdentity } from 
 import { logAnalyticsRuntimeDiagnostics } from '@/src/analytics/analytics';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AppThemeProvider } from '@/src/theme/AppThemeProvider';
-import { usesNotebookDesign } from '@/src/ui/notebook/navigationGeometry';
+import { isNotebookEntry, usesNotebookDesign } from '@/src/ui/notebook/navigationGeometry';
 
 export const unstable_settings = {
   anchor: '(tabs)',
 };
+
+if (Platform.OS === 'android') {
+  // RNGH 3 reads its native module ID during the first root render. Inline
+  // requires can otherwise defer registry creation until after that render.
+  TurboModuleRegistry.getEnforcing('RNGestureHandlerModule');
+}
 
 if (Platform.OS !== 'web') {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -66,9 +72,10 @@ function RootContent() {
   useRestAlertNavigation();
   const colorScheme = useColorScheme();
   const pathname = usePathname();
-  const pilot = useWorkoutPilot(auth);
+  const entry = isNotebookEntry(pathname);
+  const pilot = useWorkoutPilot(auth, entry);
   // Keep the outgoing diary in its own theme throughout meal and search transitions.
-  const pilotRoute = pathname === "/onboarding/welcome" ||
+  const pilotRoute = entry || pathname === "/onboarding/welcome" ||
     pathname === "/home" || pathname === "/sleep" || pathname === "/profile" || pathname === "/settings" ||
     pathname === "/nutrition" || pathname.startsWith("/nutrition/") ||
     pathname === "/workout" || pathname.startsWith("/workout/");

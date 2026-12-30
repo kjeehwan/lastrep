@@ -928,10 +928,13 @@ function Home({ uid }: { uid: string }) {
     onPress={() => setShowAdjustInputsModal(true)}>
     <Text style={styles.todayPlanLinkText}>{pilot ? (checkIn ? "Edit check-in" : "Check in") : "Edit recovery check-in"}</Text>
   </TouchableOpacity>;
+  const readinessRow = pilot && largeText
+    ? styles.stackedReadinessRow
+    : [styles.sectionHeaderRow, { flexWrap: "wrap" as const }];
   const readinessPanel = (
         <View style={!pilot && styles.section}>
           <View style={[styles.card, styles.outlinedPanel, pilot && { gap: 6, paddingVertical: 10 }]}>
-            <View style={[styles.sectionHeaderRow, { flexWrap: "wrap" }]}>
+            <View style={readinessRow}>
               <View style={{ flexDirection: "row", alignItems: "center", maxWidth: "100%" }}>
               <Text style={[styles.homeSectionHeading, pilot && { fontSize: 21 }]}>Readiness</Text>
               <NotebookInfoButton label="About recovery readiness" onPress={() =>
@@ -950,7 +953,7 @@ function Home({ uid }: { uid: string }) {
             {!pilot && checkInButton}
             {pilot && !checkIn ? (
               <TouchableOpacity accessibilityRole="button" accessibilityHint="Opens sleep history"
-                style={[styles.sectionHeaderRow, { minHeight: 48, flexWrap: "wrap" }]}
+                style={[readinessRow, { minHeight: 48 }]}
                 onPress={() => trendsRef.current?.open("recovery_sleep")}>
                 <Text style={styles.cardText}>Latest sleep{latestSleep ? " / " + parseSleepDate(latestSleep.dateKey).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}</Text>
                 <Text style={styles.metricValueSmall}>{sleepDurationText(latestSleep?.sleepHours ?? null)} {"\u203a"}</Text>
@@ -1649,6 +1652,7 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
     fontWeight: "800",
     marginBottom: 10,
   },
+  stackedReadinessRow: { gap: 4, alignItems: "stretch" },
   sectionHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",

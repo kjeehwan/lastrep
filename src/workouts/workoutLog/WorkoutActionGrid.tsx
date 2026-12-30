@@ -19,7 +19,7 @@ export function WorkoutActionGrid({ versionF2 = false, hasWorkout, onRoutines, o
   const { colors } = useNotebook();
   const styles = useNotebookStyles(createStyles);
   const { fontScale } = useWindowDimensions();
-  const columns = fontScale >= 1.5 ? 2 : 3;
+  const columns = !hasWorkout || fontScale >= 1.5 ? 2 : 3;
   const actions = [
     { label: "My routines", name: "My routines", Icon: BookOpen, onPress: onRoutines },
     { label: "Create routine", name: "Create routine", Icon: FilePlus2, onPress: onCreate },
