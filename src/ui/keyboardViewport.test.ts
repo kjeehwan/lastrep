@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { focusedInputScrollOffset, modalFooterShouldScroll, modalViewportHeight } from "./keyboardViewport";
 
+it("reveals results below a visible search field and keeps the field on screen in short windows", () => {
+  expect(focusedInputScrollOffset(100, 200, 300, 400, 48, 180)).toBe(240);
+  expect(focusedInputScrollOffset(240, 200, 300, 260, 48, 180)).toBe(240);
+  expect(focusedInputScrollOffset(100, 200, 100, 240, 48, 180)).toBe(128);
+});
+
 it("lets the footer scroll instead of consuming the entire short or enlarged-text modal", () => {
   expect(modalFooterShouldScroll(180, 1.1)).toBe(true);
   expect(modalFooterShouldScroll(400, 2)).toBe(true);

@@ -1,6 +1,9 @@
 import { Stack } from "expo-router";
-import React from "react";
-import { NotebookProvider } from "../../../src/ui/notebook/Notebook";
+import React, { useState, useEffect } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "@/src/config/firebaseConfig";
+import { MealSelectionProvider } from "@/src/nutrition/MealSelectionProvider";
+import { NotebookProvider, useOverlayPalette } from "../../../src/ui/notebook/Notebook";
 import { useNotebookStatusBar } from "../../../src/ui/notebook/useNotebookStatusBar";
 
 function NutritionRoutes() {
@@ -14,5 +17,11 @@ function NutritionRoutes() {
   );
 }
 
-export default function NutritionLayout() { return <NotebookProvider><NutritionRoutes /></NotebookProvider>; }
+export default function NutritionLayout() {
+  const [owner, setOwner] = useState(auth.currentUser?.uid);
+  useEffect(() => onAuthStateChanged(auth, user => setOwner(user?.uid)), []);
+  return <NotebookProvider palette={useOverlayPalette()}>
+    <MealSelectionProvider key={owner ?? "signed-out"}><NutritionRoutes /></MealSelectionProvider>
+  </NotebookProvider>;
+}
 

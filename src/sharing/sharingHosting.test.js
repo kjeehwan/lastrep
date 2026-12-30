@@ -75,6 +75,13 @@ describe("public sharing landing page", () => {
     expect(shared).toContain('id="preview"');
     expect(shared).not.toContain('class="hero"');
   });
+  it("shows the saved username or the legacy nickname on external links", () => {
+    const doc = documentFixture();
+    renderSnapshot(doc, { sender: { nickname: "Demo", username: "before" }, plan });
+    expect(doc.getElementById("status").textContent).toBe("From @before");
+    renderSnapshot(doc, { sender: { nickname: "Demo" }, plan });
+    expect(doc.getElementById("status").textContent).toBe("From Demo");
+  });
   it("renders a program's day order, rest days and safely escaped routine details", async () => {
     const program = {version:2,kind:"program",title:"Four-day cycle",effortScale:"rir",days:[{type:"workout",title:"Chest",routineKey:"r1"},{type:"rest",title:"Rest",routineKey:null}],routines:[{key:"r1",plan}]};
     const snapshot={sender:{nickname:"Example"},plan:program},doc=documentFixture();
@@ -82,11 +89,13 @@ describe("public sharing landing page", () => {
     expect((await loadSnapshot(shortToken,fetcher)).plan.version).toBe(2);
     renderSnapshot(doc,snapshot);
     const preview=doc.getElementById("preview");
-    expect(preview.children[0].textContent).toBe("2-day cycle · 1 routines");
+    expect(preview.children[0].textContent).toBe("2-day cycle · 1 routine");
     expect(preview.children[1].tag).toBe("details");expect(preview.children[1].children[0].children.map(n=>n.textContent)).toEqual(["1","Chest"]);
     expect(preview.children[1].children[1].children[0].textContent).toBe("Bench press");
     expect(preview.children[2].children[0].children.map(n=>n.textContent)).toEqual(["2","Rest"]);
     expect(doc.title).toBe("Shared program · Lastrep");
+    renderSnapshot(doc, { ...snapshot, plan: { ...program, routines: [...program.routines, { key: "r2", plan }] } });
+    expect(preview.children[0].textContent).toBe("2-day cycle · 2 routines");
   });
   it("shows exercise targets separately from set prescriptions using the chosen effort scale", () => {
     const doc = documentFixture();

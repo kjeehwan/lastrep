@@ -22,6 +22,7 @@ export function normalizeExerciseSearch(value: string): string {
     .replace(/\b(push|pull|chin|sit)[ -]?ups?\b/g, "$1 up")
     .replace(/\bpull[ -]?downs?\b/g, "pull down")
     .replace(/\bskull[ -]?crushers?\b/g, "skull crusher")
+    .replace(/\bmiddle[ -]+back\b/g, "mid back")
     .replace(/\bbody only\b/g, "bodyweight")
     .replace(/\bresistance bands?\b/g, "band")
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(/\s+/)
@@ -148,7 +149,11 @@ export function getExerciseSubstitutions(catalog: ExerciseCatalogItem[], target:
     .filter((word) => !/^(barbell|dumbbell|kettlebell|cable|machine|bodyweight|with|from|on|the|a|and|to|of)$/.test(word));
   const targetWords = titleWords(target);
   const activity = exerciseActivity(target);
-  const movement = normalizeExerciseSearch(target.movementPattern);
+  // A row is a horizontal pull even when the provider only says "compound".
+  // Preserve the family gate for upright rows, rowing machines and other activities.
+  const movementOf = (item: ExerciseCatalogItem, group: string | null) => group === "row"
+    ? "horizontal pull" : normalizeExerciseSearch(item.movementPattern);
+  const movement = movementOf(target, family);
   const specificPattern = !!movement && !/^(compound|isolation|general|strength|push|pull|static|cardio|stretching|plyometrics)$/.test(movement);
   const anchors = (item: ExerciseCatalogItem) => titleWords(item).filter((word) => word.length > 2 &&
     !/^(standing|seated|lying|kneeling|incline|decline|flat|bent|over|front|back|side|upper|lower|single|double|one|two|arm|leg|hand|grip|wide|narrow|close|alternate|alternating|chest|shoulder|bicep|tricep|calf|quad|hamstring|glute|abs|raise|press|left|right|version|exercise|movement|workout|training|only|weighted|weight)$/.test(word));
@@ -157,10 +162,11 @@ export function getExerciseSubstitutions(catalog: ExerciseCatalogItem[], target:
     normalizeExerciseSearch(value) === normalizeExerciseSearch(other)));
   return catalog.filter((item) => normalizeExerciseSearch(item.name) !== normalizeExerciseSearch(target.name))
     .map((item) => {
-      const sameFamily = !!family && exerciseFamily(item) === family;
+      const candidateFamily = exerciseFamily(item);
+      const sameFamily = !!family && candidateFamily === family;
       const sameActivity = exerciseActivity(item) === activity;
       const primaryOverlap = overlap(item.primaryMuscles, target.primaryMuscles);
-      const patternMatch = specificPattern && normalizeExerciseSearch(item.movementPattern) === movement;
+      const patternMatch = specificPattern && movementOf(item, candidateFamily) === movement;
       const sharedAnchor = anchors(item).some((word) => targetAnchors.includes(word));
       // Every target goes through the same relevance gate. A category, equipment,
       // difficulty or secondary-muscle match alone never fills the default list.
@@ -177,6 +183,8 @@ export function getExerciseSubstitutions(catalog: ExerciseCatalogItem[], target:
       if (item.difficulty === target.difficulty) score += 1;
       if (sameFamily) {
         const candidateWords = titleWords(item);
+        // Surface standard alternatives before heavily qualified variations.
+        if (primaryOverlap && candidateWords.length <= 2) score += 2;
         score += targetWords.filter((word) => candidateWords.includes(word)).length * 4;
         score -= candidateWords.filter((word) => !targetWords.includes(word)).length * 0.5;
         // Added apparatus is a more specific setup. Prefer ordinary variations
@@ -197,8 +205,11 @@ export function searchExerciseIndex(index: ExerciseSearchIndex, query: string): 
   const vocabulary = new Set(index.flatMap((entry) => [...entry.identity, ...entry.primary, ...entry.secondary]));
   // Only the final word can be unfinished. No arbitrary substring/subsequence
   // hits (e.g. "lat" inside "lateral", or one word out of "incline press").
+  // Once the user supplies context, even the first letter of the next word
+  // can narrow the list. Keep complete terms such as "lat" exact.
+  const minPrefix = tokens.length > 1 ? 1 : 2;
   const matches = (word: string, token: string, position: number) => word === token ||
-    (position === tokens.length - 1 && token.length >= 2 && !completeWords.has(token) && !vocabulary.has(token) && word.startsWith(token));
+    (position === tokens.length - 1 && token.length >= minPrefix && !completeWords.has(token) && !vocabulary.has(token) && word.startsWith(token));
   const contains = (bag: string[], token: string, position: number) => bag.some((word) => matches(word, token, position));
   return index.map((entry) => {
     const all = [...entry.identity, ...entry.primary, ...entry.secondary];

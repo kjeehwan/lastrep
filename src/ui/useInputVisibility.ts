@@ -6,6 +6,7 @@ import { focusedInputScrollOffset } from "./keyboardViewport";
 export function useInputVisibility() {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
+  const spaceBelow = useRef(0);
   const ownedInput = useRef<ReturnType<typeof TextInput.State.currentlyFocusedInput>>(null);
   const frame = useRef<number | null>(null);
   const { width, height } = useWindowDimensions();
@@ -19,7 +20,7 @@ export function useInputVisibility() {
         const keyboardTop = Keyboard.metrics?.()?.screenY;
         const visibleHeight = keyboardTop == null ? viewportHeight : Math.min(viewportHeight, Math.max(0, keyboardTop - top));
         if (visibleHeight <= 0) return;
-        const next = focusedInputScrollOffset(offset.current, top, visibleHeight, inputTop, inputHeight);
+        const next = focusedInputScrollOffset(offset.current, top, visibleHeight, inputTop, inputHeight, spaceBelow.current);
         if (Math.abs(next - offset.current) > 1) scroll.scrollTo({ y: next, animated: false });
       });
     });
@@ -30,7 +31,8 @@ export function useInputVisibility() {
       frame.current = requestAnimationFrame(() => { frame.current = null; reveal(); });
     });
   }, [reveal]);
-  const onInputFocus = useCallback(() => {
+  const onInputFocus = useCallback((requestedSpace = 0) => {
+    spaceBelow.current = requestedSpace;
     ownedInput.current = TextInput.State.currentlyFocusedInput();
     schedule();
   }, [schedule]);

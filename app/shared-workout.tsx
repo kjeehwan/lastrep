@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import * as Linking from "expo-linking";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
@@ -16,7 +16,12 @@ function SharedWorkout() {
     { colors } = useNotebook(),
     router = useRouter(),
     focused = useIsFocused();
-  const validToken = typeof token === "string" && /^(?:[a-f0-9]{64}|[A-Za-z0-9_-]{32})$/.test(token);
+  const [unavailableToken, setUnavailableToken] = useState<string | null>(null);
+  const validToken = typeof token === "string" && token !== unavailableToken &&
+    /^(?:[a-f0-9]{64}|[A-Za-z0-9_-]{32})$/.test(token);
+  const openPlan = useCallback(() => {
+    if (validToken) openToken(token, () => setUnavailableToken(token));
+  }, [validToken, token, openToken]);
   const leaveLink = () => {
     if (uid) router.replace("/home");
     else {
@@ -25,12 +30,10 @@ function SharedWorkout() {
     }
   };
   useEffect(() => {
-    if (focused && typeof token === "string" && /^(?:[a-f0-9]{64}|[A-Za-z0-9_-]{32})$/.test(token))
-      openToken(token);
-  }, [token, uid, focused, openToken]);
+    if (focused) openPlan();
+  }, [uid, focused, openPlan]);
   useEffect(() => {
-    if (!focused || typeof token !== "string" || !/^(?:[a-f0-9]{64}|[A-Za-z0-9_-]{32})$/.test(token))
-      return;
+    if (!focused || !validToken) return;
     const subscription = Linking.addEventListener("url", ({ url }) => {
       const incoming = Linking.parse(url);
       if (
@@ -39,10 +42,10 @@ function SharedWorkout() {
           incoming.path === `w/${token}`) &&
         (incoming.queryParams?.token === token || incoming.path === `w/${token}`)
       )
-        openToken(token);
+        openPlan();
     });
     return () => subscription.remove();
-  }, [focused, token, openToken]);
+  }, [focused, token, validToken, openPlan]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
       <NotebookHeader title="Shared plan" onBack={leaveLink} />
@@ -80,10 +83,10 @@ function SharedWorkout() {
               <SettingsAction
                 label="Open shared plan"
                 primary
-                onPress={() => openToken(token!)}
+                onPress={openPlan}
               />
             )}
-            <SettingsAction label={uid ? "Go to Home" : "Sign in to use this plan"} onPress={leaveLink} />
+            <SettingsAction label={uid ? "Go to Home" : validToken ? "Sign in to use this plan" : "Go to sign in"} onPress={leaveLink} />
           </View>
         </View>
       </ScrollView>

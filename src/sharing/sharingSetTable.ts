@@ -18,7 +18,7 @@ export function sharingSetTable(exercise: SharedWorkoutExercise, scale: EffortSc
     unit, showEffort,
     rows: exercise.sets.map(set => {
       if (set.setType !== "warmup") working++;
-      return {
+      const row = {
         marker: set.setType === "normal" ? String(working) : markers[set.setType],
         label: set.setType === "normal" ? `Set ${working}` : names[set.setType],
         load: set.weightKg == null ? "\u2014" : number(set.weightKg * (unit === "lbs" ? 2.2046226218 : 1)),
@@ -27,6 +27,11 @@ export function sharingSetTable(exercise: SharedWorkoutExercise, scale: EffortSc
         distance: set.distanceKm == null ? "\u2014" : number(set.distanceKm / (unit === "mi" ? 1.60934 : 1)),
         effort: rpeToEffort(set.targetRpe, scale) || "\u2014",
       };
+      const values = cardio
+        ? [set.durationSec != null && `${row.duration} duration`, set.distanceKm != null && `${row.distance} ${unit}`]
+        : [set.weightKg != null && `${row.load} ${unit}`, set.reps && `${row.reps} reps`];
+      const target = showEffort && set.targetRpe != null && `target ${scale.toUpperCase()} ${row.effort}`;
+      return { ...row, accessibilityLabel: [row.label, ...values, target].filter(Boolean).join(", ") };
     }),
   };
 }

@@ -1,3 +1,4 @@
+import { recordedAverage } from "../components/charts/recordedAverage";
 import { startOfDay, type WorkoutSummary } from "../workouts/homeInsights";
 
 /** Calendar-only layout; does not change the date grouping of recorded workouts. */
@@ -41,9 +42,7 @@ export function recentDailyPeriods(points: { key: string; value: number; missing
       const value = byDate.get(key);
       return { key, date, value: value != null && Number.isFinite(value) && (value > 0 || includeRecordedZero && value === 0) ? value : null };
     });
-    const values = days.flatMap(({ value }) => value == null ? [] : [value]);
     return { label: offset === 0 ? "Last 7 days" : "Previous 7 days", days,
-      average: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
-      recordedDays: values.length };
+      ...recordedAverage(days) };
   });
 }

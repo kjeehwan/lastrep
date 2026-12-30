@@ -68,8 +68,9 @@ export function renderSnapshot(doc, snapshot) {
   doc.title = `${kind} · Lastrep`;
   const kindLabel = doc.getElementById("plan-kind");
   if (kindLabel) kindLabel.textContent = kind;
-  doc.getElementById("status").textContent =
-    `From ${snapshot.sender.nickname || "a Lastrep user"}`;
+  const username = snapshot.sender.username?.trim().replace(/^@+/, "");
+  const sender = username ? "@" + username : snapshot.sender.nickname?.trim() || "a Lastrep user";
+  doc.getElementById("status").textContent = `From ${sender}`;
   const preview = doc.getElementById("preview");
   preview.replaceChildren();
   const renderExercises = (parent, plan) => {
@@ -112,7 +113,8 @@ export function renderSnapshot(doc, snapshot) {
   };
   if (snapshot.plan.version === 2) {
     const program = snapshot.plan;
-    add(preview, "p", `${program.days.length}-day cycle · ${program.routines.length} routines`, "details");
+    const count = program.routines.length;
+    add(preview, "p", `${program.days.length}-day cycle · ${count} ${count === 1 ? "routine" : "routines"}`, "details");
     program.days.forEach((day,index) => {
       const dayHeader = (parent, tag) => {
         const row=add(parent,tag,"","day-row");

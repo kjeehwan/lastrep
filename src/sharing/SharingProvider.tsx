@@ -14,6 +14,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../config/firebaseConfig";
 import { NotebookProvider, useNotebook, useOverlayPalette } from "../ui/notebook/Notebook";
 import { notebookFonts } from "../ui/notebook/tokens";
+import { clearSavedRoutine } from "./sharingBridge";
 import { SharingDialogs } from "./SharingDialogs";
 import { scheduleAfterInteractions } from "../utils/scheduleAfterInteractions";
 import {
@@ -34,8 +35,9 @@ type SharingContextValue = {
   settings: SharingSettings;
   settingsError: string;
   open: (plan?: SharedPlan) => void;
+  usernameOpen: boolean;
   openUsername: (nickname?: string) => void;
-  openToken: (token: string) => void;
+  openToken: (token: string, onUnavailable?: () => void) => void;
   resumeLinkAfterSignIn: (token: string) => void;
   toggle: () => Promise<void>;
   busy: boolean;
@@ -49,6 +51,7 @@ export function useSharing() {
 }
 export function SharingProvider({ children }: { children: React.ReactNode }) {
   const [uid, setUid] = useState<string | null>(null),
+    [settingsReady, setSettingsReady] = useState(false),
     [settings, setSettings] = useState(initial),
     [settingsError, setSettingsError] = useState("");
   const palette = useOverlayPalette();
@@ -56,7 +59,7 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
       "center" | "send" | "username" | "link" | null
     >(null),
     [plan, setPlan] = useState<SharedPlan | null>(null),
-    [token, setToken] = useState("");
+    [link, setLink] = useState<{ token: string; onUnavailable?: () => void } | null>(null);
   const [busy, setBusy] = useState(false),
     [hint, setHint] = useState("");
   const [dialogRevision, setDialogRevision] = useState(0);
@@ -64,9 +67,9 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
   const currentUid = useRef<string | null>(null);
   const pendingLink = useRef<string | null>(null),
     pathname = usePathname();
-  const openToken = useCallback((next: string) => {
+  const openToken = useCallback((token: string, onUnavailable?: () => void) => {
     setDialogRevision((v) => v + 1);
-    setToken(next);
+    setLink({ token, onUnavailable });
     setScreen("link");
   }, []);
   useEffect(() => {
@@ -74,12 +77,10 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
     const pending = pendingLink.current;
     const task = scheduleAfterInteractions(() => {
       pendingLink.current = null;
-      setDialogRevision((v) => v + 1);
-      setToken(pending);
-      setScreen("link");
+      openToken(pending);
     });
     return () => task.cancel();
-  }, [uid, pathname]);
+  }, [uid, pathname, openToken]);
   useEffect(
     () =>
       onAuthStateChanged(auth, (user) => {
@@ -88,10 +89,12 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
         currentUid.current = next;
         setUid(next);
         if (changed) {
+          clearSavedRoutine();
           setSettings(initial);
+          setSettingsReady(false);
           setScreen(null);
           setPlan(null);
-          setToken("");
+          setLink(null);
           setHint("");
           setSettingsError("");
           setUsernameSuggestion("");
@@ -106,6 +109,7 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         if (currentUid.current !== uid) return;
         const data = snap.data();
+        setSettingsReady(true);
         setSettings({
           enabled: data?.enabled === true,
           username: data?.username || "",
@@ -162,6 +166,7 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
           setPlan(next ?? null);
           setScreen(next ? "send" : "center");
         },
+        usernameOpen: screen === "username",
         openUsername: (nickname) => {
           setUsernameSuggestion(typeof nickname === "string" ? nickname : "");
           setDialogRevision((v) => v + 1);
@@ -177,22 +182,24 @@ export function SharingProvider({ children }: { children: React.ReactNode }) {
             key={`${uid}:${screen}:${dialogRevision}`}
             uid={uid}
             screen={screen}
-            initialPlan={plan}
-            token={token}
+            initialPlan={screen === "link" ? null : plan}
+            token={link?.token ?? ""}
+            onLinkUnavailable={link?.onUnavailable}
             username={settings.username}
             usernameSuggestion={usernameSuggestion}
             enabled={settings.enabled}
+            settingsReady={settingsReady && !settingsError}
             unreadCount={settings.unreadCount}
             requestCount={settings.requestCount}
             onSignInRequested={() => {
-              pendingLink.current = token;
+              pendingLink.current = link?.token ?? null;
             }}
             onUsernameSaved={(value) => {
               setSettings((s) => ({ ...s, username: value }));
               setHint("");
               setScreen(null);
             }}
-            onClose={() => setScreen(null)}
+            onClose={() => { setScreen(null); setLink(null); }}
           />
         </NotebookProvider>
       )}

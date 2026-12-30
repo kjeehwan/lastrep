@@ -3,13 +3,14 @@ export function modalViewportHeight(windowHeight: number, keyboardTop: number | 
   return Math.max(48, visibleHeight - topInset - bottomInset - margin);
 }
 
-export function focusedInputScrollOffset(offset: number, viewportTop: number, viewportHeight: number, inputTop: number, inputHeight: number) {
+export function focusedInputScrollOffset(offset: number, viewportTop: number, viewportHeight: number, inputTop: number, inputHeight: number, spaceBelow = 0) {
   const padding = 12;
   const top = viewportTop + padding;
   const bottom = viewportTop + viewportHeight - padding;
-  const delta = inputTop < top || inputHeight > bottom - top
+  const targetHeight = inputHeight + spaceBelow;
+  const delta = inputTop < top || targetHeight > bottom - top
     ? inputTop - top
-    : Math.max(0, inputTop + inputHeight - bottom);
+    : Math.max(0, inputTop + targetHeight - bottom);
   return Math.max(0, offset + delta);
 }
 export function modalFooterShouldScroll(availableHeight: number, fontScale: number): boolean {

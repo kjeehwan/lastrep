@@ -1,3 +1,4 @@
+import { exerciseKey, mergeExerciseCatalog } from "./exerciseIdentity";
 import { describe, expect, it } from "vitest";
 import type { ExerciseCatalogItem, ExerciseGroupKey } from "./exerciseCatalog";
 import { getExerciseSubstitutions, indexExerciseSearch, replacementSearchOptions, resolveReplacementTarget, searchExerciseIndex } from "./exerciseSearch";
@@ -277,5 +278,33 @@ describe("replacement relevance across the exercise catalog", () => {
     const variation = exercise("Incline Push-Up", "chest");
     expect(getExerciseSubstitutions([duplicate, variation], target)).toEqual([variation]);
     expect(replacementSearchOptions({ index: indexExerciseSearch([target, duplicate, variation]), query: "pushup", group: "all", targetName: target.name, targetGroup: target.group, suggestions: [] })).toEqual([variation]);
+  });
+});
+
+describe("reviewed exercise identities", () => {
+  it("shows one Seated Cable Row on the first page for Dumbbell Incline Row and either typed spelling", () => {
+    const source = exercise("Dumbbell Incline Row", "back", { primaryMuscles: ["middle back"], equipment: ["dumbbell"], movementPattern: "compound" });
+    const cable = exercise("Seated Cable Row", "back", { primaryMuscles: ["mid back"], equipment: ["cable"], movementPattern: "horizontal pull" });
+    const plural = exercise("Seated Cable Rows", "back", { primaryMuscles: ["middle back"], equipment: ["cable"], movementPattern: "compound" });
+    const others = Array.from({ length: 30 }, (_, i) => exercise(`Machine Row Variation ${i}`, "back", { primaryMuscles: ["middle back"] }));
+    const merged = mergeExerciseCatalog([cable], [source, ...others, plural]);
+    const index = indexExerciseSearch(merged);
+    const options = (query: string) => replacementSearchOptions({
+      index, query, group: "all", targetName: source.name, targetGroup: source.group,
+      suggestions: getExerciseSubstitutions(merged, source),
+    });
+    expect(options("").map(item => item.name)).toContain(cable.name);
+    for (const query of ["seated cable r", "seated cable row", "seated cable rows", "mid back cable", "middle back cable"]) {
+      expect(options(query).map(item => item.name)).toEqual([cable.name]);
+    }
+    expect(resolveReplacementTarget(index, plural.name)?.name).toBe(cable.name);
+    expect(source.primaryMuscles).toEqual(["middle back"]);
+  });
+  it("never treats all search synonyms, grip variants or different equipment as the same record", () => {
+    for (const name of ["Wide Grip Seated Cable Row", "Cable Row", "Seated Machine Row"]) {
+      expect(exerciseKey(name)).not.toBe(exerciseKey("Seated Cable Row"));
+    }
+    expect(exerciseKey("Squat with Bands")).not.toBe(exerciseKey("Squats - With Bands"));
+    expect(exerciseKey(" PULLUPS ")).toBe(exerciseKey("Pull Ups"));
   });
 });

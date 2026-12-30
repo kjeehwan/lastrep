@@ -81,14 +81,12 @@ export function WorkoutSessionCard({
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Change training phase in Profile" onPress={onChangePhase} style={styles.phase}><Text style={styles.muted}>{trainingPhase}</Text></TouchableOpacity>
       {plannedSummary ? <Text style={styles.muted} accessibilityLabel={versionF2 ? plannedSummary : `Planned: ${plannedSummary} weighted volume`}>{"\u00b7 "}{plannedSummary}</Text> : null}
     </View>;
-  if (versionF2) return <View style={{ paddingTop: 4 }}>
-    <View style={styles.topRow}>
-      <View style={{ flex: 1 }}>{date}{titleRow}</View>
-      {timer}
-    </View>
-    {meta}
+  if (routine) return <View style={styles.session}>
+    {titleRow}
+    <Text style={styles.muted}>{plannedSummary}</Text>
   </View>;
-  return <View style={styles.session}>
+  // Keep the full width for the title and pencil, even as the timer grows.
+  return <View style={versionF2 ? { paddingTop: 4 } : styles.session}>
     <View style={styles.topRow}>{date}{timer}</View>
     {titleRow}
     {meta}

@@ -20,7 +20,13 @@ export function IntakeBar({ title, consumed, target, unit, protein = false }: {
   const large = fontScale >= 1.5;
   const labelWidth = 58 * fontScale;
   const overlap = width * (1 - ratio) < labelWidth * 1.4;
-  const remaining = target == null ? "Set target in Profile" : `${Math.round(Math.abs(target - consumed))} ${unit} ${consumed > target ? "above target" : "remaining"}`;
+  if (target == null) return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
+      <Text style={{ fontFamily: notebookFonts.semibold, fontSize: 16, color: colors.ink }}>{title}</Text>
+      <Text style={{ fontFamily: notebookFonts.body, fontSize: 16, color: colors.ink }}>{Math.round(consumed)} {unit}</Text>
+    </View>
+  );
+  const remaining = `${Math.round(Math.abs(target - consumed))} ${unit} ${consumed > target ? "above target" : "remaining"}`;
   const text = { fontFamily: notebookFonts.body, fontSize: 16, color: colors.ink };
   return <View style={{ gap: 10 }}>
     <View style={{ flexDirection: large ? "column" : "row", flexWrap: "wrap", alignItems: large ? "flex-start" : "baseline", justifyContent: "space-between", gap: 8 }}>
@@ -76,7 +82,7 @@ export function DiaryCalendar({ selected, onSelect, onClose }: { selected: strin
     <PopupBackdrop onClose={onClose} style={{ flex: 1, padding: 20, justifyContent: "center", backgroundColor: colors.overlay }}>
       <AdaptiveModalCard contentSized style={{ width: "100%", maxWidth: 560, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, padding: 20, borderRadius: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-          <Text style={{ ...text, fontFamily: notebookFonts.editorial, fontSize: 22 }}>Diary date</Text>
+          <Text style={{ ...text, fontFamily: colors.headingFont ?? notebookFonts.editorial, fontSize: 22 }}>Diary date</Text>
           <Pressable accessibilityLabel="Close diary calendar" onPress={onClose} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><X size={22} color={colors.ink} /></Pressable>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>

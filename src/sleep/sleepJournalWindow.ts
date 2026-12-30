@@ -6,9 +6,9 @@ import { deriveSleepDays, shiftSleepDate, sleepDateKey, type SleepEntry } from "
 import { readSleepWindowScope, SleepScopeFallback, type SleepDateRange } from "./sleepWindowScope";
 
 export { sleepJournalProfileKey } from "./sleepJournalRecords";
-export function sleepDisplayRange(selected: string, chartSelected: string, anchor: string): SleepDateRange {
-  return { start: [selected, shiftSleepDate(chartSelected, -6), shiftSleepDate(anchor, -13)].sort()[0],
-    end: [selected, chartSelected, anchor].sort().at(-1)! };
+export function sleepDisplayRange(selected: string, anchor: string): SleepDateRange {
+  return { start: [shiftSleepDate(selected, -6), shiftSleepDate(anchor, -13)].sort()[0],
+    end: [selected, anchor].sort().at(-1)! };
 }
 const validDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
@@ -22,7 +22,7 @@ export async function getSleepJournalWindow(uid: string, requested: SleepDateRan
       .map((row: DocumentData) => row.dateKey).filter(validDate).sort().reverse() as string[];
     let initialDate = recordedDates[0] ?? sleepDateKey(new Date());
     const today = sleepDateKey(new Date());
-    let range = requested ?? sleepDisplayRange(initialDate, initialDate, initialDate < shiftSleepDate(today, -13) ? initialDate : today);
+    let range = requested ?? sleepDisplayRange(initialDate, initialDate < shiftSleepDate(today, -13) ? initialDate : today);
     const reader = createSleepJournalReader(uid, database);
     let entries: SleepEntry[], fallback: string | null = null;
     try {
@@ -35,7 +35,7 @@ export async function getSleepJournalWindow(uid: string, requested: SleepDateRan
       if (!entries.length && !profile?.journalRevision) entries = legacySleepEntries(data);
       if (!requested) {
         initialDate = deriveSleepDays(entries, profile?.originAppPackage ?? null).days[0]?.dateKey ?? today;
-        range = sleepDisplayRange(initialDate, initialDate, initialDate < shiftSleepDate(today, -13) ? initialDate : today);
+        range = sleepDisplayRange(initialDate, initialDate < shiftSleepDate(today, -13) ? initialDate : today);
       }
     }
     const current = await getDocFromServer(ref);

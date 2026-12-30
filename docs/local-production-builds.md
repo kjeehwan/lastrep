@@ -94,15 +94,15 @@ An actual AAB build remains a separate user-authorized step.
    Load/verify the production environment, including Firebase, Google sign-in and
    RevenueCat. Local `.env.local` can override other dotenv files. Do not assume
    a dev environment is suitable for production.
-   For closed-test builds 58 through 60, load `EXPO_PUBLIC_WORKOUT_V58_PILOT` from
-   the ignored release environment. Reuse the existing pilot digest unchanged
-   under the new flag. It is the lowercase hex SHA-1 digest of
-   `workout-v57:` followed by the selected Firebase UID. This public value
-   selects a local appearance option and grants no data access. Keep identifiers
-   and per-account values out of source control. Verify the flag in the release
-   bundle and test the selected account and an ordinary account on Play.
-   Current is the default. A saved F2 choice opens F3 for the pilot account.
-   Other production builds and missing flags hide the switch.
+   For Android version code 61, every signed-in account on the production
+   package and Firebase project gets the redesign. The account flag
+   `EXPO_PUBLIC_WORKOUT_V58_PILOT` applies only to builds 58–60. Keep the
+   upload on closed testing until approval. Promoting the same bundle keeps
+   the redesign for everyone. Check both the former pilot account and a
+   second account on Play. Neither should see an appearance switch.
+   The [appearance gate](../src/workouts/workoutLog/workoutAppearance.ts)
+   defaults to the previous layout for unlisted codes. Review the gate and
+   tests before changing codes. Rollback requires a replacement build.
 4. Run `npm.cmd run postinstall` to apply the current compatibility patches. Do not run
    clean prebuild over this manually maintained native project.
 5. Verify signing as above. Once the build is authorized, launch it with the

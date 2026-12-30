@@ -11,6 +11,7 @@ describe("saved workout corrections", () => {
   it("moves the local calendar date across a month boundary", () => {
     const next = parseWorkoutDetails({ ...detailsDraft(original), date: "2026-09-30" }, original, now);
     expect([next.date.getFullYear(), next.date.getMonth(), next.date.getDate()]).toEqual([2026, 8, 30]);
+    expect([next.date.getHours(), next.date.getMinutes()]).toEqual([8, 45]);
     expect(next.durationMin).toBe(62);
   });
   it("rejects normalized impossible dates, future dates and invalid minutes", () => {

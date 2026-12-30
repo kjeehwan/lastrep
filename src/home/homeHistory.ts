@@ -3,6 +3,12 @@ import type { RecoveryRatings } from "../services/decision/recoveryCheckIn";
 import { shiftSleepDate } from "../sleep/sleepSessionModel";
 
 export type RatingHistory = Record<string, Partial<RecoveryRatings>>;
+export type EnergyUnit = "kcal" | "kJ";
+
+export function energyHistoryForUnit(historyKcal: readonly ChartPoint[], unit: EnergyUnit): ChartPoint[] {
+  const factor = unit === "kJ" ? 4.184 : 1;
+  return historyKcal.map(point => ({ ...point, value: Math.round(point.value * factor) }));
+}
 
 // Blank days occupy a date on the axis but never enter the average.
 export function monthlyPoints(today: string, valueFor: (key: string) => number | null | undefined): ChartPoint[] {

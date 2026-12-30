@@ -1,7 +1,10 @@
+import { recordedAverage } from "@/src/components/charts/recordedAverage";
+import { DiaryAddIcon, DiaryMealRow, DiarySummary } from "@/src/nutrition/components/DiaryPilot";
 import { AppGuideNavigation, AppGuideTip } from "../../../src/onboarding/live/AppGuide";
 import { NotebookTextInput } from "../../../src/ui/notebook/NotebookTextInput";
 import { NotebookHeader } from "@/src/ui/notebook/NotebookHeader";
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from "lucide-react-native";
+import { useMealSelections, usePendingMealSections } from "@/src/nutrition/MealSelectionProvider";
 import { IntakeBar, MacroComposition, DiaryCalendar } from "@/src/nutrition/components/NotebookNutrition";
 import { adjacentDiaryDate, foodNamesBySection } from "@/src/nutrition/notebookPresentation";
 import { notebookSheet, useNotebookStyles } from "@/src/ui/notebook/Notebook";
@@ -22,6 +25,8 @@ import { auth, db } from "@/src/config/firebaseConfig";
 import type { NutritionMeal } from "@/src/contracts";
 import {
   computeNutritionTotals,
+  clearMealEntries,
+  MealChangedError,
   DEFAULT_CALORIE_TARGETS_BY_DIET_PHASE,
   formatDateKey,
   getCalorieTargetForDietPhase,
@@ -92,7 +97,7 @@ const TimelineBarItem = React.memo(function TimelineBarItem({
           {
             height,
             width: Math.max(20, Math.min(28, timelineBarCellWidth - 12)),
-            backgroundColor: selected ? colors.accent : colors.accentSoft,
+            backgroundColor: point.missing ? "transparent" : selected ? colors.accent : colors.accentSoft,
           },
         ]}
       />
@@ -100,6 +105,22 @@ const TimelineBarItem = React.memo(function TimelineBarItem({
     </TouchableOpacity>
   );
 });
+
+function AddFood({ date, section, label }: { date: string; section: string; label: string }) {
+  const { entries, saving } = useMealSelections(date, section);
+  const router = useRouter();
+  const colors = useNutritionColors();
+  const count = Object.keys(entries).length;
+  const action = saving ? "Saving..." : count ? `Resume (${count} selected)` : "Add food";
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${action}, ${label}`} disabled={saving}
+    onPress={() => router.push({ pathname: "/nutrition/meal/search", params: { section, date } })}
+    style={{ minHeight: 48, justifyContent: "center", maxWidth: colors.pilot ? "43%" : undefined }}>
+    {colors.pilot && !count && !saving ? <DiaryAddIcon /> :
+      <Text style={{ fontSize: 16, color: colors.accent, fontFamily: notebookFonts.semibold }}>
+        {colors.pilot && !saving ? `Resume (${count})` : action}
+      </Text>}
+  </TouchableOpacity>;
+}
 
 export default function NutritionIndex() {
   const colors = useNutritionColors();
@@ -110,10 +131,14 @@ export default function NutritionIndex() {
   const largeText = fontScale >= 1.5;
   const params = useLocalSearchParams<{ date?: string; focusMeals?: string }>();
   const [uid, setUid] = useState<string | null>(null);
+  const pilot = !!colors.pilot;
+  const [ordering, setOrdering] = useState(false);
+  const reordering = pilot && ordering;
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [mealEditor, setMealEditor] = useState<{ section: string; mode: "menu" | "time" } | null>(null);
   const [redirectTo, setRedirectTo] = useState<Href | null>(null);
-  const [meals, setMeals] = useState<NutritionMeal[]>([]);
+  const [diary, setDiary] = useState<{ uid: string; date: string; meals: NutritionMeal[] } | null>(null);
+  const clearing = React.useRef(new Set<string>());
   const [loadingMeals, setLoadingMeals] = useState(true);
   const [expandedMeals, setExpandedMeals] = useState<{ scope: string; sections: string[] }>({ scope: "", sections: [] });
 
@@ -149,6 +174,7 @@ export default function NutritionIndex() {
     return parseDateKey(fromParams) ? fromParams : formatDateKey(new Date());
   }, [params.date, dateSelection]);
   const { labels } = useMealLabels(uid, selectedDateKey);
+  const meals = useMemo(() => diary?.uid === uid && diary?.date === selectedDateKey ? diary.meals : [], [diary, uid, selectedDateKey]);
 
   useEffect(() => {
     if (
@@ -172,7 +198,7 @@ export default function NutritionIndex() {
       if (!user) {
         setUid(null);
         setRedirectTo("/auth/sign-in");
-        setMeals([]);
+        setDiary(null);
         setLoadingMeals(false);
         return;
       }
@@ -215,7 +241,9 @@ export default function NutritionIndex() {
       uid,
       targetDate,
       (nextMeals) => {
-        setMeals(nextMeals);
+        if (!active) return;
+        clearTimeout(loadingTimer);
+        setDiary({ uid, date: selectedDateKey, meals: nextMeals });
         setLoadingMeals(false);
         const key = uid + ":" + selectedDateKey;
         const signature = JSON.stringify(nextMeals);
@@ -227,6 +255,7 @@ export default function NutritionIndex() {
         }
       },
       (error) => {
+        if (!active) return;
         if (!isExpectedOfflineError(error)) {
           console.log("Failed to load meals", error);
         }
@@ -260,6 +289,7 @@ export default function NutritionIndex() {
           points.push({
             key,
             label: key.slice(5).replace("-", "/"),
+            missing: !byDate.has(key),
             value: Math.round(toEnergyUnit(calories, energyUnit)),
           });
         }
@@ -278,11 +308,12 @@ export default function NutritionIndex() {
   useFocusEffect(useCallback(() => {
     setTimelineShouldSnapToLatest(true);
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      router.replace("/home");
+      if (reordering) setOrdering(false);
+      else router.replace("/home");
       return true;
     });
     return () => subscription.remove();
-  }, [router]));
+  }, [router, reordering]));
 
   useEffect(() => {
     if (!uid) return;
@@ -308,7 +339,15 @@ export default function NutritionIndex() {
   const mealFoodNames = useMemo(() => foodNamesBySection(meals), [meals]);
   const removed = removedSlots?.uid === uid ? removedSlots?.sections ?? NO_REMOVED_SLOTS : NO_REMOVED_SLOTS;
   const knownSections = [...new Set([...mealSectionsOrder, ...removed, ...meals.map(mealSectionId)])];
-  const sections = useMemo(() => mealSectionsForDate(mealSectionsOrder, removed, meals), [meals, mealSectionsOrder, removed]);
+  const pendingSections = usePendingMealSections();
+  const sections = useMemo(() => {
+    const visible = mealSectionsForDate(mealSectionsOrder, removed, meals);
+    // A hidden slot can still have an unfinished selection on a historical date.
+    for (const [section, dates] of pendingSections) {
+      if (dates.includes(selectedDateKey) && !visible.includes(section)) visible.push(section);
+    }
+    return visible;
+  }, [meals, mealSectionsOrder, removed, pendingSections, selectedDateKey]);
 
   const sectionStats = useMemo(() => {
     const stats = new Map<
@@ -402,7 +441,7 @@ export default function NutritionIndex() {
     void persistMealSections(next);
   };
 
-  const canDeleteSlot = (section: string) => Boolean(uid && removedSlots?.uid === uid && !loadingMeals && !removed.includes(section) && !sectionStats.get(section)?.count);
+  const canDeleteSlot = (section: string) => Boolean(uid && removedSlots?.uid === uid && !loadingMeals && !pendingSections.has(section) && !removed.includes(section) && !sectionStats.get(section)?.count);
 
   const changeMealSlot = async (section: string, deleted: boolean) => {
     if (!uid || auth.currentUser?.uid !== uid || pendingSlotUpdates.current.has(uid)) return;
@@ -421,6 +460,42 @@ export default function NutritionIndex() {
       pendingSlotUpdates.current.delete(uid);
       setUpdatingSlotAccounts([...pendingSlotUpdates.current]);
     }
+  };
+
+  const diaryDate = parseDateKey(selectedDateKey)?.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) ?? selectedDateKey;
+  const confirmClearMeal = (section: string) => {
+    const entries = meals.filter(meal => mealSectionId(meal) === section);
+    if (!uid || auth.currentUser?.uid !== uid || !entries.length) return;
+    setMealEditor(null);
+    if (isOffline) {
+      showAppDialog({ title: "Reconnect to clear this meal", message: "Try again when you’re online." });
+      return;
+    }
+    const label = mealLabel(section, labels);
+    const count = entries.length === 1 ? "1 food entry" : `all ${entries.length} food entries`;
+    const key = JSON.stringify([uid, selectedDateKey, section]);
+    const clear = async () => {
+      if (auth.currentUser?.uid !== uid || clearing.current.has(key)) return;
+      clearing.current.add(key);
+      try {
+        await clearMealEntries(uid, selectedDateKey, section, entries);
+      } catch (error) {
+        if (auth.currentUser?.uid === uid) showAppDialog(error instanceof MealChangedError
+          ? { title: "This meal changed", message: "Review the entries before clearing the meal again." }
+          : { title: "Could not clear meal", message: "Check your connection and try again." });
+      } finally {
+        clearing.current.delete(key);
+      }
+    };
+    showAppDialog({
+      title: `Clear ${label}?`,
+      message: `Delete ${count} from ${label} on ${diaryDate}?` +
+        (mealSectionsOrder.includes(section) && !removed.includes(section) ? " The meal slot will stay available." : ""),
+      buttons: [
+        { text: "Cancel", role: "cancel" },
+        { text: "Clear meal", role: "destructive", onPress: () => void clear() },
+      ],
+    });
   };
 
   const confirmDeleteSlot = (section: string) => {
@@ -502,7 +577,8 @@ export default function NutritionIndex() {
         fats: Math.round(recommendedMacroKcal.fats / 9),
       }
     : null;
-  const selectedDateLabel = selectedDateKey === formatDateKey(new Date()) ? "Today" : selectedDateKey;
+  const isToday = selectedDateKey === formatDateKey(new Date());
+  const selectedDateLabel = isToday ? "Today" : selectedDateKey;
 
   const timelineMax = useMemo(() => Math.max(1, ...timelinePoints.map((item) => item.value, 0)), [timelinePoints]);
   const timelineVisibleBars = 7;
@@ -548,30 +624,11 @@ export default function NutritionIndex() {
     () => Array.from({ length: timelineMaxWindowStart + 1 }, (_, index) => index * timelineBarCellWidth),
     [timelineMaxWindowStart, timelineBarCellWidth]
   );
-  const sevenDayAverage = useMemo(() => {
-    if (timelineFocusedPoints.length === 0) return null;
-    const sum = timelineFocusedPoints.reduce((acc, point) => acc + point.value, 0);
-    return Math.round(sum / timelineFocusedPoints.length);
-  }, [timelineFocusedPoints]);
-  const selectedTimelinePoint = useMemo(() => {
-    if (!timelinePoints.length) return null;
-    return (
-      timelinePoints.find((point) => point.key === selectedDateKey) ??
-      timelinePoints[timelinePoints.length - 1] ??
-      null
-    );
-  }, [timelinePoints, selectedDateKey]);
-  const selectedCaloriesDisplay = useMemo(() => {
-    if (selectedTimelinePoint) return Math.round(selectedTimelinePoint.value);
-    return Math.round(toEnergyUnit(calorieConsumed, energyUnit));
-  }, [selectedTimelinePoint, calorieConsumed, energyUnit]);
-  const selectedCaloriesDeltaText = useMemo(() => {
-    if (!selectedTimelinePoint || calorieTargetSafe <= 0) return "-";
-    const diff = Math.round(selectedTimelinePoint.value - calorieTargetSafe);
-    if (diff === 0) return "On target";
-    const prefix = diff > 0 ? "+" : "";
-    return `${prefix}${diff} ${energyUnit} vs target`;
-  }, [selectedTimelinePoint, calorieTargetSafe, energyUnit]);
+  const { average: sevenDayAverage, recordedDays } = recordedAverage(timelineFocusedPoints);
+  // The date picker can select a day outside the chart's 60-day window.
+  const selectedCaloriesDisplay = meals.length ? Math.round(toEnergyUnit(calorieConsumed, energyUnit)) : null;
+  const diff = selectedCaloriesDisplay == null || calorieTargetSafe <= 0
+    ? null : Math.round(selectedCaloriesDisplay - calorieTargetSafe);
 
   const snapTimelineToNearestWindow = useCallback(
     (offsetX: number) => {
@@ -607,6 +664,7 @@ export default function NutritionIndex() {
   );
 
   const handlePressTimelineDate = useCallback((dateKey: string) => {
+    setOrdering(false);
     setDateSelection({ source: params.date, date: dateKey });
   }, [params.date]);
 
@@ -630,41 +688,65 @@ export default function NutritionIndex() {
     ]
   );
 
+  const setupTargets = (calorieTarget == null || proteinTargetGrams == null) && (
+    <TouchableOpacity accessibilityRole="button" style={{ minHeight: 48, justifyContent: "center" }}
+      onPress={() => router.push({ pathname: "/profile", params: { openNutrition: "1", from: `/nutrition?date=${selectedDateKey}` } })}>
+      <Text style={{ color: colors.accent, fontFamily: notebookFonts.semibold, fontSize: 16 }}>Set nutrition targets</Text>
+    </TouchableOpacity>
+  );
+  const macroCharts = (meals.length > 0 || recommendedMacroGrams != null) && <>
+    {meals.length > 0 && <MacroComposition title="Consumed" grams={[totals.proteinGrams, totals.carbGrams, totals.fatGrams]} />}
+    {recommendedMacroGrams && <MacroComposition title="Recommended"
+      grams={[recommendedMacroGrams.protein, recommendedMacroGrams.carbs, recommendedMacroGrams.fats]} />}
+  </>;
+  const addSlot = (
+    <TouchableOpacity accessibilityRole="button" style={pilot ? styles.pilotAddSlot : styles.addMealBtn} onPress={() => setAddMealVisible(true)}>
+      <Ionicons name="add" size={pilot ? 18 : 14} color={pilot ? colors.accent : colors.ink} />
+      <Text style={pilot ? styles.pilotLink : styles.addMealBtnText}>Add meal slot</Text>
+    </TouchableOpacity>
+  );
+
   if (redirectTo) return <Redirect href={redirectTo} />;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      <NotebookHeader title="Nutrition" onBack={handleGoBack} />
+      <NotebookHeader title="Nutrition" compact={pilot} onBack={reordering ? () => setOrdering(false) : handleGoBack} />
       <AppGuideNavigation />
       <ScrollView ref={pageScrollRef} contentContainerStyle={styles.content} style={styles.container}>
         <AppGuideTip topic="nutrition" id={`nutrition-diary:${selectedDateKey}:${meals.length ? "recorded" : "empty"}`} title={meals.length ? "Review your daily totals" : "Your daily food diary"}>{meals.length ? "Your logged foods contribute to the totals below. Expand a meal to see its foods, or open it to adjust a portion or add more. Use the guide bar to explore another topic." : "Open a meal to add food. Your daily calories and nutrients update as you log."}</AppGuideTip>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <TouchableOpacity accessibilityLabel="Previous diary day" style={styles.backButton} onPress={() => handlePressTimelineDate(adjacentDiaryDate(selectedDateKey, -1))}><ChevronLeft size={20} color={colors.ink} /></TouchableOpacity>
-          <TouchableOpacity accessibilityLabel="Choose diary date" style={{ flex: 1, minHeight: 48, justifyContent: "center" }} onPress={() => setCalendarVisible(true)}><Text style={[styles.sectionTitle, { textAlign: "center" }]}>{selectedDateLabel}</Text></TouchableOpacity>
-          <TouchableOpacity accessibilityLabel="Next diary day" style={styles.backButton} onPress={() => handlePressTimelineDate(adjacentDiaryDate(selectedDateKey, 1))}><ChevronRight size={20} color={colors.ink} /></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous diary day" style={styles.backButton} onPress={() => handlePressTimelineDate(adjacentDiaryDate(selectedDateKey, -1))}><ChevronLeft size={20} color={colors.ink} /></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Choose diary date, ${isToday ? "Today, " : ""}${diaryDate}`} style={{ flex: 1, minHeight: 48, justifyContent: "center" }} onPress={() => setCalendarVisible(true)}><Text style={[styles.sectionTitle, { textAlign: "center" }]}>{selectedDateLabel}</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next diary day" style={styles.backButton} onPress={() => handlePressTimelineDate(adjacentDiaryDate(selectedDateKey, 1))}><ChevronRight size={20} color={colors.ink} /></TouchableOpacity>
         </View>
-        <View style={styles.card}>
+        {pilot ? <DiarySummary
+          energy={{ title: "Calories", value: toEnergyUnit(calorieConsumed, energyUnit), target: calorieTarget == null ? null : calorieTargetSafe, unit: energyUnit }}
+          protein={{ title: "Protein", value: proteinConsumed, target: proteinTargetGrams, unit: "g" }}
+          setup={setupTargets} breakdown={macroCharts} />
+        : <View style={styles.card}>
           <Text style={styles.sectionTitle}>Daily intake</Text>
           <IntakeBar title="Calories" consumed={toEnergyUnit(calorieConsumed, energyUnit)} target={calorieTarget == null ? null : calorieTargetSafe} unit={energyUnit} />
           <IntakeBar title="Protein" consumed={proteinConsumed} target={proteinTargetGrams} unit="g" protein />
-          <Text style={styles.totalLabel}>Macro composition</Text>
-          <MacroComposition title="Consumed" grams={[totals.proteinGrams, totals.carbGrams, totals.fatGrams]} />
-          <MacroComposition title="Recommended" grams={[recommendedMacroGrams?.protein ?? 0, recommendedMacroGrams?.carbs ?? 0, recommendedMacroGrams?.fats ?? 0]} />
-        </View>
+          {setupTargets}
+          {macroCharts && <Text style={styles.totalLabel}>Macro composition</Text>}
+          {macroCharts}
+        </View>}
 
         <View
-          style={styles.card}
+          style={pilot ? undefined : styles.card}
           onLayout={(event) => {
             logMealsYRef.current = event.nativeEvent.layout.y;
           }}
         >
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Log meals</Text>
-            <TouchableOpacity style={[styles.addMealBtn, { borderRadius: 4, minHeight: 44 }]} onPress={() => setAddMealVisible(true)}>
-              <Ionicons name="add" size={14} color={colors.ink} />
-              <Text style={styles.addMealBtnText}>Add meal</Text>
-            </TouchableOpacity>
+            <Text style={styles.sectionTitle}>{pilot ? "Meals" : "Log meals"}</Text>
+            {pilot ? (sections.length > 1 || reordering) && (
+              <TouchableOpacity accessibilityRole="button" style={{ minHeight: 48, justifyContent: "center" }}
+                onPress={() => setOrdering(!reordering)}>
+                <Text style={styles.pilotLink}>{reordering ? "Done" : "Reorder"}</Text>
+              </TouchableOpacity>
+            ) : addSlot}
           </View>
           {loadingMeals ? <Text style={styles.subText}>Loading meals...</Text> : null}
           {undoSlot?.uid === uid ? <View style={styles.sectionHeaderRow}>
@@ -673,7 +755,7 @@ export default function NutritionIndex() {
               <Text style={styles.addMealBtnText}>Undo</Text>
             </TouchableOpacity>
           </View> : null}
-          {!loadingMeals && !sections.length ? <Text style={styles.subText}>Tap Add meal to start logging.</Text> : null}
+          {!loadingMeals && !sections.length ? <Text style={styles.subText}>Add a meal slot to start logging.</Text> : null}
           <View>
           {sections.map((section, sectionIndex) => {
             const stats = sectionStats.get(section) ?? {
@@ -687,8 +769,19 @@ export default function NutritionIndex() {
             };
             const expansionScope = `${uid}:${selectedDateKey}`;
             const expanded = expandedMeals.scope === expansionScope && expandedMeals.sections.includes(section);
+            const label = mealLabel(section, labels);
+            const toggle = () => setExpandedMeals((current) => {
+              const sections = current.scope === expansionScope ? current.sections : [];
+              return { scope: expansionScope, sections: sections.includes(section) ? sections.filter((id) => id !== section) : [...sections, section] };
+            });
+            const mealMacros = <Text style={[styles.subText, { textAlign: "right", flexShrink: 1 }]}>
+              P {Math.round(stats.protein)}g / C{" "}
+              {stats.carbsKnownCount > 0 ? `${Math.round(stats.carbs)}g` : "0g"} / F{" "}
+              {stats.fatsKnownCount > 0 ? `${Math.round(stats.fats)}g` : "0g"}
+            </Text>;
+            const addFood = <AddFood date={selectedDateKey} section={section} label={label} />;
             return (
-              <ReanimatedSwipeable key={section} enabled={canDeleteSlot(section) && !slotUpdating} overshootRight={false}
+              <ReanimatedSwipeable key={section} enabled={!reordering && canDeleteSlot(section) && !slotUpdating} overshootRight={false}
                 childrenContainerStyle={{ backgroundColor: colors.canvas }}
                 renderRightActions={canDeleteSlot(section) ? (_progress, _translation, swipeable) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${mealLabel(section, labels)} meal slot`}
                   onPress={() => {
@@ -697,7 +790,16 @@ export default function NutritionIndex() {
                   }} style={{ width: 48, minHeight: 48, justifyContent: "center", alignItems: "center", backgroundColor: colors.danger, borderRadius: 10 }}>
                   <Ionicons name="trash-outline" size={20} color={colors.canvas} />
                 </TouchableOpacity> : undefined}>
-              <View style={[styles.sectionRow, sectionIndex === sections.length - 1 && { borderBottomWidth: 0 }]}>
+              {pilot ? <DiaryMealRow label={label} foods={mealFoodNames.get(section) ?? []}
+                time={stats.count ? formatMealTime(sectionMealTime(meals.filter(meal => mealSectionId(meal) === section))) : ""}
+                energy={`${Math.round(toEnergyUnit(stats.calories, energyUnit))} ${energyUnit}`} protein={stats.protein}
+                expanded={expanded} toggle={toggle} onOpen={() => handleOpenSection(section)}
+                onTime={() => setMealEditor({ section, mode: "time" })}
+                onOptions={() => setMealEditor({ section, mode: "menu" })}
+                add={addFood} macros={mealMacros} reorder={reordering}
+                up={sectionIndex > 0 ? () => moveSection(sectionIndex, -1) : undefined}
+                down={sectionIndex < sections.length - 1 ? () => moveSection(sectionIndex, 1) : undefined}
+              /> : <View style={[styles.sectionRow, sectionIndex === sections.length - 1 && { borderBottomWidth: 0 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <TouchableOpacity disabled={!stats.count} accessibilityLabel={`Edit ${mealLabel(section, labels)} time`} style={[styles.mealTime, largeText && { width: 88, alignItems: "center" }]}
                   onPress={() => setMealEditor({ section, mode: "time" })}>
@@ -708,7 +810,6 @@ export default function NutritionIndex() {
                     <Text style={[styles.sectionRowTitle, { flexShrink: 1 }]}>{mealLabel(section, labels)}</Text>
                     {stats.count > 0 ? <Text style={styles.sectionRowMacro}>{Math.round(toEnergyUnit(stats.calories, energyUnit))} {energyUnit}</Text> : null}
                   </TouchableOpacity>
-                  {!stats.count ? <TouchableOpacity onPress={() => handleOpenSection(section)} style={{ minHeight: 44, justifyContent: "center" }}><Text style={styles.subText}>Add food</Text></TouchableOpacity> : null}
                 {stats.count > 0 ? <>
                   <View style={[styles.mealSummary, largeText && { flexWrap: "wrap" }]}>
                     <TouchableOpacity
@@ -716,24 +817,18 @@ export default function NutritionIndex() {
                       accessibilityLabel={`${expanded ? "Hide" : "Show"} foods in ${mealLabel(section, labels)}`}
                       accessibilityState={{ expanded }}
                       style={styles.mealExpand}
-                      onPress={() => setExpandedMeals((current) => {
-                        const sections = current.scope === expansionScope ? current.sections : [];
-                        return { scope: expansionScope, sections: sections.includes(section) ? sections.filter((id) => id !== section) : [...sections, section] };
-                      })}
+                      onPress={toggle}
                     >
                       <Text style={styles.subText}>{stats.count} {stats.count === 1 ? "item" : "items"}</Text>
                       {expanded ? <ChevronUp size={16} color={colors.muted} /> : <ChevronDown size={16} color={colors.muted} />}
                     </TouchableOpacity>
-                  <Text style={[styles.subText, { textAlign: "right", flexShrink: 1 }]}>
-                    P {Math.round(stats.protein)}g / C{" "}
-                    {stats.carbsKnownCount > 0 ? `${Math.round(stats.carbs)}g` : "0g"} / F{" "}
-                    {stats.fatsKnownCount > 0 ? `${Math.round(stats.fats)}g` : "0g"}
-                  </Text>
+                  {mealMacros}
                   </View>
                   {expanded ? <View style={styles.mealFoods}>
                     {(mealFoodNames.get(section) ?? []).map((name, index) => <View key={index} style={styles.mealFood}><Text style={styles.subText}>{"\u2022"}</Text><Text style={[styles.subText, { flex: 1 }]}>{name}</Text></View>)}
                   </View> : null}
                 </> : null}
+                  {addFood}
                 </View>
                 <View style={{ flexDirection: "column" }}>
                   {canDeleteSlot(section) ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Options for ${mealLabel(section, labels)}`} style={styles.mealMenu} onPress={() => setMealEditor({ section, mode: "menu" })}>
@@ -743,26 +838,29 @@ export default function NutritionIndex() {
                   <TouchableOpacity accessibilityLabel={`Move ${mealLabel(section, labels)} down`} disabled={sectionIndex === sections.length - 1} onPress={() => moveSection(sectionIndex, 1)} style={[styles.mealMenu, { opacity: sectionIndex === sections.length - 1 ? 0.25 : 1 }]}><ChevronDown size={20} color={colors.ink} /></TouchableOpacity>
                 </View>
                 </View>
-              </View>
+              </View>}
               </ReanimatedSwipeable>
             );
           })}
           </View>
+          {pilot && !reordering && addSlot}
         </View>
 
         <View style={styles.card}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Calorie history</Text>
           </View>
+          <Text style={styles.subText}>{selectedDateLabel}</Text>
           <Text style={styles.totalValue}>
-            {`${selectedCaloriesDisplay} ${energyUnit}`}
+            {loadingMeals ? "Loading..." : selectedCaloriesDisplay == null ? "Not recorded" : `${selectedCaloriesDisplay} ${energyUnit}`}
           </Text>
-          <Text style={styles.subText}>
-            {selectedCaloriesDeltaText}
-          </Text>
-          <Text style={styles.subText}>
-            7-day avg: {sevenDayAverage == null ? "-" : `${sevenDayAverage} ${energyUnit}`}
-          </Text>
+          {diff != null && <Text style={styles.subText}>
+            {diff === 0 ? "On target" : `${diff > 0 ? "+" : ""}${diff} ${energyUnit} vs target`}
+          </Text>}
+          {timelineFocusedPoints.length > 0 && <Text style={styles.subText}>
+            {sevenDayAverage == null ? "No entries in these 7 days" :
+              `Avg. logged calories: ${Math.round(sevenDayAverage)} ${energyUnit} (${recordedDays} of 7 days)`}
+          </Text>}
           {timelinePoints.length ? (
             <>
               <View style={styles.timelineStage}>
@@ -856,7 +954,7 @@ export default function NutritionIndex() {
       <Modal visible={addMealVisible} transparent animationType="fade" onRequestClose={() => setAddMealVisible(false)}>
         <KeyboardAwareModalFrame style={styles.modalBackdrop} onDismiss={() => setAddMealVisible(false)}>
           <AdaptiveModalCard contentSized style={styles.modalCard} contentContainerStyle={{ gap: 16 }}>
-            <Text style={styles.modalTitle}>Add meal section</Text>
+            <Text style={styles.modalTitle}>Add meal slot</Text>
             <NotebookTextInput disableFullscreenUI
               value={newMealName}
               maxLength={24}
@@ -884,7 +982,9 @@ export default function NutritionIndex() {
         </KeyboardAwareModalFrame>
       </Modal>
       {calendarVisible ? <DiaryCalendar selected={selectedDateKey} onSelect={handlePressTimelineDate} onClose={() => setCalendarVisible(false)} /> : null}
-      {mealEditor ? <MealOrganizationEditor key={`${selectedDateKey}:${mealEditor.section}:${mealEditor.mode}`} uid={uid} section={mealEditor.section} sections={sections}
+      {mealEditor ? <MealOrganizationEditor key={`${uid}:${selectedDateKey}:${mealEditor.section}:${mealEditor.mode}`} uid={uid} section={mealEditor.section} sections={sections}
+        pendingDates={pendingSections.get(mealEditor.section)}
+        onClearMeal={pilot ? () => confirmClearMeal(mealEditor.section) : undefined}
         meals={meals.filter((meal) => mealSectionId(meal) === mealEditor.section)} dateKey={selectedDateKey} initialMode={mealEditor.mode}
         onDeleteSlot={canDeleteSlot(mealEditor.section) ? () => confirmDeleteSlot(mealEditor.section) : undefined} onClose={() => setMealEditor(null)} /> : null}
     </SafeAreaView>
@@ -896,11 +996,13 @@ const createStyles = (baseColors: NotebookColors) => {
   return notebookSheet({
   safe: { flex: 1, backgroundColor: colors.canvas },
   container: { flex: 1, backgroundColor: colors.canvas },
-  content: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 20, paddingTop: 20, paddingBottom: 40, gap: 20 },
+  content: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 20, paddingTop: colors.pilot ? 6 : 20, paddingBottom: 40, gap: colors.pilot ? 10 : 20 },
   backButton: { width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   card: { backgroundColor: "transparent", borderRadius: 0, borderWidth: 0, borderTopWidth: 1, borderTopColor: colors.rule, paddingHorizontal: 0, paddingVertical: 20, gap: 12 },
   sectionTitle: { color: colors.ink, fontSize: 20, fontWeight: "600" },
   sectionHeaderRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center" },
+  pilotLink: { color: colors.accent, fontSize: 16, fontWeight: "600" },
+  pilotAddSlot: { minHeight: 48, flexDirection: "row", gap: 6, alignItems: "center", borderTopWidth: 1, borderTopColor: colors.rule },
   addMealBtn: {
     flexDirection: "row",
     gap: 4,
@@ -972,7 +1074,7 @@ const createStyles = (baseColors: NotebookColors) => {
   historyValue: { color: colors.ink, fontSize: 14, fontWeight: "700" },
   modalBackdrop: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: colors.overlay },
   modalCard: { width: "100%", maxWidth: 560, padding: 20, gap: 20, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 8 },
-  modalTitle: { color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 22, marginBottom: 8 },
+  modalTitle: { color: colors.ink, fontFamily: colors.headingFont ?? notebookFonts.editorial, fontSize: 22, marginBottom: 8 },
   modalInput: {
     backgroundColor: colors.subtle,
     borderColor: colors.rule,

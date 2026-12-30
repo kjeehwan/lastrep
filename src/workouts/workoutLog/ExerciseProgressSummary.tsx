@@ -1,7 +1,7 @@
 import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook/Notebook";
 import { type NotebookColors } from "../../ui/notebook/tokens";
-import React, { memo } from "react";
-import { Text, View } from "react-native";
+import React, { memo, useState } from "react";
+import { Text, TouchableOpacity, View } from "react-native";
 import Svg, { Circle, Line, Polyline } from "react-native-svg";
 import type { ExerciseProgressInsights } from "../exerciseProgressInsights";
 import { formatEffort, type EffortScale } from "../effortScale";
@@ -21,6 +21,7 @@ const formatKg = (value: number) => `${Math.round(value * 10) / 10} kg`;
 export const ExerciseProgressSummary = memo(function ExerciseProgressSummary({ insights, effortScale = "rpe" }: Props) {
   const { colors } = useNotebook();
   const styles = useNotebookStyles(createStyles);
+  const [all, setAll] = useState(false);
   if (!insights.latest || !insights.best) {
     return (
       <View style={styles.emptyWrap}>
@@ -29,7 +30,11 @@ export const ExerciseProgressSummary = memo(function ExerciseProgressSummary({ i
     );
   }
 
-  const chartSessions = insights.sessions.slice(-8);
+  const chartSessions = all ? insights.sessions : insights.sessions.slice(-8);
+  const dateFormat: Intl.DateTimeFormatOptions = {
+    month: "short", day: "numeric",
+    year: chartSessions[0].date.getFullYear() === insights.latest.date.getFullYear() ? undefined : "numeric",
+  };
   const values = chartSessions.map((session) => session.estimatedOneRepMaxKg);
   const minValue = Math.min(...values);
   const maxValue = Math.max(...values);
@@ -60,7 +65,7 @@ export const ExerciseProgressSummary = memo(function ExerciseProgressSummary({ i
           <Text style={styles.label}>Best strength</Text>
           <Text style={styles.value}>{formatKg(insights.best.estimatedOneRepMaxKg)}</Text>
           <Text style={styles.caption}>
-            {insights.best.date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+            {insights.best.date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
           </Text>
         </View>
       </View>
@@ -75,7 +80,13 @@ export const ExerciseProgressSummary = memo(function ExerciseProgressSummary({ i
           </Text>
         ) : null}
       </View>
-      <Text style={styles.chartTitle}>Estimated strength by session</Text>
+      <View style={styles.chartHeading}>
+        <Text style={styles.chartTitle}>Estimated strength by session</Text>
+        {insights.sessions.length > 8 && <TouchableOpacity accessibilityRole="button" style={styles.rangeButton}
+          onPress={() => setAll(value => !value)}>
+          <Text style={styles.rangeLabel}>{all ? "Show latest 8" : `Show all ${insights.sessions.length}`}</Text>
+        </TouchableOpacity>}
+      </View>
       <Svg width="100%" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} style={styles.chart}>
         <Line
           x1={PAD_X}
@@ -88,7 +99,7 @@ export const ExerciseProgressSummary = memo(function ExerciseProgressSummary({ i
         {nodes.length > 1 ? (
           <Polyline points={polyline} fill="none" stroke={colors.accent} strokeWidth={2.5} />
         ) : null}
-        {nodes.map((node) => (
+        {nodes.map((node, index) => nodes.length > 32 && !node.isStrengthPr && index !== nodes.length - 1 ? null : (
           <Circle
             key={node.key}
             cx={node.x}
@@ -100,11 +111,11 @@ export const ExerciseProgressSummary = memo(function ExerciseProgressSummary({ i
       </Svg>
       <View style={styles.dateRow}>
         <Text style={styles.dateText}>
-          {chartSessions[0].date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          {chartSessions[0].date.toLocaleDateString(undefined, dateFormat)}
         </Text>
         {chartSessions.length > 1 ? (
           <Text style={styles.dateText}>
-            {chartSessions.at(-1)!.date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+            {chartSessions.at(-1)!.date.toLocaleDateString(undefined, dateFormat)}
           </Text>
         ) : null}
       </View>
@@ -127,7 +138,10 @@ const createStyles = (colors: NotebookColors) => notebookSheet({
   changeText: { color: colors.muted, fontSize: 11, fontWeight: "700" },
   changeUp: { color: colors.success },
   changeDown: { color: colors.danger },
-  chartTitle: { color: colors.muted, fontSize: 11, fontWeight: "700", marginTop: 13 },
+  chartHeading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 8, marginTop: 13 },
+  chartTitle: { color: colors.muted, fontSize: 11, fontWeight: "700" },
+  rangeButton: { minHeight: 44, justifyContent: "center" },
+  rangeLabel: { color: colors.accent, fontSize: 14, fontWeight: "600" },
   chart: { height: HEIGHT, width: "100%", marginTop: 2 },
   dateRow: { flexDirection: "row", justifyContent: "space-between", marginTop: -3 },
   dateText: { color: colors.muted, fontSize: 9, fontWeight: "600" },

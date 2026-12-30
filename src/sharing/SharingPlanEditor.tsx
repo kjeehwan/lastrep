@@ -32,6 +32,7 @@ import {
   resolveReplacementTarget,
   searchExerciseIndex,
 } from "../workouts/exerciseSearch";
+import { mergeExerciseCatalog } from "../workouts/exerciseIdentity";
 import { loadFreeExerciseDbCatalog } from "../workouts/freeExerciseDbCatalog";
 import { resolveFreeExerciseDbImagesForNames } from "../workouts/freeExerciseDbImages";
 import { AvailableWeightsModal } from "../workouts/workoutLog/AvailableWeightsModal";
@@ -144,13 +145,7 @@ export function SharingPlanEditor({
     let live = true;
     void loadFreeExerciseDbCatalog()
       .then((remote) => {
-        if (live)
-          setCatalog([
-            ...EXERCISE_CATALOG,
-            ...remote.filter(
-              (e) => !EXERCISE_CATALOG.some((base) => base.name === e.name),
-            ),
-          ]);
+        if (live) setCatalog(mergeExerciseCatalog(EXERCISE_CATALOG, remote));
       })
       .catch(() => {});
     return () => {
@@ -222,7 +217,6 @@ export function SharingPlanEditor({
   const actions = useEventCallbacks({
     changeExerciseUnit: (id: string) => { Keyboard.dismiss(); setEditingSet(null); setUnitTarget(id); },
     openWarmup: setWarmupId,
-    revealNote: () => {},
     openExerciseDemo: async (name: string) => {
       const exercise = find(name);
       if (!exercise) {

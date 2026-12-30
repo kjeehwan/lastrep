@@ -17,6 +17,11 @@
   usual list. The account saves the removed slot ID separately from its order,
   labels, and food. Dates with logged food still show that slot. Undo or Add
   meal restores it using its original ID.
+- In the pilot diary, Clear meal confirms the date, meal and entry count.
+  An online transaction checks the confirmed records before deleting them
+  together. Moved, edited or missing entries require a fresh review. Later
+  additions survive. Slot preferences, saved meals and favorites stay intact.
+  A previously hidden slot reverts to hidden when its last entry is cleared.
 - Reset restores base labels for the selected mode, not the original order.
 - The selected date is centered below the meal title and Add to title.
 

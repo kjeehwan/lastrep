@@ -1,5 +1,8 @@
+export type ProfileTab = "home" | "workout" | "nutrition" | "sleep/index";
+
 type ProfileLeaveGuardState = {
   hasUnsavedChanges: boolean;
+  navigateToTab?: (name: ProfileTab) => void;
   isSaving?: () => boolean;
   save?: () => Promise<boolean>;
   discard?: () => void;
@@ -21,4 +24,15 @@ export function clearProfileLeaveGuard() {
 
 export function getProfileLeaveGuard() {
   return state;
+}
+
+export async function leaveProfileForTab(guard: ProfileLeaveGuardState, target: ProfileTab, choice: "save" | "discard") {
+  if (guard !== state || guard.isSaving?.() || !guard.navigateToTab) return;
+  if (choice === "save") {
+    if (!(await guard.save?.())) return;
+  } else {
+    if (!guard.discard) return;
+    guard.discard();
+  }
+  guard.navigateToTab(target);
 }

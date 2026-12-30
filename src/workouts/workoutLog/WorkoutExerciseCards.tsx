@@ -51,6 +51,7 @@ export type WorkoutExerciseCardsProps = {
   versionF2?: boolean;
   targetsEditorOpen?: boolean;
   planMode?: boolean;
+  routine?: boolean;
   exercises: Exercise[];
   exerciseUnits: Record<string, Unit>;
   getExerciseMode: (exerciseName: string) => ExerciseMode;
@@ -97,7 +98,7 @@ export type WorkoutExerciseCardsProps = {
     changeEffortScale?: () => void;
     openExerciseTargets?: (id: string) => void;
     openWarmup: (id: string) => void;
-    revealNote: () => void;
+    revealInput?: (spaceBelow?: number) => void;
     openExerciseDemo: (exerciseName: string) => Promise<void>;
     openExerciseHistory: (exerciseName: string) => void;
     openExerciseActions: (exerciseId: string) => void;
@@ -187,7 +188,8 @@ export type WorkoutExerciseCardsProps = {
 export function useWorkoutExerciseCards({
   targetsEditorOpen = false,
   versionF2 = false,
-  planMode = false,
+  routine = false,
+  planMode = routine,
   exercises,
   exerciseUnits,
   getExerciseMode,
@@ -220,7 +222,8 @@ export function useWorkoutExerciseCards({
   setEditingSet,
   setReplacementPage,
 }: WorkoutExerciseCardsProps) {
-  const { width: viewportWidth } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
+  const wideReplacement = viewportWidth >= 560 && viewportHeight < 520;
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
   const highlighted = versionF2 ? nextWorkoutSet(exercises, editingSet) : editingSet;
   const nativeColors = useMemo(() => setPalette(colors), [colors]);
@@ -243,7 +246,7 @@ export function useWorkoutExerciseCards({
               : "Weight";
         const repsLabel = isCardio ? "Time" : "Reps";
         const targetChips = exerciseTargetSummaries(ex, effortScale);
-        const rpeLabel = isCardio ? "Zone" : effortLabel(effortScale);
+        const rpeLabel = isCardio ? "Zone" : (routine ? "Target " : "") + effortLabel(effortScale);
         const previousSets =
           previousExerciseSetsByName.get(normalizeExerciseName(ex.name)) ?? [];
         const setDisplays = setRowPresentation(ex.sets, previousSets);
@@ -270,7 +273,7 @@ export function useWorkoutExerciseCards({
               </Text>
               <TouchableOpacity
                 style={styles.exerciseNameButton}
-                disabled={planMode}
+                disabled={planMode && !routine}
                 onPress={() => cardActions.openExerciseHistory(ex.name)}
                 accessibilityLabel={`View ${ex.name} history`}
               >
@@ -302,107 +305,124 @@ export function useWorkoutExerciseCards({
                     <X size={22} color={colors.ink} strokeWidth={1.7} />
                   </TouchableOpacity>
                 </View>
-                <NotebookTextInput
-                  disableFullscreenUI
-                  placeholder="Search to replace"
-                  placeholderTextColor={colors.muted}
-                  value={replaceSearch}
-                  onChangeText={cardActions.setReplaceSearch}
-                  style={[styles.input, { marginBottom: 8 }]}
-                />
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.groupChips}
-                >
-                  <TouchableOpacity
-                    style={[
-                      styles.groupChip,
-                      replaceGroup === "all" && styles.groupChipActive,
-                    ]}
-                    onPress={() => cardActions.setReplaceGroup("all")}
-                  >
-                    <Text
-                      style={[
-                        styles.groupChipText,
-                        replaceGroup === "all" && styles.groupChipTextActive,
-                      ]}
-                    >
-                      All
-                    </Text>
-                  </TouchableOpacity>
-                  {EXERCISE_GROUPS.map((g) => (
-                    <TouchableOpacity
-                      key={g.key}
-                      style={[
-                        styles.groupChip,
-                        replaceGroup === g.key && styles.groupChipActive,
-                      ]}
-                      onPress={() => cardActions.setReplaceGroup(g.key)}
-                    >
-                      <Text
-                        style={[
-                          styles.groupChipText,
-                          replaceGroup === g.key && styles.groupChipTextActive,
-                        ]}
-                      >
-                        {g.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-                <ScrollView
-                  style={{ maxHeight: 180 }}
-                  nestedScrollEnabled
-                  bounces={false}
-                  overScrollMode="never"
-                  keyboardShouldPersistTaps="handled"
-                  scrollEventThrottle={16}
-                >
-                  {replacementOptions.slice(0, replacementLimit).map((item) => (
-                    <TouchableOpacity
-                      key={`${item.id}-${ex.id}`}
-                      style={styles.pickerRow}
-                      onPress={() =>
-                        cardActions.replaceExercise(ex.id, item.name)
-                      }
-                    >
-                      <Ionicons
-                        name="swap-horizontal-outline"
-                        size={18}
-                        color={colors.accent}
+                <View style={wideReplacement && { flexDirection: "row", gap: 12 }}>
+                  <View style={wideReplacement && { flex: 1 }}>
+                    <View style={{ marginBottom: wideReplacement ? 0 : 18, justifyContent: "center" }}>
+                      <NotebookTextInput
+                        disableFullscreenUI
+                        placeholder="Search to replace"
+                        // Leave room for the group chips and matching rows as the keyboard opens.
+                        onFocus={() => cardActions.revealInput?.(180 * Math.max(1, fontScale))}
+                        placeholderTextColor={colors.muted}
+                        value={replaceSearch}
+                        onChangeText={cardActions.setReplaceSearch}
+                        style={[styles.input, { paddingRight: 48, marginBottom: 0 }]}
                       />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.pickerText}>{item.name}</Text>
-                        <Text style={styles.muted}>
-                          {item.primaryMuscles.slice(0, 2).join(", ")} |{" "}
-                          {item.equipment.slice(0, 2).join(", ")}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  ))}
-                  {replacementOptions.length > replacementLimit ? (
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      style={styles.routineMenuRow}
-                      onPress={() =>
-                        setReplacementPage({
-                          key: replacementPageKey,
-                          limit: replacementLimit + 24,
-                        })
-                      }
+                      {!!replaceSearch && <TouchableOpacity
+                        accessibilityRole="button" accessibilityLabel="Clear replacement search"
+                        onPress={() => cardActions.setReplaceSearch("")}
+                        style={{ position: "absolute", right: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+                        <X size={18} color={colors.muted} />
+                      </TouchableOpacity>}
+                    </View>
+                    <ScrollView
+                      horizontal
+                      keyboardShouldPersistTaps="handled"
+                      style={{ flexGrow: 0 }}
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.groupChips}
                     >
-                      <Text style={styles.linkText}>Show more exercises</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                  {replacementOptions.length === 0 ? (
-                    <Text style={styles.replacementEmptyText}>
-                      {exerciseCatalogItem
-                        ? "No close alternatives found. Search for another exercise."
-                        : "No clear movement match. Search for the exercise you want instead."}
-                    </Text>
-                  ) : null}
-                </ScrollView>
+                      <TouchableOpacity
+                        style={[
+                          styles.groupChip,
+                          replaceGroup === "all" && styles.groupChipActive,
+                        ]}
+                        onPress={() => cardActions.setReplaceGroup("all")}
+                      >
+                        <Text
+                          style={[
+                            styles.groupChipText,
+                            replaceGroup === "all" && styles.groupChipTextActive,
+                          ]}
+                        >
+                          All
+                        </Text>
+                      </TouchableOpacity>
+                      {EXERCISE_GROUPS.map((g) => (
+                        <TouchableOpacity
+                          key={g.key}
+                          style={[
+                            styles.groupChip,
+                            replaceGroup === g.key && styles.groupChipActive,
+                          ]}
+                          onPress={() => cardActions.setReplaceGroup(g.key)}
+                        >
+                          <Text
+                            style={[
+                              styles.groupChipText,
+                              replaceGroup === g.key && styles.groupChipTextActive,
+                            ]}
+                          >
+                            {g.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                  <ScrollView
+                    style={[{ maxHeight: 180 }, wideReplacement && { flex: 1 }]}
+                    nestedScrollEnabled
+                    bounces={false}
+                    overScrollMode="never"
+                    keyboardShouldPersistTaps="handled"
+                    scrollEventThrottle={16}
+                  >
+                    {replacementOptions.slice(0, replacementLimit).map((item) => (
+                      <TouchableOpacity
+                        key={`${item.id}-${ex.id}`}
+                        style={styles.pickerRow}
+                        onPress={() =>
+                          cardActions.replaceExercise(ex.id, item.name)
+                        }
+                      >
+                        <Ionicons
+                          name="swap-horizontal-outline"
+                          size={18}
+                          color={colors.accent}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.pickerText}>{item.name}</Text>
+                          <Text style={styles.muted}>
+                            {item.primaryMuscles.slice(0, 2).join(", ")} |{" "}
+                            {item.equipment.slice(0, 2).join(", ")}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                    {replacementOptions.length > replacementLimit ? (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        style={styles.routineMenuRow}
+                        onPress={() =>
+                          setReplacementPage({
+                            key: replacementPageKey,
+                            limit: replacementLimit + 24,
+                          })
+                        }
+                      >
+                        <Text style={styles.linkText}>Show more exercises</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    {replacementOptions.length === 0 ? (
+                      <Text style={styles.replacementEmptyText}>
+                        {replaceSearch.trim() ? (replaceGroup === "all" ? "No matches. Try another name." : "No matches in this group. Try All.")
+                          : exerciseCatalogItem
+                          ? "No close alternatives found. Search for another exercise."
+                          : "No clear movement match. Search for the exercise you want instead."}
+                      </Text>
+                    ) : null}
+                  </ScrollView>
+                </View>
               </View>
             ) : null}
             <View
@@ -467,7 +487,7 @@ export function useWorkoutExerciseCards({
                 placeholder={isCardio ? "Keep a steady, comfortable pace" : "Keep the last rep controlled"}
                 placeholderTextColor={colors.muted}
                 accessibilityLabel={`${ex.name} ${planMode ? "instructions" : "note"}`}
-                onFocus={cardActions.revealNote}
+                onFocus={() => cardActions.revealInput?.()}
                 value={ex.notes ?? ""}
                 onChangeText={(v) => cardActions.updateExerciseNotes(ex.id, v)}
                 style={[styles.input, styles.metaInput]}
@@ -504,7 +524,7 @@ export function useWorkoutExerciseCards({
                 usesNativeSetRows && styles.nativeSetHeaderRow,
               ]}
             >
-              <Text style={[styles.setHeaderText, styles.setHeaderSet]}>Set</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.setHeaderText, styles.setHeaderSet]}>Set</Text>
               {!planMode ? (
                 <Text
                   style={[
@@ -987,8 +1007,8 @@ export function useWorkoutExerciseCards({
       }),
     [
       targetsEditorOpen,
-      highlighted, nativeColors, versionF2, openNotes,
-      viewportWidth,
+      highlighted, nativeColors, versionF2, openNotes, routine,
+      viewportWidth, wideReplacement,
       planMode,
       setEditingSet,
       setReplacementPage,

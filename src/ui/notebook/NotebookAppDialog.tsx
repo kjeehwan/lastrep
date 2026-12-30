@@ -23,8 +23,8 @@ export function NotebookAppDialog({ dialog, onClose }: { dialog: AppDialogOption
       </TouchableOpacity>;
     })}
   </View>;
-  return <NotebookModal transparent visible animationType="fade" onRequestClose={dismiss}>
-    <PopupBackdrop onClose={dismiss} style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: colors.overlay }}>
+  return <NotebookModal transparent dimBackground visible animationType="fade" onRequestClose={dismiss}>
+    <PopupBackdrop onClose={dismiss} style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20 }}>
       <AdaptiveModalCard contentSized style={{ width: "100%", maxWidth: 560, padding: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 8 }} contentContainerStyle={{ gap: 20 }} footer={footer}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: notebookHeadingFont(colors), fontSize: 22 }}>{dialog.title}</Text>
         {dialog.message ? <Text style={{ color: colors.muted, fontFamily: notebookFonts.body, fontSize: 16, lineHeight: 24 }}>{dialog.message}</Text> : null}

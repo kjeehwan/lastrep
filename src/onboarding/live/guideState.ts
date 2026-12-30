@@ -11,6 +11,13 @@ export const guideTopics = [
   { id: "health", title: "Connect health data", route: "/(tabs)/profile" },
 ] as const;
 export type GuideTopic = typeof guideTopics[number]["id"];
+// Keep the chosen topic across tabs, but only label the screen it describes.
+// The continuous Profile page includes Health sync on the same screen.
+export function visibleGuideTopic(topic: GuideTopic | null, path: string, profileSection?: "overview" | "health" | "other") {
+  if (!topic || !guideTopicOnPath(topic, path, "")) return null;
+  if (topic === "health" && profileSection && profileSection !== "health") return null;
+  return topic;
+}
 export type GuideState = { active: boolean; owner: string | null; topic: GuideTopic | null; workoutTopic: GuideTopic; dismissed: string[]; events: string[] };
 export const emptyGuide = (): GuideState => ({ active: false, owner: null, topic: null, workoutTopic: "workout", dismissed: [], events: [] });
 const workoutTopics: GuideTopic[] = ["workout", "routines", "programs", "plan"];

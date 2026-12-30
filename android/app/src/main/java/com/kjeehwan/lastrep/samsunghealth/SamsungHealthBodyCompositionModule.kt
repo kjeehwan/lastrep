@@ -26,6 +26,8 @@ class SamsungHealthBodyCompositionModule(
 
   override fun getName(): String = NAME
 
+  override fun getConstants(): Map<String, Any> = mapOf("supportsSilentReads" to true)
+
   private fun createBodyCompositionPermission(): Set<Permission> =
     setOf(Permission.of(DataTypes.BODY_COMPOSITION, AccessType.READ))
 
@@ -84,10 +86,10 @@ class SamsungHealthBodyCompositionModule(
           Consumer { granted ->
             promise.resolve(granted.containsAll(createBodyCompositionPermission()))
           },
-          Consumer { error -> rejectWithResolutionIfNeeded(error, promise) }
+          Consumer { error -> promise.reject("SAMSUNG_HEALTH_ERROR", error.message, error) }
         )
     } catch (error: Throwable) {
-      rejectWithResolutionIfNeeded(error, promise)
+      promise.reject("SAMSUNG_HEALTH_ERROR", error.message, error)
     }
   }
 
@@ -164,10 +166,10 @@ class SamsungHealthBodyCompositionModule(
             }
             promise.resolve(payload)
           },
-          Consumer<Throwable> { error -> rejectWithResolutionIfNeeded(error, promise) }
+          Consumer<Throwable> { error -> promise.reject("SAMSUNG_HEALTH_ERROR", error.message, error) }
         )
     } catch (error: Throwable) {
-      rejectWithResolutionIfNeeded(error, promise)
+      promise.reject("SAMSUNG_HEALTH_ERROR", error.message, error)
     }
   }
 

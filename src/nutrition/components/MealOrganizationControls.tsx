@@ -37,17 +37,19 @@ export function MealPreferencesCard({ labels, onChange, disabled = false }: {
   </View>;
 }
 
-export function MealOrganizationEditor({ uid, section, sections, meals, dateKey, onClose, initialMode = "menu", onMoveUp, onMoveDown, onDeleteSlot }: {
+export function MealOrganizationEditor({ uid, section, sections, meals, dateKey, onClose, initialMode = "menu", onMoveUp, onMoveDown, onDeleteSlot, onClearMeal, pendingDates }: {
   uid: string | null; section: string; sections: string[]; meals: NutritionMeal[]; dateKey: string; onClose: () => void;
   initialMode?: "menu" | "time" | "name";
   onMoveUp?: () => void; onMoveDown?: () => void;
   onDeleteSlot?: () => void;
+  pendingDates?: string[];
+  onClearMeal?: () => void;
 }) {
   const { colors, fontsLoaded } = useNotebook();
   const ModalView = fontsLoaded ? NotebookModal : Modal;
   const themed = notebookSheet({
     card: { backgroundColor: colors.surface, padding: 20, borderColor: colors.rule, borderBottomWidth: 1, gap: 12 },
-    title: { color: colors.ink, fontFamily: notebookFonts.editorial, fontSize: 22, marginBottom: 16 },
+    title: { color: colors.ink, fontFamily: colors.headingFont ?? notebookFonts.editorial, fontSize: 22, marginBottom: 16 },
     description: { color: colors.muted, fontSize: 15, marginBottom: 12 },
     text: { color: colors.ink, fontSize: 16 },
     button: { minHeight: 48, padding: 12, borderRadius: 4, borderWidth: 1, borderColor: colors.rule, alignItems: "center", marginBottom: 12 },
@@ -100,11 +102,12 @@ export function MealOrganizationEditor({ uid, section, sections, meals, dateKey,
         <Text style={styles.title}>{mode === "name" ? "Rename meal" : mode === "time" ? "Meal time" : mealLabel(section, labels)}</Text>
         {mode === "menu" ? <>
           <Pressable disabled={!ready} style={styles.button} onPress={() => setMode("name")}><Text style={styles.text}>Rename meal</Text></Pressable>
-          <Pressable disabled={!meals.length} style={[styles.button, !meals.length && { opacity: 0.45 }]} onPress={openTime}><Text style={styles.text}>Edit meal time</Text></Pressable>
-          {!meals.length ? <Text style={styles.description}>Add food before setting a meal time.</Text> : null}
+          {meals.length > 0 ? <Pressable style={styles.button} onPress={openTime}><Text style={styles.text}>Edit meal time</Text></Pressable> : null}
+          {meals.length > 0 && onClearMeal ? <Pressable accessibilityRole="button" style={styles.button} onPress={onClearMeal}><Text style={[styles.text, { color: colors.danger }]}>Clear meal</Text></Pressable> : null}
           {onMoveUp ? <Pressable style={styles.button} onPress={onMoveUp}><Text style={styles.text}>Move up</Text></Pressable> : null}
           {onMoveDown ? <Pressable style={styles.button} onPress={onMoveDown}><Text style={styles.text}>Move down</Text></Pressable> : null}
-          {onDeleteSlot ? <Pressable style={styles.button} onPress={onDeleteSlot}><Text style={[styles.text, { color: colors.danger }]}>Delete meal slot</Text></Pressable> : null}
+          {!meals.length && pendingDates && <Text style={styles.description}>Finish or remove the foods selected for {pendingDates.join(", ")} before deleting this meal slot.</Text>}
+          {!meals.length && onDeleteSlot ? <Pressable style={styles.button} onPress={onDeleteSlot}><Text style={[styles.text, { color: colors.danger }]}>Delete meal slot</Text></Pressable> : null}
         </> : <>
           <Text style={styles.description}>{mode === "name" ? `Rename for ${dateKey}. Other dates keep their own names or the default.` : `${mealLabel(section, labels)} · ${dateKey} · 24-hour time`}</Text>
           {mode === "name" ? <NotebookTextInput disableFullscreenUI selectTextOnFocus accessibilityLabel="Meal name" style={styles.input}

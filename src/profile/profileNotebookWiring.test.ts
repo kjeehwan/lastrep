@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 const source = readFileSync("app/(tabs)/profile/index.tsx", "utf8");
 it("uses notebook surfaces and focused section drafts rather than legacy goal/meal controls", () => {
-  expect(source).toContain("<NotebookProvider><ProfileContent /></NotebookProvider>");
+  expect(source).toContain("<NotebookProvider palette={useOverlayPalette()}><ProfileContent /></NotebookProvider>");
   expect(source).toContain('cancelProfileSection(buildSnapshot(), editor.before, editor.section)');
   expect(source).toContain('validateProfileEditor(editor.section, buildSnapshot(), editor.before)');
   expect(source).not.toContain("MealPreferencesCard");
@@ -45,7 +45,8 @@ it("uses one permissions action for requests and settings recovery without autom
   expect(handler).toContain("getEnabledHealthReadPermissions(preferences)");
   const incomplete = handler.slice(handler.indexOf('if (result === "incomplete")'), handler.indexOf('else if (result === "unavailable")'));
   expect(incomplete).toContain("setReviewHealthAccessInSettings(true)");
-  expect(incomplete).toContain("Tap Health Connect permissions again");
+  expect(incomplete).not.toContain("report(");
+  expect(source).toContain("healthSetupMessage(enabledRows, reviewHealthAccessInSettings)");
   expect(incomplete).not.toContain("openHealthConnectAppPermissionsScreen");
 });
 
@@ -73,8 +74,8 @@ it("handles offline cold starts without accepting defaults or overwriting an exi
   expect(source).toContain("{ includeMetadataChanges: true }");
   expect(source).toContain("shouldRetryProfileLoad(loadedProfileUidRef.current, uid, initialSnapshotRef.current != null, snap.metadata.fromCache)");
   const home = readFileSync("app/(tabs)/home.tsx", "utf8");
-  expect(home).toContain('(sharing.uid === uid ? sharing.settings.username : "") || userNickname');
-  expect(home).toContain('profileDataLoaded ? profileDisplayName ?? "Lifter" : "Profile not loaded"');
+  expect(home).toContain('username: sharing.uid === uid ? sharing.settings.username : ""');
+  expect(home).toContain('profileDataLoaded ? profileDisplayName : "Profile not loaded"');
   expect(home).toContain('if (!data) return; // An empty offline cache');
   expect(home).toContain('{profileDataLoaded ? <View style={[styles.entitlementBadge');
 });
@@ -120,9 +121,10 @@ it("keeps Profile focus scrolling minimal and opts into motion only when permitt
 });
 
 it("keeps identity, phase explanations and all four unit groups in their reviewed order", () => {
-  const identity = source.slice(source.indexOf('<ProfileSection first title="Identity"'), source.indexOf('<ProfileSection title="Training"'));
-  expect(identity.indexOf('nickname.trim() || "Your profile"')).toBeLessThan(identity.indexOf('entitlement.state === "loading"'));
-  expect(identity.indexOf('entitlement.state === "loading"')).toBeLessThan(identity.indexOf("{profileDescription ?"));
+  const identity = source.slice(source.indexOf('<ProfileSection first title="Identity"'), source.indexOf('<ProfileSection first={pilot} title="Training"'));
+  expect(identity).toContain('displayIdentity({ username, nickname }, "Your profile")');
+  expect(identity.indexOf('displayIdentity({ username, nickname }, "Your profile")')).toBeLessThan(identity.indexOf("{plan}"));
+  expect(identity.indexOf("{plan}")).toBeLessThan(identity.indexOf("{profileDescription ?"));
   for (const label of ["Exercise effort", "Weight", "Height", "Food energy"]) {
     expect(source).toContain(`<ProfileChoices equalCells label="${label}"`);
   }
@@ -159,4 +161,16 @@ it("rounds detached Workout cards at the bottom as well as the top", () => {
     expect(workout).not.toContain("borderTopRightRadius:");
     expect(workout).toMatch(/(?:sheet|modalCard): \{[^}]*borderRadius: (?:16|24)/);
   }
+});
+
+it("keeps all six sections available in the pilot and restores the editor after username review", () => {
+  const overview = readFileSync("src/profile/ProfileOverview.tsx", "utf8");
+  for (const key of ["training", "nutrition", "sleep", "body", "units", "health"]) {
+    expect(overview).toContain(`row("${key}"`);
+    expect(source).toContain(`!pilot || detail === "${key}"`);
+  }
+  expect(source).toContain("editor && !sharing.usernameOpen");
+  expect(source).toContain("pilot && !detail ? <ProfileOverview");
+  expect(source).toContain('pilot && detail === "nutrition" ? calculator');
+  expect(source).toContain('!pilot ? calculator');
 });

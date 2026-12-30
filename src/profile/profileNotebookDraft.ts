@@ -5,7 +5,7 @@ export const profileEditorFields = {
   training: ["trainingPhase", "trainingPhaseEdit"], diet: ["dietPhase", "dietPhaseEdit"], availability: ["availabilityDays"],
   units: ["weightUnit", "distanceUnit", "heightUnit", "energyUnit", "effortScale", "bodyWeight", "muscleMass", "leanMass", "cutCalories", "maintainCalories", "bulkCalories"],
   body: ["bodyWeight", "bodyFatPercent", "muscleMass", "leanMass"],
-  tdee: ["tdeeAge", "tdeeHeightCm", "tdeeSex", "tdeeActivity", "cutCalories", "maintainCalories", "bulkCalories"],
+  tdee: ["bodyWeight", "tdeeAge", "tdeeHeightCm", "tdeeSex", "tdeeActivity", "cutCalories", "maintainCalories", "bulkCalories"],
   nutrition: ["cutCalories", "maintainCalories", "bulkCalories", "proteinTargetGrams"],
   sleep: ["sleepTargetHours"],
 } as const;
@@ -29,27 +29,41 @@ export function cancelProfileSection(current: string, before: string, section: P
   return JSON.stringify(result);
 }
 
+const metricLabels = {
+  bodyWeight: "Weight", bodyFatPercent: "Body fat", leanMass: "Lean body mass", muscleMass: "Skeletal muscle",
+  cutCalories: "Cut", maintainCalories: "Maintain", bulkCalories: "Bulk", proteinTargetGrams: "Protein",
+};
+
+export function profileMetricError(section: ProfileEditor, snapshot: string, beforeSnapshot?: string) {
+  const value = JSON.parse(snapshot);
+  const before = beforeSnapshot ? JSON.parse(beforeSnapshot) : null;
+  const keys = section === "body" || section === "nutrition" ? profileEditorFields[section]
+    : section === "tdee" && !before?.bodyWeight ? ["bodyWeight"] as const : [];
+  for (const key of keys) {
+    const label = metricLabels[key];
+    const raw = value[key]?.trim() ?? "";
+    const number = Number(raw);
+    if (!raw) {
+      if (section === "body" && before?.[key]?.trim()) return { label, message: "To remove a measurement, use Progress on Home." };
+      continue;
+    }
+    if (!Number.isFinite(number) || number <= 0) return { label, message: label + " must be greater than zero." };
+    if (key === "bodyFatPercent" && number > 100) return { label, message: "Body fat cannot exceed 100%." };
+    if (section !== "nutrition" && key !== "bodyFatPercent" && number * (value.weightUnit === "lbs" ? 0.453592 : 1) > 500) {
+      return { label, message: label + " cannot exceed 500 kg (1,102 lb)." };
+    }
+  }
+  return null;
+}
+
 export function validateProfileEditor(section: ProfileEditor, snapshot: string, beforeSnapshot?: string): string | null {
   const value = JSON.parse(snapshot);
   if (section === "sleep") {
     const hours = Number(value.sleepTargetHours);
     if (!value.sleepTargetHours.trim() || !Number.isFinite(hours) || Math.round(hours * 10) <= 0 || hours > 24) return "Enter a sleep target from 0.1 to 24 hours.";
   }
-  if (section === "body") {
-    const before = beforeSnapshot ? JSON.parse(beforeSnapshot) : null;
-    for (const key of profileEditorFields.body) {
-      const raw = value[key]?.trim() ?? "", number = Number(raw);
-      if (raw && (!Number.isFinite(number) || number <= 0 || (key === "bodyFatPercent" && number > 100))) return "Enter positive measurements; body fat cannot exceed 100%. Leave unknown values blank.";
-      if (key !== "bodyFatPercent" && raw && number * (value.weightUnit === "lbs" ? 0.453592 : 1) > 500) return "Body measurements must not exceed 500 kg (1,102 lb).";
-      if (!raw && before?.[key]?.trim()) return "To remove saved measurements, use Progress on Home. Enter a replacement value here, or Cancel to keep it.";
-    }
-  }
-  if (section === "nutrition") {
-    for (const key of profileEditorFields.nutrition) {
-      const raw = value[key].trim();
-      if (raw && (!Number.isFinite(Number(raw)) || Number(raw) <= 0)) return "Enter positive nutrition targets or leave them blank.";
-    }
-  }
+  const metricError = profileMetricError(section, snapshot, beforeSnapshot);
+  if (metricError) return metricError.message;
   if (section === "tdee" && (value.tdeeAge.trim() || value.tdeeHeightCm.trim())) {
     const age = Number(value.tdeeAge), height = Number(value.tdeeHeightCm);
     if (!Number.isFinite(age) || age < 13 || age > 100 || !Number.isFinite(height) || height < 100 || height > 250) {

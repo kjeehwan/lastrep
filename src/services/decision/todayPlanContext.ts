@@ -91,14 +91,18 @@ export const toLocalDateKey = (date: Date) =>
 export const parsePlannedExerciseName = (value: string) =>
   value.replace(/\s+-\s+\d+\s*x\s*.*$/i, "").trim();
 
-export const parseWorkoutDraftPlan = (raw: string | null, today = new Date()): PlannedWorkoutSummary | null => {
+export const parseWorkoutDraftPlan = (raw: string | null, today = new Date()): PlannedWorkoutSummary | null =>
+  parseDraftSummary(raw, today);
+
+// Resumption may span days. Only guidance restricts its input to today's session.
+export const parseDraftSummary = (raw: string | null, today?: Date): PlannedWorkoutSummary | null => {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (typeof parsed.completedProgramWorkoutId === "string" && parsed.completedProgramWorkoutId) return null;
     const sessionDateText = typeof parsed.sessionDateText === "string" ? parsed.sessionDateText : "";
     const savedAt = typeof parsed.draftSavedAt === "number" ? new Date(parsed.draftSavedAt) : null;
-    if (sessionDateText !== toLocalDateKey(today) && (!savedAt || toLocalDateKey(savedAt) !== toLocalDateKey(today))) {
+    if (today && sessionDateText !== toLocalDateKey(today) && (!savedAt || toLocalDateKey(savedAt) !== toLocalDateKey(today))) {
       return null;
     }
     const exercises = Array.isArray(parsed.exercises)

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { emptyGuide, guideReducer, guideTopics, guideTopicOnPath } from "./guideState";
+import { emptyGuide, guideReducer, guideTopics, guideTopicOnPath, visibleGuideTopic } from "./guideState";
+
+it("shows the topic only after reaching its destination and hides it on Back", () => {
+  expect(visibleGuideTopic("profile", "/home")).toBeNull();
+  expect(visibleGuideTopic("profile", "/profile", "overview")).toBe("profile");
+  expect(visibleGuideTopic("health", "/profile", "overview")).toBeNull();
+  expect(visibleGuideTopic("health", "/profile", "health")).toBe("health");
+  expect(visibleGuideTopic("health", "/profile", "other")).toBeNull();
+  expect(visibleGuideTopic("health", "/profile")).toBe("health");
+  expect(visibleGuideTopic("sharing", "/home")).toBe("sharing");
+  expect(visibleGuideTopic("plan", "/workout/log")).toBe("plan");
+});
 describe("real-use guide session", () => {
   it("keeps the chosen topic when the user visits another tab", () => {
     let s = guideReducer(emptyGuide(), { type: "start", owner: "a", topic: "programs" });

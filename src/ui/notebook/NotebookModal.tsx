@@ -10,10 +10,12 @@ import { NotebookSystemBars } from "./NotebookSystemBars";
 type NotebookModalProps = Omit<ModalProps, "onRequestClose"> & {
   onRequestClose: () => void;
   dismissOnBackdropPress?: boolean;
+  /** Draw the scrim outside the safe-area and tab padding. Leave the child backdrop clear. */
+  dimBackground?: boolean;
 };
 
-export function NotebookModal({ children, dismissOnBackdropPress = true, ...props }: NotebookModalProps) {
-  const { dark } = useNotebook();
+export function NotebookModal({ children, dismissOnBackdropPress = true, dimBackground, ...props }: NotebookModalProps) {
+  const { dark, colors } = useNotebook();
   const insets = useSafeAreaInsets();
   const tabs = useContext(BottomTabBarHeightContext);
   const [keyboardVisible, setKeyboardVisible] = useState(Keyboard.isVisible());
@@ -26,7 +28,7 @@ export function NotebookModal({ children, dismissOnBackdropPress = true, ...prop
   // The content card remains a normal hit-test surface; its controls keep their taps.
   const content = React.Children.map(children, (child) => React.isValidElement<{ pointerEvents?: "box-none" }>(child) && child.type === View
     ? React.cloneElement(child, { pointerEvents: "box-none" }) : child);
-  return <Modal {...props}><View style={{ flex: 1 }}>
+  return <Modal {...props}><View style={{ flex: 1, backgroundColor: dimBackground ? colors.overlay : undefined }}>
     <NotebookSystemBars darkIcons={!dark} />
     {dismissOnBackdropPress ? <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Dismiss popup outside content" onPress={props.onRequestClose} /> : null}
     <View pointerEvents="box-none" style={{ flex: 1, paddingTop: insets.top, paddingBottom: popupBottomSpace(insets.bottom, tabs, keyboardVisible), paddingLeft: insets.left, paddingRight: insets.right }}>{content}</View>

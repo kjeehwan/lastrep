@@ -59,7 +59,10 @@ function formatMealQuantity(meal: NutritionMeal): string | null {
   const servingGrams = meal.source?.servingGrams;
   const parts = [`${Math.round(meal.calories)} kcal`];
   if (grams != null) parts.push(`${Math.round(grams * 100) / 100}g`);
-  if (grams != null && servingGrams && servingGrams > 0) parts.push(`${Math.round(grams / servingGrams * 100) / 100} servings`);
+  if (grams != null && servingGrams && servingGrams > 0) {
+    const count = Math.round(grams / servingGrams * 100) / 100;
+    parts.push(`${count} ${count === 1 ? "serving" : "servings"}`);
+  }
   return parts.join(" / ");
 }
 
@@ -530,7 +533,7 @@ export default function MealSectionScreen() {
                     keyboardType="decimal-pad"
                     placeholder={editorMode === "grams" ? "100" : editorMode === "servings" ? "1" : "200"}
                     placeholderTextColor={colors.muted}
-                  /><Text style={styles.subText}>{editorMode === "grams" ? "g" : editorMode === "calories" ? "kcal" : "servings"}</Text></View></View>
+                  /><Text style={styles.subText}>{editorMode === "grams" ? "g" : editorMode === "calories" ? "kcal" : Number(editorValue.replace(",", ".")) === 1 ? "serving" : "servings"}</Text></View></View>
 
                   <NutritionFactsPreview
                     calories={editorPreview?.calories ?? null}

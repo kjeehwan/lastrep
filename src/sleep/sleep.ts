@@ -3,7 +3,7 @@ import { executeSleepCommand } from "./sleepJournal";
 import { emptySleepEntry, parseSleepDate, sleepDateKey, validateSleepHours } from "./sleepSessionModel";
 import { providerSleepEntry, readAllSleepPages, type ProviderSleepRecord } from "./healthSleepImport";
 import { Linking, Platform } from "react-native";
-import { applicationId } from "expo-application";
+import { applicationId, applicationName } from "expo-application";
 import { collection, doc, getDoc, Timestamp } from "firebase/firestore";
 import { auth, db } from "../config/firebaseConfig";
 import {
@@ -228,7 +228,7 @@ export const openHealthConnectSettingsScreen = async (): Promise<boolean | null>
     if (availability !== "available" && availability !== "provider_update_required") return false;
     const confirmed = await confirmAppDialog(
       "Health Connect permissions",
-      "On the next screen, choose App permissions → Lastrep, then allow the data you want to sync.",
+      `On the next screen, choose App permissions → ${applicationName || "Lastrep"}. Allow read access for the data you want, then return here and tap Sync now.`,
       "Open Health Connect",
     );
     if (!confirmed) return null;

@@ -25,6 +25,7 @@ import {
   hasSamsungHealthBodyCompositionPermission as hasSamsungHealthPermissionNative,
   isSamsungHealthBodyCompositionAvailable,
   readLatestSamsungHealthBodyComposition,
+  supportsSilentSamsungReads,
   requestSamsungHealthBodyCompositionPermission as requestSamsungHealthPermissionNative,
 } from "./samsungHealth";
 
@@ -253,7 +254,7 @@ export const getBodyCompositionProfile = async (
   return bodyCompositionProfileFromData(snapshot.data()?.[USER_BODY_COMPOSITION_FIELD]);
 };
 
-const bodyCompositionProfileFromData = (data: Record<string, unknown> | undefined): BodyCompositionProfile => {
+export const bodyCompositionProfileFromData = (data: Record<string, unknown> | undefined): BodyCompositionProfile => {
   return buildBodyCompositionProfile(
     normalizeMetricSnapshot(data?.[BODY_COMPOSITION_FIELDS.manual], "manual", "skeletal"),
     normalizeMetricSnapshot(data?.[BODY_COMPOSITION_FIELDS.synced], "health", "unknown"),
@@ -432,14 +433,36 @@ const readLatestMetric = async (
 type BodyProvider = "health-connect" | "samsung-health";
 const bodyCheckKey = (uid: string, provider: BodyProvider) => `body-last-check:${provider}:${uid}`;
 
-const canImportBody = async (uid: string) =>
-  auth.currentUser?.uid === uid && await isHealthSyncEnabled(uid, "bodyComposition") && auth.currentUser?.uid === uid;
+type IsCurrent = () => boolean;
+const alwaysCurrent = () => true;
+const canImportBody = async (uid: string, current: IsCurrent) =>
+  current() && auth.currentUser?.uid === uid &&
+  await isHealthSyncEnabled(uid, "bodyComposition") &&
+  current() && auth.currentUser?.uid === uid;
 
 // A successful check is separate from importing a changed measurement.
+const pendingChecks = new Map<string, { current: IsCurrent; check: Promise<BodyCompositionSyncResult> }>();
 const recordBodyCheck = async (
-  uid: string, provider: BodyProvider, now: Date, read: () => Promise<BodyCompositionSyncResult>
+  uid: string, provider: BodyProvider, now: Date, read: () => Promise<BodyCompositionSyncResult>,
+  current: IsCurrent
+): Promise<BodyCompositionSyncResult> => {
+  const key = bodyCheckKey(uid, provider);
+  const pending = pendingChecks.get(key);
+  if (pending?.current()) return pending.check;
+  const check = completeBodyCheck(uid, provider, now, read, current);
+  pendingChecks.set(key, { current, check });
+  try {
+    return await check;
+  } finally {
+    if (pendingChecks.get(key)?.check === check) pendingChecks.delete(key);
+  }
+};
+
+const completeBodyCheck = async (
+  uid: string, provider: BodyProvider, now: Date, read: () => Promise<BodyCompositionSyncResult>, current: IsCurrent
 ): Promise<BodyCompositionSyncResult> => {
   const result = await read();
+  if (!current() || auth.currentUser?.uid !== uid) return { status: "permission_denied" };
   if (result.status === "success" || result.status === "no_data" || result.status === "unchanged") {
     await AsyncStorage.setItem(bodyCheckKey(uid, provider), now.toISOString()).catch(() => undefined);
   }
@@ -465,11 +488,11 @@ const unchangedBodySnapshot = (
 const saveBodyCompositionImport = async (
   uid: string, next: BodyCompositionMetricSnapshot, origin: string | null,
   hasProviderTime: boolean, fingerprint: string, syncedAt: Timestamp,
-  entry: BodyCompositionHistoryEntry
+  entry: BodyCompositionHistoryEntry, current: IsCurrent
 ): Promise<boolean> => runTransaction(db, async (transaction) => {
   const ref = doc(db, USERS_COLLECTION, uid);
   const profile = bodyCompositionProfileFromData((await transaction.get(ref)).data()?.[USER_BODY_COMPOSITION_FIELD]);
-  if (!await canImportBody(uid)) throw Error("Body composition sync was turned off.");
+  if (!await canImportBody(uid, current)) throw Error("Body composition sync was turned off.");
   if (profile.importFingerprint === fingerprint) return false;
   if (profile.importFingerprint == null && unchangedBodySnapshot(profile, next, origin, hasProviderTime)) {
     transaction.set(ref, { [USER_BODY_COMPOSITION_FIELD]: {
@@ -491,22 +514,22 @@ const saveBodyCompositionImport = async (
 
 export const syncBodyCompositionFromHealthConnect = async (
   uid: string,
-  now = new Date()
-): Promise<BodyCompositionSyncResult> => recordBodyCheck(uid, "health-connect", now, () => importBodyFromHealthConnect(uid, now));
+  now = new Date(), current: IsCurrent = alwaysCurrent
+): Promise<BodyCompositionSyncResult> => recordBodyCheck(uid, "health-connect", now, () => importBodyFromHealthConnect(uid, now, current), current);
 
 const importBodyFromHealthConnect = async (
-  uid: string, now: Date
+  uid: string, now: Date, current: IsCurrent
 ): Promise<BodyCompositionSyncResult> => {
   if (Platform.OS !== "android") return { status: "unsupported" };
   try {
-    if (!await canImportBody(uid)) return { status: "permission_denied" };
+    if (!await canImportBody(uid, current)) return { status: "permission_denied" };
     const availability = await getHealthConnectAvailability();
     if (availability === "provider_update_required") return { status: "provider_update_required" };
     if (availability !== "available") return { status: "unavailable" };
     const healthConnect = await loadHealthConnect();
     await healthConnect.initialize();
     const hasPermission = await hasHealthBodyCompositionPermission();
-    if (!hasPermission || !await canImportBody(uid)) return { status: "permission_denied" };
+    if (!hasPermission || !await canImportBody(uid, current)) return { status: "permission_denied" };
 
     const [weight, bodyFat, leanBodyMass] = await Promise.all([
       readLatestMetric(healthConnect, "Weight", (record) =>
@@ -557,7 +580,7 @@ const importBodyFromHealthConnect = async (
     };
 
     const imported = await saveBodyCompositionImport(uid, syncedSnapshot, originAppPackage,
-      typeof recordedAtMs === "number", fingerprint, syncedAt, historyEntry);
+      typeof recordedAtMs === "number", fingerprint, syncedAt, historyEntry, current);
     return imported ? { status: "success", syncedAt } : { status: "unchanged" };
   } catch (error) {
     const message = getErrorMessage(error) || "Failed to sync body composition.";
@@ -567,20 +590,20 @@ const importBodyFromHealthConnect = async (
 
 export const syncBodyCompositionFromSamsungHealth = async (
   uid: string,
-  now = new Date()
-): Promise<BodyCompositionSyncResult> => recordBodyCheck(uid, "samsung-health", now, () => importBodyFromSamsungHealth(uid, now));
+  now = new Date(), current: IsCurrent = alwaysCurrent
+): Promise<BodyCompositionSyncResult> => recordBodyCheck(uid, "samsung-health", now, () => importBodyFromSamsungHealth(uid, now, current), current);
 
 const importBodyFromSamsungHealth = async (
-  uid: string, now: Date
+  uid: string, now: Date, current: IsCurrent
 ): Promise<BodyCompositionSyncResult> => {
   if (Platform.OS !== "android") return { status: "unsupported" };
   try {
-    if (!await canImportBody(uid)) return { status: "permission_denied" };
+    if (!await canImportBody(uid, current)) return { status: "permission_denied" };
     const available = await isSamsungHealthBodyCompositionAvailable();
     if (!available) return { status: "unavailable" };
 
     const hasPermission = await hasSamsungHealthBodyCompositionPermission();
-    if (!hasPermission || !await canImportBody(uid)) return { status: "permission_denied" };
+    if (!hasPermission || !await canImportBody(uid, current)) return { status: "permission_denied" };
 
     const latest = await readLatestSamsungHealthBodyComposition();
     if (!latest) return { status: "no_data" };
@@ -638,7 +661,7 @@ const importBodyFromSamsungHealth = async (
     };
 
     const imported = await saveBodyCompositionImport(uid, syncedSnapshot, originAppPackage,
-      hasProviderTime, fingerprint, syncedAt, historyEntry);
+      hasProviderTime, fingerprint, syncedAt, historyEntry, current);
     return imported ? { status: "success", syncedAt } : { status: "unchanged" };
   } catch (error) {
     const message =
@@ -649,67 +672,45 @@ const importBodyFromSamsungHealth = async (
   }
 };
 
-export const autoSyncBodyCompositionFromHealthConnectIfEligible = async (
-  uid: string,
-  options?: { minIntervalMinutes?: number }
-): Promise<AutoBodyCompositionSyncResult> => {
-  if (Platform.OS !== "android") return "skipped";
+type AutoOptions = { minIntervalMinutes?: number; current?: IsCurrent };
 
+async function autoCheck(uid: string, provider: BodyProvider, options?: AutoOptions): Promise<AutoBodyCompositionSyncResult> {
+  const current = options?.current ?? alwaysCurrent;
+  if (Platform.OS !== "android" || !current()) return "skipped";
   try {
-    if (!await canImportBody(uid)) return "skipped";
-
-    const availability = await getHealthConnectAvailability();
-    if (availability !== "available") return "skipped";
-
-    const hasPermission = await hasHealthBodyCompositionPermission();
-    if (!hasPermission) return "skipped";
-
-    const profile = await getBodyCompositionProfile(uid);
-    const minIntervalMinutes = options?.minIntervalMinutes ?? 60;
-    const lastCheck = await AsyncStorage.getItem(bodyCheckKey(uid, "health-connect")).catch(() => null);
-    const lastSyncedAt = lastCheck ? new Date(lastCheck) : profile.lastSyncedAt?.toDate() ?? null;
-    if (lastSyncedAt) {
-      const minutesSinceLastSync = (Date.now() - lastSyncedAt.getTime()) / (60 * 1000);
-      if (minutesSinceLastSync < minIntervalMinutes) return "skipped";
+    if (!await canImportBody(uid, current)) return "skipped";
+    if (provider === "samsung-health" && (!supportsSilentSamsungReads() ||
+        !await isSamsungHealthBodyCompositionAvailable())) return "skipped";
+    const key = bodyCheckKey(uid, provider);
+    let stored = await AsyncStorage.getItem(key).catch(() => null);
+    let last: number | undefined;
+    if (!stored && current()) {
+      last = (await getBodyCompositionProfile(uid)).lastSyncedAt?.toMillis();
+      // Sync now may have finished while the profile was being fetched.
+      stored = await AsyncStorage.getItem(key).catch(() => null);
     }
-
-    const syncResult = await syncBodyCompositionFromHealthConnect(uid);
-    return syncResult.status === "success" ? "synced" : "skipped";
+    if (stored) last = Date.parse(stored);
+    if (last != null && Date.now() - last < (options?.minIntervalMinutes ?? 60) * 60_000) return "skipped";
+    if (!current()) return "skipped";
+    const sync = provider === "samsung-health" ? syncBodyCompositionFromSamsungHealth : syncBodyCompositionFromHealthConnect;
+    const result = await sync(uid, new Date(), current);
+    return result.status === "success" ? "synced" : result.status === "error" ? "failed" : "skipped";
   } catch {
     return "failed";
   }
-};
+}
 
-export const autoSyncBodyCompositionFromSamsungHealthIfEligible = async (
-  uid: string,
-  options?: { minIntervalMinutes?: number }
-): Promise<AutoBodyCompositionSyncResult> => {
-  if (Platform.OS !== "android") return "skipped";
+export const autoSyncBodyCompositionFromHealthConnectIfEligible = (uid: string, options?: AutoOptions) =>
+  autoCheck(uid, "health-connect", options);
 
-  try {
-    if (!await canImportBody(uid)) return "skipped";
+export const autoSyncBodyCompositionFromSamsungHealthIfEligible = (uid: string, options?: AutoOptions) =>
+  autoCheck(uid, "samsung-health", options);
 
-    const available = await isSamsungHealthBodyCompositionAvailable();
-    if (!available) return "skipped";
-
-    const hasPermission = await hasSamsungHealthBodyCompositionPermission();
-    if (!hasPermission) return "skipped";
-
-    const profile = await getBodyCompositionProfile(uid);
-    const minIntervalMinutes = options?.minIntervalMinutes ?? 60;
-    const lastCheck = await AsyncStorage.getItem(bodyCheckKey(uid, "samsung-health")).catch(() => null);
-    const lastSyncedAt = lastCheck ? new Date(lastCheck) : profile.lastSyncedAt?.toDate() ?? null;
-    if (lastSyncedAt) {
-      const minutesSinceLastSync = (Date.now() - lastSyncedAt.getTime()) / (60 * 1000);
-      if (minutesSinceLastSync < minIntervalMinutes) return "skipped";
-    }
-
-    const syncResult = await syncBodyCompositionFromSamsungHealth(uid);
-    return syncResult.status === "success" ? "synced" : "skipped";
-  } catch {
-    return "failed";
-  }
-};
+export async function autoSyncBodyComposition(uid: string, current: IsCurrent) {
+  const result = await autoSyncBodyCompositionFromSamsungHealthIfEligible(uid, { current });
+  if (result === "synced" || !current()) return result;
+  return autoSyncBodyCompositionFromHealthConnectIfEligible(uid, { current });
+}
 
 export const openHealthBodyCompositionPermissionsScreen =
   openHealthConnectAppPermissionsScreen;

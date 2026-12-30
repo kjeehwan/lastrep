@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { partitionDrafts, hasResumableWorkoutDraft, programDraftSlot, readDraftSlots, switchDraftSlot, refreshResumedWorkoutDate, serializeDraftSlot, workoutDraftContext, loadWorkoutDraftCache } from "./workoutDraftSlots";
-import type { ProgramRecord } from "../programFlow";
+import { newProgramRun, type ProgramRecord } from "../programFlow";
 describe("workout path drafts", () => {
   const day3 = { programId: "split", runId: "run", ordinal: 2, dayNumber: 3, scheduledDateKey: "2026-12-19", routineId: "chest", title: "Chest + Triceps" };
   it.each(["active", "parked"])("preserves a %s draft as a separate workout when its program assignment changes", location => {
@@ -54,11 +54,18 @@ describe("workout path drafts", () => {
     expect(await pending).toEqual({raw:JSON.stringify(current),slots:parked});
   });
   it("distinguishes same-named separate, current-program and previous-run drafts", () => {
-    const programs=[{id:"p",name:"My split",runId:"new"}] as ProgramRecord[];
-    const draft={sessionTitle:"Back + Biceps",programLink:{programId:"p",runId:"new",ordinal:1,dayNumber:2,scheduledDateKey:"2026-11-03",routineId:"back"}};
-    expect(workoutDraftContext({sessionTitle:draft.sessionTitle},programs)).toBe("Separate workout");
-    expect(workoutDraftContext(draft,programs)).toBe("My split · Day 2");
-    expect(workoutDraftContext({...draft,programLink:{...draft.programLink,runId:"old"}},programs)).toBe("My split · Day 2 · Previous run");
+    const program: ProgramRecord = { id: "p", name: "My split", runId: "new", status: "saved", updatedAt: 0,
+      days: [{ type: "rest", routineId: null, title: "Rest" }, { type: "workout", routineId: "back", title: "Row" }] };
+    const run = newProgramRun(program, "new", "2026-11-02");
+    const data = { programs: [program], loaded: true, error: null, run };
+    const draft = { sessionTitle: "Row", programLink: { programId: "p", runId: "new", ordinal: 1, dayNumber: 2, scheduledDateKey: "2026-11-03", routineId: "back" } };
+    expect(workoutDraftContext({sessionTitle:draft.sessionTitle},data)).toBe("Separate workout");
+    expect(workoutDraftContext(draft,data)).toBe("My split \u00b7 Day 2");
+    expect(workoutDraftContext({...draft,programLink:{...draft.programLink,runId:"old"}},data)).toContain("Previous run");
+    expect(workoutDraftContext(draft,{...data, programs: []})).toContain("Program removed");
+    expect(workoutDraftContext(draft,{...data, programs: [], loaded: false})).toContain("Schedule unavailable");
+    run.marks["1"] = { day: program.days[0] };
+    expect(workoutDraftContext(draft,data)).toContain("Schedule changed");
   });
   it("a restarted run cannot restore an old run's unfinished workout", () => {
     const oldSlot=programDraftSlot("old",1),newSlot=programDraftSlot("new",0);

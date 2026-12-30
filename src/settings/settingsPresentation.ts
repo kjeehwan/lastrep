@@ -4,6 +4,6 @@ export function formatInstalledVersion(version?: string | null, build?: string |
   return build ? `${version} (${build})` : version;
 }
 
-export function settingsAccessLabel(accountLoaded: boolean, state: "loading" | "active" | "inactive"): string {
+export function settingsAccessLabel(accountLoaded: boolean, state: "loading" | "active" | "inactive") {
   return !accountLoaded || state === "loading" ? "Checking access" : state === "active" ? "Premium" : "Free";
 }

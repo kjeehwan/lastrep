@@ -24,6 +24,7 @@ type WorkoutRecommendationSectionProps<TId extends string> = {
   selectedFocus: TId;
   recommending: boolean;
   summary: string[];
+  hasHistory: boolean;
   onSelectFocus: (id: TId) => void;
   onOpenLengthPicker: () => void;
 };
@@ -34,6 +35,7 @@ export function WorkoutRecommendationSection<TId extends string>({
   selectedFocus,
   recommending,
   summary,
+  hasHistory,
   onSelectFocus,
   onOpenLengthPicker,
 }: WorkoutRecommendationSectionProps<TId>) {
@@ -41,7 +43,9 @@ export function WorkoutRecommendationSection<TId extends string>({
     <>
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Build workout</Text>
-        <Text style={styles.muted}>Choose a focus or select Auto to use your recent training history.</Text>
+        <Text style={styles.muted}>{hasHistory
+          ? "Choose a focus or select Auto to use your recent training history."
+          : "Choose a focus or let Auto pick a starting workout."}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.focusChipRow}>
           {focuses.map((focus) => (
             <TouchableOpacity
@@ -63,7 +67,7 @@ export function WorkoutRecommendationSection<TId extends string>({
       </View>
       {summary.length > 0 ? (
         <View style={styles.recommendationCard}>
-          <Text style={styles.sectionTitle}>Why this workout?</Text>
+          <Text style={styles.sectionTitle}>Original recommendation</Text>
           {summary.map((line, index) => (
             <Text key={`rec-line-${index}`} style={styles.recommendationLine}>- {line}</Text>
           ))}

@@ -3,6 +3,15 @@ import { sharingSetTable, sharingWorkoutTotals } from "./sharingSetTable";
 import type { SharedWorkoutExercise } from "./sharingContract";
 const base = (): SharedWorkoutExercise => ({name:"Bench",mode:"resistance",unit:"kg",restSec:120,tempo:"",instructions:"",targets:{minReps:6,maxReps:8,targetRpe:8},sets:[{setType:"normal",weightKg:80,reps:"8",targetRpe:8,durationSec:null,distanceKm:null}]});
 describe("shared set tables", () => {
+  it("announces only present measurements and individual targets, including zero", () => {
+    const exercise = base();
+    exercise.sets[0].weightKg = null;
+    exercise.sets[0].targetRpe = null;
+    exercise.sets.push({ ...exercise.sets[0], weightKg: 0, targetRpe: 9 });
+    expect(sharingSetTable(exercise, "rir").rows.map(row => row.accessibilityLabel)).toEqual([
+      "Set 1, 8 reps", "Set 2, 0 kg, 8 reps, target RIR 1",
+    ]);
+  });
   it("keeps identical sets separate and suppresses repeated exercise effort", () => {
     const exercise=base();exercise.sets.push({...exercise.sets[0]});
     const table=sharingSetTable(exercise,"rpe");
@@ -26,7 +35,7 @@ describe("shared set tables", () => {
     const exercise=base();exercise.mode="cardio";exercise.unit="km";exercise.targets=null;exercise.sets=[{...exercise.sets[0],targetRpe:null,durationSec:90,distanceKm:1.60934}];
     expect(sharingSetTable(exercise,"rpe",{weightUnit:"kg",distanceUnit:"mi"})).toMatchObject({unit:"mi",rows:[{duration:"1:30",distance:"1"}]});
     exercise.sets[0].durationSec=0;exercise.sets[0].distanceKm=null;
-    expect(sharingSetTable(exercise,"rpe").rows[0]).toMatchObject({duration:"0:00",distance:"\u2014"});
+    expect(sharingSetTable(exercise,"rpe").rows[0]).toMatchObject({duration:"0:00",distance:"\u2014",accessibilityLabel:"Set 1, 0:00 duration"});
   });
 });
 

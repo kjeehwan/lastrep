@@ -334,11 +334,19 @@ class RestAlertsModule(private val context: ReactApplicationContext) : ReactCont
 
 class RestAlertsPackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
-    if (name == RestAlertsModule.NAME) RestAlertsModule(reactContext) else null
+    when (name) {
+      RestAlertsModule.NAME -> RestAlertsModule(reactContext)
+      BedtimeModule.NAME -> BedtimeModule(reactContext)
+      else -> null
+    }
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     val name = RestAlertsModule.NAME
-    mapOf(name to ReactModuleInfo(
+    mapOf(BedtimeModule.NAME to ReactModuleInfo(
+      BedtimeModule.NAME, BedtimeModule::class.java.name,
+      canOverrideExistingModule = false, needsEagerInit = false,
+      isCxxModule = false, isTurboModule = false
+    ), name to ReactModuleInfo(
       name, RestAlertsModule::class.java.name,
       canOverrideExistingModule = false, needsEagerInit = false,
       isCxxModule = false, isTurboModule = false
