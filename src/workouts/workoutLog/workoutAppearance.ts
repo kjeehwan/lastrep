@@ -11,7 +11,7 @@ export function nextWorkoutSet(exercises: Exercise[], editing: string | null) {
 
 // Appearance only. Play controls distribution of the closed-test bundle.
 export function hasRedesignedEntry(app: string | null, project: string | undefined, build: string | null) {
-  return app === "com.kjeehwan.lastrep" && project === "lastrep-ebac5" && build === "61";
+  return app === "com.kjeehwan.lastrep" && project === "lastrep-ebac5" && (build === "61" || build === "62");
 }
 
 export function isWorkoutPilot(uid: string, app: string | null, project: string | undefined,

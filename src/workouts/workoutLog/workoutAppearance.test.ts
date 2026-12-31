@@ -8,14 +8,16 @@ const exercise = (id: string, done: boolean[]) => ({
 
 describe("workout appearance", () => {
   const app = "com.kjeehwan.lastrep", project = "lastrep-ebac5";
-  it("themes public entry screens only on the designated production build", () => {
-    expect(hasRedesignedEntry(app, project, "61")).toBe(true);
-    for (const build of [null, "58", "59", "60", "62"]) {
+  it.each(["61", "62"])("themes production entry screens on build %s", build => {
+    expect(hasRedesignedEntry(app, project, build)).toBe(true);
+    expect(hasRedesignedEntry(app + ".dev", project, build)).toBe(false);
+    expect(hasRedesignedEntry(app, "demo-other", build)).toBe(false);
+    expect(isWorkoutPilot("", app, project, build, undefined)).toBe(false);
+  });
+  it("keeps the original entry screens on other builds", () => {
+    for (const build of [null, "58", "59", "60", "63"]) {
       expect(hasRedesignedEntry(app, project, build)).toBe(false);
     }
-    expect(hasRedesignedEntry(app + ".dev", project, "61")).toBe(false);
-    expect(hasRedesignedEntry(app, "demo-other", "61")).toBe(false);
-    expect(isWorkoutPilot("", app, project, "61", undefined)).toBe(false);
   });
   const fixture = "027a48c8a8727885a0aa7936d0d7e668b683c423";
   it.each(["58", "59", "60"])("limits automatic pilot access to the original pilot account on build %s", build => {
@@ -25,17 +27,19 @@ describe("workout appearance", () => {
     expect(isWorkoutPilot("fixture", app, "demo-other", build, fixture)).toBe(false);
     expect(isWorkoutPilot("fixture", app + ".dev", project, build, fixture)).toBe(false);
   });
-  it.each([undefined, "", fixture])("enables the redesign for every signed-in v61 account with flag %s", flag => {
-    expect(isWorkoutPilot("fixture", app, project, "61", flag)).toBe(true);
-    expect(isWorkoutPilot("other", app, project, "61", flag)).toBe(true);
-    expect(isWorkoutPilot("", app, project, "61", flag)).toBe(false);
-    expect(isWorkoutPilot("other", app + ".dev", project, "61", flag)).toBe(false);
-    expect(isWorkoutPilot("other", app, "demo-other", "61", flag)).toBe(false);
-    expect(isWorkoutPilot("other", null, project, "61", flag)).toBe(false);
-    expect(isWorkoutPilot("other", app, undefined, "61", flag)).toBe(false);
+  it.each(["61", "62"])("enables the redesign for every signed-in production account on build %s", build => {
+    for (const flag of [undefined, "", fixture]) {
+      expect(isWorkoutPilot("fixture", app, project, build, flag)).toBe(true);
+      expect(isWorkoutPilot("other", app, project, build, flag)).toBe(true);
+      expect(isWorkoutPilot("", app, project, build, flag)).toBe(false);
+      expect(isWorkoutPilot("other", app + ".dev", project, build, flag)).toBe(false);
+      expect(isWorkoutPilot("other", app, "demo-other", build, flag)).toBe(false);
+      expect(isWorkoutPilot("other", null, project, build, flag)).toBe(false);
+      expect(isWorkoutPilot("other", app, undefined, build, flag)).toBe(false);
+    }
   });
   it("keeps the pilot disabled on other builds", () => {
-    for (const build of [null, "57", "62"]) {
+    for (const build of [null, "57", "63"]) {
       expect(isWorkoutPilot("fixture", app, project, build, fixture)).toBe(false);
     }
   });
