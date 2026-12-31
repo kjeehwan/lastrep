@@ -1,6 +1,6 @@
 # Lastrep review tracker
 
-Reconciled December 30, 2026. This is the single source for review status,
+Reconciled December 31, 2026. This is the single source for review status,
 order and verification milestones. The [backlog](product-backlog.md) holds
 dated evidence, release operations and product plans. Older handoffs and
 inventory rows describe the state when written. Current user decisions take
@@ -8,18 +8,138 @@ precedence. IDs identify journeys and scores describe observed tasks out of 40.
 
 ## Next action
 
-**Review the local startup and visual fixes for the [next closed test](product-backlog.md#next-closed-test).**
-[Play and EAS both confirmed 60](product-backlog.md#december-30-play-and-eas-version-check).
-Production is at full rollout. PRs #140 and #141 merged through `cf42a0d`.
-All signed-in v61 testers get the redesign. CI and local production preflight
-passed on that earlier revision, including 19 enabled Expo Doctor checks.
-The [phone follow-up](#december-30-samsung-startup-and-visual-follow-up)
-is local on `review/v61-phone-consistency`. After approval and integration,
-repeat fresh production preflight and Expo Doctor on the exact candidate.
-Version 61 is unreserved. No production build or deployment authorized. The
+**Next, verify v62 from Google Play when available to testers.** The owner
+confirmed upload. The production EAS Android counter was updated from 61
+to 62 and independently verified. The owner reported that v62 is in review.
+[PR #144](https://github.com/kjeehwan/lastrep/pull/144)
+extended the production redesign to v62. All 13 focused tests and both
+[CI jobs](https://github.com/kjeehwan/lastrep/actions/runs/52896144780) passed.
+Attempt 1 launched December 31 on clean merge `295c5f7` after 19/19 enabled
+Doctor checks, Android native, signing, storage and four-ABI path checks.
+Build succeeded. Verified the signed AAB, production configuration, packaged
+v62 appearance check, native modules and unchanged permissions. All three
+archive hashes matched and temporary staging was removed. See
+`.dev-tools/releases/lastrep-1.0.1-v62/checkpoint.md`.
+Play-installed startup, two-account appearance and larger text checks remain.
+
+**Larger typography.** [PR #143](https://github.com/kjeehwan/lastrep/pull/143)
+merged into main at `4307671` from reviewed commit `7574583`. The changes
+are absent from v61. Local Vitest passed 1,243 tests with 108 skipped.
+The review reused the Samsung and native evidence below. Both
+[quality and Firebase jobs](https://github.com/kjeehwan/lastrep/actions/runs/52894455828)
+passed. Local main matches origin/main. Keep the public listing unchanged
+until the matching app experience is publicly available.
+
+**December 31 screenshots approved.** The [final gallery](../store-listing/screenshots-approved/index.html)
+uses the approved phone images, current tablet Program, Home and Sharing,
+and taller Workout, Plan, Nutrition, Sleep and Progress on both tablet sizes.
+The 7-inch Dinner row is collapsed. The local archive
+`store-listing/screenshots-approved.zip` contains only 24 RGB PNGs verified
+byte-for-byte against the selected sources. All formats passed gallery
+navigation, links and alt text checks at 390 and 1280 px in Edge.
+The screenshots have not been uploaded. The original gallery, tablet comparisons
+and v61 concept are archived locally in `.dev-tools/store-listing-archive/2026-12-31/`.
+December 31 taller alternatives use longer emulator viewports at the same
+600 and 800 dp widths. Compare two exercises, more Home content, five
+suggestions, expanded meals, 14 nights and Weekly Trends. Program stays
+unchanged. Sharing already reaches the 350 dp preview limit in SharingPlanPreview.
+All 12 pairs passed size, image link and filter checks in Edge at 390 and
+1280 px. The tablet-tall session closed after local fixture removal, logo
+and display restoration and guest power-off. Sources retained in QA evidence.
+The revised 7-inch taller meal image keeps Breakfast and Lunch expanded
+and Dinner collapsed. The 10-inch file is unchanged (hash verified).
+The 7-inch comparison passed Edge checks at 390 and 1280 px.
+The approved phone set retains its 54 px bottom margin. All three formats
+use 87% width and the smaller headline. The revised tablet sets crop out
+the tab bar and isolate the dialogs from their dimmed backgrounds using
+the saved native captures. Shorter panels leave more blue below than above.
+The 10-inch rep suggestion sheet is especially shallow. No upload authorized.
+December 31 tablet captures used one isolated Android 35 emulator at 288 dpi
+with 600 and 800 dp widths, synthetic local records and production logo colors.
+All 24 RGB PNGs passed size checks and gallery navigation at 390 and 1280 px
+in Edge. Home alt text reflects 82% on tablets and 83% on phone. Both local
+tablet accounts were removed, display size reset and temporary branding reverted.
+The local tablet-next QA evidence folder contains the sources, original
+gallery ZIP and revised `lastrep-focused.zip`.
+
+The December 30 Windows dump recorded a fatal QEMU exit (0xc0000409, parameter 7).
+One Android guest power-off via `adb shell reboot -p`
+with crash reporting disabled and a 90-second shutdown allowance ended both
+processes without a new QEMU or Crashpad application error or dump.
+On December 31 at 12:07 KST the same shutdown procedure after the
+tablet-meals capture produced a QEMU application error (PID 29580,
+ucrtbase.dll + 0xa527e, 0xc0000409) and a dump. The disposable account
+was already removed. Guest power-off is not a reliable fix.
+
+**December 31 workaround verified for single-tablet QA.** Both recent dumps
+had matching shutdown frames. The installed executable's type information
+identifies the destructor as `android::qemu2::NetsimWifiTransport`.
+Use the [per-launch Wi-Fi override](local-production-builds.md#windows-headless-tablet-shutdown).
+Three Android 35 headless boots on 36.5.10 across 600 and 800 dp passed
+Lastrep Dev startup, Android Wi-Fi validation, Metro HTTP via 10.0.2.2 and
+ADB reverse, then guest power-off with QEMU exit 0 and no new Windows
+application errors or crash dumps. The upstream defect and the older
+December 19 COM failures remain unverified. No global changes.
+
+The new Samsung captures show three rep suggestions, a three-item breakfast,
+two exercise names and eight weekly weight averages. Images 4, 7 and 8 use
+the 360 dp phone layout. The second exercise in 7 shows only the heading.
+Display density restored. No permissions changed. All eight 1080 × 1920
+opaque RGB exports in [the approved phone folder](../store-listing/screenshots-approved/phone/)
+and gallery controls passed. See the [image descriptions](../store-listing/screenshots-approved/alt-text.json).
+Two local sharing fixtures cleaned up. Nothing uploaded.
+December 31 Samsung Dev captures use synthetic data, the approved Workout
+crop and a wider view for the complete program and Home Readiness card.
+The production Home gradient was visually confirmed. The temporary color
+override was removed, the disposable account cleaned up and the three
+1080 × 1920 opaque RGB files verified locally. Nothing uploaded.
+
+The owner selected the
+larger option in `.dev-tools/qa-sessions/type-five/evidence/index.html`.
+December 31 local changes cover Home, Workout, Nutrition, Sleep and Profile.
+Samsung Dev checks in `.dev-tools/qa-sessions/type-adopt/evidence/` cover
+light at default width and dark at 360 dp with 100% and 150% text. Tabs fit,
+Profile wraps the name and Nutrition stacks narrow meal details. Readiness
+remained readable after scrolling. Calorie chart dates switch to day numbers
+when space is tight and the target accounts for scaled label height.
+Android arm64 Dev build, native verification, TypeScript and lint passed.
+Phone scale and density restored. Local test data removed. No release made.
+
+The original uses the selected closer crop B for the Workout opener. The
+90% alternative includes its header and uses taller frames with less blue
+padding to retain Day 7 and the full Readiness card.
+December 31 local comparison in `.dev-tools/qa-sessions/listing61/evidence/workout.html`
+uses one Samsung Dev light capture with synthetic Bench Press history and three
+completed sets. A retains the app header and tabs. B enlarges the table by 27%.
+Both 1080 × 1920 proofs omit the orange accent. Workout has no wordmark.
+Use production blue-purple branding wherever the wordmark appears.
+The new set reuses `type-adopt/evidence/light-workout.png` and shows the
+matching Chest + Triceps session on Program and Home.
+The earlier Workout comparison at `.dev-tools/qa-sessions/type61/evidence/compare.html`
+was approved with the larger values.
+
+December 31 typography review corrected the earlier raw style reading.
+`notebookSheet` already raises Workout headers to 13 sp and Nutrition
+history dates to 14 sp. Home chart labels also use that helper. Sleep and
+Profile main text met the earlier baseline. The first adjustment increased
+Last to 14 sp and inputs to 17 sp. The selected scale supersedes this with 15 and 18 sp.
+Samsung Dev arm64 showed the populated Bench Press rows fitting at 100%
+and stacked at 150%. Font scale restored and disposable local data removed.
+Native verification, TypeScript and lint passed. The larger type shipped in
+the v62 closed-test bundle. The uploaded v61 matches the original B capture.
+
+PR #142 merged at `81e62ad`. CI, production preflight and all 19 enabled
+Doctor checks passed. The signed AAB and mapping were verified and archived.
+The owner reported uploading v61 for closed testing. The production Android
+EAS counter was updated and independently confirmed at 61.
+Keep the current public listing until the redesign is available publicly.
+Once available to testers, start the [Play checks](product-backlog.md#next-closed-test)
+with cold startup and the appearance of both accounts. Public promotion
+requires separate approval. The
 [Android follow-up](product-backlog.md#december-30-android-verification)
-passed on Dev. Investigate the Windows emulator shutdown crash before
-another such run. Prefer the phone for non-disruptive checks.
+passed on Dev. Prefer the phone for non-disruptive checks. Use the
+[verified launch settings](local-production-builds.md#windows-headless-tablet-shutdown)
+for disposable single-tablet checks.
 
 ## December 30 Samsung startup and visual follow-up
 

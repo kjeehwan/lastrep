@@ -94,7 +94,7 @@ An actual AAB build remains a separate user-authorized step.
    Load/verify the production environment, including Firebase, Google sign-in and
    RevenueCat. Local `.env.local` can override other dotenv files. Do not assume
    a dev environment is suitable for production.
-   For Android version code 61, every signed-in account on the production
+   For Android version codes 61 and 62, every signed-in account on the production
    package and Firebase project gets the redesign. The account flag
    `EXPO_PUBLIC_WORKOUT_V58_PILOT` applies only to builds 58–60. Keep the
    upload on closed testing until approval. Promoting the same bundle keeps
@@ -203,3 +203,24 @@ previews the temporary files that would be removed. The command with it
 removes the temporary directory and keeps the evidence. For older files
 outside a managed session, use the report to identify them before reviewing
 whether they are still needed.
+
+#### Windows headless tablet shutdown
+
+For single-device Lastrep QA with Windows Android Emulator 36.5.10, add
+`-feature -WiFiPacketStream` to the emulator launch arguments. In a
+PowerShell `Start-Process` argument list these are two entries,
+`'-feature', '-WiFiPacketStream'`. Keep this override local to the launch.
+Do not edit the SDK or the user's global emulator settings. The December 30
+and 31 QEMU crash dumps both point to `NetsimWifiTransport` during shutdown.
+Disabling crash reporting alone did not prevent the failure.
+
+Check the launch log for `WiFiPacketStream` overridden to `disabled`.
+Verify the intended AVD with `adb -s <serial> shell getprop ro.boot.qemu.avd_name`
+before input. After cleanup inside the guest, use
+`adb -s <serial> shell reboot -p` and wait for QEMU and the shutdown helper
+to exit before closing the QA session. The helper may hold logs open for
+90 seconds. Check the QEMU exit code and new Windows application errors.
+
+This workaround bypasses the simulated Wi-Fi packet transport. It is
+unsuitable for verifying shared Wi-Fi between emulators. Recheck it when
+the emulator version changes.
