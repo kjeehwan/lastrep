@@ -94,7 +94,7 @@ export function WorkoutTodayPlan(props: Props) {
         </Pressable>
         {props.canUndo ? <Pressable onPress={props.onUndo} style={styles.undo} accessibilityRole="button"><Text style={styles.undoText}>Undo changes</Text></Pressable> : null}
       </View> : null}
-      <Modal visible={props.visible||Boolean(props.recoveryContent)} transparent animationType="slide" onRequestClose={props.onClose}>
+      <Modal visible={props.visible||Boolean(props.recoveryContent)} hideBackdropFromAccessibility={Boolean(props.recoveryContent)} transparent animationType="slide" onRequestClose={props.onClose}>
         {props.recoveryContent ? props.recoveryContent : <View style={styles.overlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={props.onClose} accessibilityLabel="Close today's plan" />
           <View style={styles.sheet}>

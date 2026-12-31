@@ -1,11 +1,20 @@
 import type { PlannedWorkoutSummary } from "../../types/decision";
 import { weightPreferenceKey, type AvailableWeightsByExercise } from "../../workouts/availableWeights";
+import type { ProgressionPreferences } from "../../workouts/performanceProgression";
 
-export function withAvailableWeights(plan: PlannedWorkoutSummary | null, settings: AvailableWeightsByExercise): PlannedWorkoutSummary | null {
-  if (!plan?.exercises) return plan;
+export function workoutWithPreferences(
+  plan: PlannedWorkoutSummary | null,
+  weights: AvailableWeightsByExercise,
+  progressionByExercise: Record<string, ProgressionPreferences>,
+): PlannedWorkoutSummary {
+  // Firestore rejects an explicit undefined for a missing exercise list.
+  if (!plan) return { source: "none", title: null, exerciseNames: [] };
+  if (!plan.exercises) return plan;
   return { ...plan, exercises: plan.exercises.map((exercise) => {
-    const availableWeights = settings[weightPreferenceKey(exercise.name)];
-    return availableWeights ? { ...exercise, availableWeights } : exercise;
+    const key = weightPreferenceKey(exercise.name);
+    const availableWeights = weights[key];
+    const progression = progressionByExercise[key];
+    return { ...exercise, ...(availableWeights && { availableWeights }), ...(progression && { progression }) };
   }) };
 }
 

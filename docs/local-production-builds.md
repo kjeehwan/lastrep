@@ -94,7 +94,7 @@ An actual AAB build remains a separate user-authorized step.
    Load/verify the production environment, including Firebase, Google sign-in and
    RevenueCat. Local `.env.local` can override other dotenv files. Do not assume
    a dev environment is suitable for production.
-   For Android version codes 61 and 62, every signed-in account on the production
+   For Android version codes 61 through 63, every signed-in account on the production
    package and Firebase project gets the redesign. The account flag
    `EXPO_PUBLIC_WORKOUT_V58_PILOT` applies only to builds 58–60. Keep the
    upload on closed testing until approval. Promoting the same bundle keeps

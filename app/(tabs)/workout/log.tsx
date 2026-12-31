@@ -75,7 +75,7 @@ import { matchingWorkoutDecision, readRecommendationProfile, recommendationDetai
 import { getDailyContextSummary,parseWorkoutDraftPlan } from "../../../src/services/decision/todayPlanContext";
 import { RecoveryCheckInSheet } from "../../../src/services/decision/RecoveryCheckInSheet";
 import { applyTodayPlanToWorkoutDraft } from "../../../src/services/decision/todayPlanDraft";
-import { withAvailableWeights,workoutGuidanceSignature } from "../../../src/services/decision/workoutGuidance";
+import { workoutWithPreferences, workoutGuidanceSignature } from "../../../src/services/decision/workoutGuidance";
 import { clearSavedRoutine, popSharedWorkout, savedRoutineFor } from "../../../src/sharing/sharingBridge";
 import { sharingPlanToExercises,workoutToSharingPlan } from "../../../src/sharing/sharingPlan";
 import { SharingInboxButton,useSharing } from "../../../src/sharing/SharingProvider";
@@ -480,12 +480,10 @@ export default function WorkoutLog() {
   const progressionPreferences = useProgressionPreferences(activeUid);
   const [progressionTarget, setProgressionTarget] = useState<{name:string;unit:"kg"|"lbs"}|null>(null);
   // Guidance depends on prescriptions, not per-second timer display updates.
-  const baseGuidanceWorkout = useMemo(() => withAvailableWeights(parseWorkoutDraftPlan(JSON.stringify({
+  const guidanceWorkout = useMemo(() => workoutWithPreferences(parseWorkoutDraftPlan(JSON.stringify({
     exercises, sessionTitle, sessionDateText, draftSavedAt: guidanceNowMs,
-  }), new Date(guidanceNowMs)), availableWeightsPreferences.values) ?? {
-    source: "none" as const, title: null, exerciseNames: [],
-  }, [exercises, sessionTitle, sessionDateText, guidanceNowMs, availableWeightsPreferences.values]);
-  const guidanceWorkout = useMemo(() => ({ ...baseGuidanceWorkout, exercises: baseGuidanceWorkout.exercises?.map(exercise => ({ ...exercise, ...(progressionPreferences.values[weightPreferenceKey(exercise.name)] ? {progression:progressionPreferences.values[weightPreferenceKey(exercise.name)]}:{}) })) }), [baseGuidanceWorkout, progressionPreferences.values]);
+  }), new Date(guidanceNowMs)), availableWeightsPreferences.values, progressionPreferences.values),
+  [exercises, sessionTitle, sessionDateText, guidanceNowMs, availableWeightsPreferences.values, progressionPreferences.values]);
   const markPlanReviewed = useCallback(() => {
     setRecommendationUsage(previous => previous.todayPlanReviewed ? previous : { ...previous, todayPlanReviewed: true });
   }, []);

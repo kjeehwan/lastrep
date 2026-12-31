@@ -10,11 +10,13 @@ import { NotebookSystemBars } from "./NotebookSystemBars";
 type NotebookModalProps = Omit<ModalProps, "onRequestClose"> & {
   onRequestClose: () => void;
   dismissOnBackdropPress?: boolean;
+  /** Forms with their own Cancel action can keep the full-screen target out of touch exploration. */
+  hideBackdropFromAccessibility?: boolean;
   /** Draw the scrim outside the safe-area and tab padding. Leave the child backdrop clear. */
   dimBackground?: boolean;
 };
 
-export function NotebookModal({ children, dismissOnBackdropPress = true, dimBackground, ...props }: NotebookModalProps) {
+export function NotebookModal({ children, dismissOnBackdropPress = true, hideBackdropFromAccessibility, dimBackground, ...props }: NotebookModalProps) {
   const { dark, colors } = useNotebook();
   const insets = useSafeAreaInsets();
   const tabs = useContext(BottomTabBarHeightContext);
@@ -30,7 +32,11 @@ export function NotebookModal({ children, dismissOnBackdropPress = true, dimBack
     ? React.cloneElement(child, { pointerEvents: "box-none" }) : child);
   return <Modal {...props}><View style={{ flex: 1, backgroundColor: dimBackground ? colors.overlay : undefined }}>
     <NotebookSystemBars darkIcons={!dark} />
-    {dismissOnBackdropPress ? <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Dismiss popup outside content" onPress={props.onRequestClose} /> : null}
+    {dismissOnBackdropPress ? <Pressable style={StyleSheet.absoluteFill}
+      {...(hideBackdropFromAccessibility
+        ? { accessible: false, focusable: false, importantForAccessibility: "no-hide-descendants" as const }
+        : { accessibilityRole: "button" as const, accessibilityLabel: "Dismiss popup outside content" })}
+      onPress={props.onRequestClose} /> : null}
     <View pointerEvents="box-none" style={{ flex: 1, paddingTop: insets.top, paddingBottom: popupBottomSpace(insets.bottom, tabs, keyboardVisible), paddingLeft: insets.left, paddingRight: insets.right }}>{content}</View>
   </View></Modal>;
 }

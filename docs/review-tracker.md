@@ -8,10 +8,37 @@ precedence. IDs identify journeys and scores describe observed tasks out of 40.
 
 ## Next action
 
-**Next, verify the Play-installed v62 closed test.** The owner confirmed
-publication to closed testing. Confirm the installed version and start with
-cold startup, both accounts and the larger text. The production EAS Android
-counter was updated from 61 to 62 and independently verified.
+**Next, prepare v63 for closed testing.** The redesign now includes v63
+on the production package and project. All 15 appearance tests passed.
+On Play, verify recovery and empty workout review, then the installed-app
+reset and [external sharing handoff](#08-external-sharing-recipient).
+Reuse prior recipient coverage. The [reserved reset email check](#time-dependent-sign-off) passed.
+Defer the uncoached Play health setup until an independent first-time
+tester is available. Keep it open for the promotion decision.
+The [Play v62 draft and rest checks](product-backlog.md#next-closed-test)
+passed on the second account, including cold notification return and one
+owner-confirmed gong. The test draft was discarded. Samsung Dev passed recovery
+accessibility from Home and Workout and the empty workout review fix.
+The fixes are absent from Play v62. Verify on the next closed
+build before public sign-off. Compare missed-day actions when available.
+The production EAS Android counter was updated from 61 to 62 and independently verified.
+
+December 31 Samsung check confirmed Google Play installed production 1.0.1
+(62). On the owner-confirmed pilot account, Android reported a cold launch
+in 4,511 ms at 100% text. Home opened and Continue workout showed one saved
+draft. Selecting it returned to the redesigned editor with the timer stopped.
+The pilot check covered reopening only. The second account covered exact
+values and elapsed time. Nutrition, Sleep, Profile and Settings opened. App
+guide replay opened and Skip returned to Home. Checks used UI labels and
+control bounds. No draft edits or permission changes were made.
+
+The second account opened redesigned Home with Create routine and Start
+workout. Workout showed Sharing, Start workout, Create routine, My routines,
+My programs and Workout history. Neither screen exposed the pilot draft or
+a layout switch. Home still offered Start workout after returning from Workout.
+After the owner switched back to the pilot account, redesigned Home again
+showed Continue workout. The return check left the draft unopened.
+
 [PR #144](https://github.com/kjeehwan/lastrep/pull/144)
 extended the production redesign to v62. All 13 focused tests and both
 [CI jobs](https://github.com/kjeehwan/lastrep/actions/runs/52896144780) passed.
@@ -21,7 +48,7 @@ Build succeeded. Verified the signed AAB, production configuration, packaged
 v62 appearance check, native modules and unchanged permissions. All three
 archive hashes matched and temporary staging was removed. See
 `.dev-tools/releases/lastrep-1.0.1-v62/checkpoint.md`.
-Play-installed startup, two-account appearance and larger text checks remain.
+Continue with the [Play checklist](product-backlog.md#next-closed-test).
 
 **Larger typography.** [PR #143](https://github.com/kjeehwan/lastrep/pull/143)
 merged into main at `4307671` from reviewed commit `7574583`. The changes
@@ -204,15 +231,15 @@ for disposable single-tablet checks.
 
 ## Time-dependent sign-off
 
-**Check an expired, unused reset link before release sign-off.**
+**Reserved unused reset link rejected on December 31.**
 [Lint follow-up complete](product-backlog.md#december-30-lint-follow-up).
 [Keep Firebase’s default reset flow](product-backlog.md#december-30-reset-branding-decision).
 The tester confirmed “Lastrep” in both the subject and body of the
-December 30, 11:41 KST reset email. Reserve that link for the expiry
-check on December 31 at 12:00 KST or later. Firebase’s exact expiry time
-is unconfirmed. Leave it unopened and avoid requesting another
-reset until then. Check the message and recovery instructions without
-submitting a password. If the form still opens, keep expiry unverified.
+December 30, 11:41 KST reset email. The December 31 screenshot showed
+“Try resetting your password again” and an expired-or-already-used message.
+No password form or direct retry button appeared. This satisfies the
+reserved-link check. The page does not distinguish the two causes or
+establish an exact expiry interval.
 Do not contact Support, activate the custom page or add a mail service.
 Gmail delivery, desktop reset, confirmation and new-password sign-in to
 Home passed on Samsung Dev. Local Firebase restored. Reuse the [Auth emulator results](product-backlog.md#december-26-password-management-and-repeat-review)
@@ -315,7 +342,7 @@ and devices. Reopen a task for a specific change, failure or missing condition.
 | --- | --- |
 | Workout menu 23 → 30 | Main choices reviewed separately from programs, routines and Build workout. |
 | [Workout logging](product-backlog.md#december-22-follow-up-checks) 24 → 32 | F2 to F3, timer and draft changes, [failure and retry](product-backlog.md#december-28-phone-verification). Gym comfort and rest alerts remain open. |
-| [Home and recovery](product-backlog.md#december-22-follow-up-checks) 23 → 31 | Active and parked workouts, recorded days and Home B. Pilot account switching and partial check-in recovery remain Play checks. |
+| [Home and recovery](product-backlog.md#december-22-follow-up-checks) 23 → 31 | Active and parked workouts, recorded days and Home B. Play v62 account switching passed for draft visibility. The second account retained one rating and two blank ratings on reopening. |
 | [Nutrition](product-backlog.md#december-22-follow-up-checks) 22 → 32 | N1 and N2 verified for averages and pending selections. Phone save recovery sampled. |
 | [Sleep](product-backlog.md#december-22-follow-up-checks) 27 → 31 | Date, typed times, reminders and nap controls checked. Score predates later fixes. Dark enlarged-text follow-up remains unverified. |
 | [Profile](product-backlog.md#december-25-profile-follow-up) 25 → 31 | Profile B editing, keyboard, Save and discard. Access messaging falls under 05. |
@@ -329,7 +356,7 @@ and devices. Reopen a task for a specific change, failure or missing condition.
 - [x] Before 04, investigate Home after Skip on clean and retry runs. [Findings](product-backlog.md#december-28-skip-and-programs) and O3 follow-up recorded.
 - [x] Sampled TalkBack swipe order and announcement text using the [speech display](product-backlog.md#december-29-talkback-speech-display) through [TB9 and TB10](product-backlog.md#december-30-recipient-fixes-and-offline-recovery). Pronunciation, timing and exhaustive traversal remain separate.
 - [x] [Device-level loss and recovery](product-backlog.md#december-30-recipient-fixes-and-offline-recovery) passed for a warm workout on Android 16 Dev. Verified draft, saved state and retry without duplicates. [Follow-up](product-backlog.md#december-30-android-verification) confirmed offline wording and exact bedtime reminder delivery, cancellation, sign-out and restoration after reboot.
-- [ ] Before release sign-off, verify an expired unused link. [Default delivery, reset and return to Home passed](product-backlog.md#december-30-external-reset-delivery).
+- [x] [Reserved unused link rejected](#time-dependent-sign-off). [Default delivery, reset and return to Home passed](product-backlog.md#december-30-external-reset-delivery).
 - [x] Measure O3 content and tap readiness and sample [local release responsiveness](product-backlog.md#december-30-release-responsiveness). Track [Play-specific checks](product-backlog.md#next-closed-test) separately.
 
 ## Parallel and deferred work

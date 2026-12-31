@@ -37,27 +37,105 @@ at full rollout. The owner confirmed v62 is available to closed testers.
 **On the Play build**
 
 The owner confirmed publication to closed testing. EAS Android version 62 was read back
-after synchronization. Use the [release checkpoint](review-tracker.md#next-action)
-and confirm Play installation before testing.
+after synchronization. The [Samsung check](review-tracker.md#next-action)
+confirmed Google Play installed production v62 on December 31.
 
-- [ ] On the Play build, check automatic Home B and Workout F3 on both the
+- [x] On the Play build, check automatic Home B and Workout F3 on both the
   former pilot and a second account, with no appearance switch on either.
   Sample Nutrition, Sleep, Profile, Settings and guide transitions.
   Switch accounts with a draft and check the account-specific Home summary.
-- [ ] Check recovery with TalkBack and compare the Home program action with
-  Workout after a missed day. Recheck a partial check-in after reopening.
-- [ ] Verify the latest draft edit and elapsed time after process recreation,
-  one rest notification and gong, cancellation and return.
-- [ ] Check health connection
-  from a clean start with sharing off. Use only approved records and permissions.
-- [ ] Check password reset from the installed app and external sharing through
-  install and return. Test existing-customer Manage and Restore when an
+  Home showed Continue workout, then Start workout on the second account,
+  then Continue workout again on return. This verifies draft visibility only.
+- [x] On December 31, Play v62 on Samsung saved a synthetic fatigue rating
+  of 7/10 on the second account. Home changed Check in to Edit check-in.
+  Reopening the sheet showed 7/10, with soreness and motivation still unrated.
+  This was a sheet reopen, without restarting the process.
+- [x] December 31 Samsung Play v62 recovery TalkBack sample completed with
+  findings. Right swipes reached all three sliders in order. Speech display
+  showed “70%, fatigue, 7 out of 10, Slider” but prefixed both unrated
+  sliders with “50%” before their names and “Not recorded”. The underlying
+  slider uses 5 for null in `RecoveryCheckInSheet.tsx`. Direct touch at
+  each slider instead focused “Dismiss popup outside content”. Check the
+  backdrop hit area separately from swipe traversal. Save check-in and
+  Cancel omitted the button role, consistent with `TodayPlanContextModal.tsx`.
+  No changes saved during this check. Verified TalkBack and speech display
+  off, Phone permission and flags restored, probe and virtual input removed.
+  Both active volumes were 1/15. Evidence in ignored
+  `.dev-tools/qa-sessions/v62tb/` (speech0–4, 11, 16, 21).
+- [x] December 31 Samsung Dev retest from Home. Branch `fix/recovery-talkback`
+  gives Android a text-only adjustable control, keeps the recovery backdrop
+  out of accessibility focus in Home and Workout, and identifies both
+  footer buttons. Storage and the native touch slider are unchanged.
+  TypeScript and lint passed. Vitest passed 1,250 including six new rating
+  tests, with 108 skipped. Direct exploration reached all three sliders.
+  Speech display gave Not recorded or 7 out of 10 without percentages and
+  named both footer actions as buttons. Double-tap set soreness to 5.
+  Up and down changed it to 6 then 5. Right swipes passed soreness and
+  fatigue without duplicate slider stops. Native dragging, Save, reopening,
+  Cancel and outside dismissal passed. Verified TalkBack and speech display
+  off, Phone permission and flags restored, temporary probe, virtual input,
+  port mappings and local demo account/data removed. Evidence retained in
+  `.dev-tools/qa-sessions/recovery-tb62/evidence/`.
+- [x] December 31 Samsung Dev, Workout → Review workout. Direct TalkBack
+  exploration reached all three embedded sliders. Speech display gave
+  Not recorded, 7 out of 10 and Not recorded without percentages and
+  announced both button roles. A right swipe from soreness reached None.
+  Partial Save showed the required ratings message. Cancel returned to
+  Workout and reopening retained the original partial record. Restored
+  settings and removed demo data and temporary tools. Evidence in
+  `.dev-tools/qa-sessions/workout-tb62/evidence/`.
+- [x] **Empty workout review, fixed locally December 31.** Completing the check-in saved
+  ratings 3/7/8 in local Firestore. Today's Plan showed a load error twice,
+  including Retry. In `app/(tabs)/workout/log.tsx`, `guidanceWorkout` set
+  `exercises` to undefined for an empty workout. Firestore rejected
+  `usage.decisions.lastResult.inputs.plannedWorkout.exercises` synchronously
+  in `useWorkoutTodayPlan`. Adding one exercise returned Train as planned.
+  The preference helper now omits the missing list and the optional result
+  write runs in a separate async function. Samsung Dev repeated the same
+  check-in and showed Check training readiness, then Train as planned with
+  one exercise. Local Firestore retained the ratings, result and input hash
+  for both reviews. The exercise list was absent for the empty workout and
+  present for the populated one. A local mocked hook check kept the review
+  visible on synchronous and asynchronous write failures and showed the
+  error on read failure. TypeScript and lint passed, Vitest 1,252 passed
+  and 108 skipped. Includes empty and populated preference regressions.
+- [ ] Verify recovery and empty workout fixes on a subsequent Play build.
+  They are absent from v62.
+- [ ] Compare the Home program action with Workout after a missed day.
+  December 31 source review confirmed Home and WorkoutProgramPanel use
+  `programContinueOrdinal` to keep a missed workout pending. Reuse the
+  [Dev missed-day result](#december-28-programs-repeat). Neither Play Home
+  sample offered Continue program. Compare both actions when a program
+  has a missed day on Play.
+- [x] December 31 Samsung Play v62, second account. Android ended the
+  background process. Continue workout restored 25 kg, 12 reps and the
+  last edit (RPE 8). The running workout clock advanced from 1:32 to
+  1:59 over about 28 seconds. Reset canceled the first 90-second rest.
+  A second rest started 28 seconds later and the app process was killed
+  in the background. No notification or playback at the canceled deadline.
+  The second deadline produced one notification and one media playback,
+  with one gong confirmed by the owner at 1/15. After ending the receiver
+  process, tapping Rest finished cold-started the same editor at 5:03
+  with all three inputs intact. No duplicate alert. Discarded the test
+  draft, verified Start workout on Home and no pending rest alarm, and
+  removed the temporary reader. Screen awake throughout the return check.
+- [ ] Deferred until an independent first-time tester is available. Check Play
+  health connection from a clean start with sharing off, without coaching.
+  Use only approved records and permissions. Reuse the Samsung Dev import
+  evidence and carry this gap into the promotion decision if still open.
+- [ ] On Play v63, request a reset from the installed app with the email
+  test account, follow the email and sign back in. Reuse the expiry check.
+- [ ] For external sharing, use a synthetic link on a clean test device or
+  profile with closed-test access. Follow the browser preview through Play
+  installation, return to the link, sign in and locate the saved copy.
+  Preserve the owner's installed app and drafts.
+- [ ] Test existing-customer Manage and Restore when an
   eligible Play account is available. Keep new purchases disabled.
 
 **Before public sign-off**
 
-- [ ] Complete the [expired unused reset link check](review-tracker.md#time-dependent-sign-off).
-  Reuse the successful inbox, reset and sign-in evidence.
+- [x] [Reserved unused reset link rejected](review-tracker.md#time-dependent-sign-off)
+  on December 31. Firebase showed the expired-or-used message without a password form.
 - [ ] Review closed-test results, crashes, ANRs, lost edits, missed alerts,
   account isolation and unresolved regressions. Obtain a separate promotion
   decision after the closed test. Promotion carries the redesign to everyone.
