@@ -33,7 +33,7 @@ function SleepTargetEditor({ uid, target, onClose }: { uid: string; target: numb
   const { isOffline } = useOfflineStatus();
   const [draft, setDraft] = useState(String(target));
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
-  const text = { color: colors.ink, fontFamily: notebookFonts.body, fontSize: 16 };
+  const text = { color: colors.ink, fontFamily: notebookFonts.body, fontSize: 17 };
   const save = async () => {
     if (saving) return;
     try {
@@ -100,10 +100,10 @@ function SleepJournalView({ data }: { data: ReturnType<typeof useSleepJournal> }
   const detail = counted.find((entry) => entry.id === detailId);
   const week = weeklySleepSummary(days, selected, data.target);
   const connected = data.consent && data.permitted && data.availability === "available";
-  const text = { fontFamily: notebookFonts.body, fontSize: 16, color: colors.ink };
+  const text = { fontFamily: notebookFonts.body, fontSize: 17, color: colors.ink };
   const muted = { ...text, color: colors.muted };
   const section = { borderTopWidth: 1, borderTopColor: colors.rule, paddingTop: 24, gap: 16 };
-  const title = { ...text, fontFamily: colors.headingFont ?? notebookFonts.editorial, fontSize: pilot ? 19 : 24 };
+  const title = { ...text, fontFamily: colors.headingFont ?? notebookFonts.editorial, fontSize: pilot ? 21 : 26 };
   const chooseDate = (date: string) => {
     setSelectedDate(date);
     setAnchor(date < shiftSleepDate(chartAnchor, -13) || date > chartAnchor ? date : chartAnchor);
@@ -221,7 +221,7 @@ function SleepJournalView({ data }: { data: ReturnType<typeof useSleepJournal> }
       catch { setFeedback("Open Health Connect in Android Settings, or install/update it through Google Play."); }
     })(); }} /><SleepButton label="Review Lastrep health access" onPress={goHealth} /><SleepButton label="Close" onPress={() => setSheet(null)} /></>}><Text style={text}>1. Open Health Connect in Android Settings. Install or update it if your supported device prompts you.</Text><Text style={text}>2. In your sleep-tracking app, enable sharing sleep records with Health Connect.</Text><Text style={text}>3. Return to Lastrep, open Profile, connect health sync and allow Sleep access.</Text><Text style={muted}>Availability depends on your device. Manual sleep entry does not require Health Connect.</Text></SleepSheet> : null}
     {sheet === "detail" && detail ? <SleepSheet title={excludeConfirm ? detail.source === "health" ? "Exclude sleep entry?" : "Delete sleep entry?" : detail.kind === "legacy" ? "Older daily total" : "Sleep session"} onClose={() => { if (saving) return; if (excludeConfirm) setExcludeConfirm(false); else setSheet(null); }} footer={excludeConfirm ? <><SleepButton label={saving ? "Saving..." : detail.source === "health" ? "Exclude from totals" : "Delete entry"} danger disabled={saving} onPress={() => void removeEntry()} /><SleepButton label="Cancel" disabled={saving} onPress={() => setExcludeConfirm(false)} /></> : <><SleepButton label={detail.source === "health" ? "Correct in Lastrep" : "Edit session"} primary onPress={() => { setEditingId(detail.id); setSheet("entry"); }} /><SleepButton label={detail.source === "health" ? "Exclude from totals" : "Delete entry"} danger onPress={() => setExcludeConfirm(true)} /><SleepButton label="Close" onPress={() => setSheet(null)} /></>}>
-      <Text style={text}>{entryTimeLabel(detail)}</Text><Text style={{ ...text, fontFamily: colors.headingFont ?? notebookFonts.editorial, fontSize: 28 }}>{sleepDurationText(sleepEntryAsleepHours(detail) ?? detail.hours)}</Text>
+      <Text style={text}>{entryTimeLabel(detail)}</Text><Text style={{ ...text, fontFamily: colors.headingFont ?? notebookFonts.editorial, fontSize: 30 }}>{sleepDurationText(sleepEntryAsleepHours(detail) ?? detail.hours)}</Text>
       {sleepEntryAsleepHours(detail) != null ? <Text style={muted}>Session window: {sleepDurationText(detail.hours)}. Asleep from complete provider stages: {sleepDurationText(sleepEntryAsleepHours(detail))}.</Text> : detail.startMs != null ? <Text style={muted}>Session duration; complete asleep/awake stages are not available.</Text> : null}
       <Text style={muted}>{detail.source === "health" ? "Health Connect" : "Manual entry"}{detail.origin ? ` / ${detail.origin}` : ""}</Text>
       {detail.kind === "legacy" ? <Text style={muted}>This is an older sleep record saved as one daily total, without individual session times.</Text> : null}

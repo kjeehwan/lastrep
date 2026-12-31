@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from "lucide-react-
 import { useMealSelections, usePendingMealSections } from "@/src/nutrition/MealSelectionProvider";
 import { IntakeBar, MacroComposition, DiaryCalendar } from "@/src/nutrition/components/NotebookNutrition";
 import { adjacentDiaryDate, foodNamesBySection } from "@/src/nutrition/notebookPresentation";
-import { notebookSheet, useNotebookStyles } from "@/src/ui/notebook/Notebook";
+import { notebookScreenSheet, useNotebookStyles } from "@/src/ui/notebook/Notebook";
 import { notebookFonts, type NotebookColors } from "@/src/ui/notebook/tokens";
 import { NotebookModal as Modal } from "@/src/ui/notebook/NotebookModal";
 import { nutritionPalette, useNutritionColors } from "@/src/nutrition/notebookPalette";
@@ -81,6 +81,8 @@ const TimelineBarItem = React.memo(function TimelineBarItem({
   const colors = useNutritionColors();
   const styles = useNotebookStyles(createStyles);
 
+  const { fontScale } = useWindowDimensions();
+  const dateLabel = timelineBarCellWidth < 40 * fontScale ? point.key.slice(-2) : point.label;
   const height = Math.max(
     8,
     Math.min(timelinePlotHeight, (point.value / timelineScaleMax) * timelinePlotHeight)
@@ -88,6 +90,7 @@ const TimelineBarItem = React.memo(function TimelineBarItem({
 
   return (
     <TouchableOpacity
+      accessibilityLabel={point.label}
       style={[styles.timelineBarCell, { width: timelineBarCellWidth }]}
       onPress={() => onPressDate(point.key)}
     >
@@ -101,7 +104,9 @@ const TimelineBarItem = React.memo(function TimelineBarItem({
           },
         ]}
       />
-      <Text style={[styles.timelineLabel, selected && styles.timelineLabelSelected]}>{point.label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.timelineLabel, selected && { color: colors.ink }]}>
+        {dateLabel}
+      </Text>
     </TouchableOpacity>
   );
 });
@@ -588,7 +593,9 @@ export default function NutritionIndex() {
   const timelineMaxWindowStart = Math.max(0, timelinePoints.length - timelineVisibleBars);
   const timelineScaleMax = Math.max(1, timelineMax, calorieTargetSafe || 0);
   const timelinePlotHeight = 120;
-  const timelineLabelSpace = 18;
+  // Keep the target aligned with the plot above the date, bar gap and scroll padding.
+  const timelineLabelSpace = Math.ceil(styles.timelineLabel.lineHeight * fontScale)
+    + styles.timelineBarCell.gap + styles.timelineScrollContent.paddingVertical;
   const timelineTargetLaneWidth = Math.max(56, String(calorieTargetSafe).length * 10 * fontScale + 12);
   const targetLineBottom =
     timelineLabelSpace +
@@ -863,7 +870,7 @@ export default function NutritionIndex() {
           </Text>}
           {timelinePoints.length ? (
             <>
-              <View style={styles.timelineStage}>
+              <View style={[styles.timelineStage, { minHeight: timelinePlotHeight + timelineLabelSpace + targetLabelHalfHeight + styles.timelineScrollContent.paddingVertical }]}>
                 {calorieTargetSafe > 0 ? (
                   <View
                     style={[
@@ -993,7 +1000,7 @@ export default function NutritionIndex() {
 
 const createStyles = (baseColors: NotebookColors) => {
   const colors = nutritionPalette(baseColors);
-  return notebookSheet({
+  return notebookScreenSheet({
   safe: { flex: 1, backgroundColor: colors.canvas },
   container: { flex: 1, backgroundColor: colors.canvas },
   content: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 20, paddingTop: colors.pilot ? 6 : 20, paddingBottom: 40, gap: colors.pilot ? 10 : 20 },
@@ -1014,7 +1021,7 @@ const createStyles = (baseColors: NotebookColors) => {
     paddingVertical: 5,
   },
   addMealBtnText: { color: colors.ink, fontSize: 12, fontWeight: "700" },
-  timelineStage: { position: "relative", flexDirection: "row", alignItems: "stretch", minHeight: 168 },
+  timelineStage: { position: "relative", flexDirection: "row", alignItems: "stretch" },
   timelineBarsPane: { flex: 1, overflow: "hidden" },
   timelineTargetPane: { position: "relative", alignSelf: "stretch" },
   timelineScrollViewport: { marginRight: 0 },
@@ -1022,8 +1029,7 @@ const createStyles = (baseColors: NotebookColors) => {
   timelineScrollContent: { paddingVertical: 4 },
   timelineBarCell: { width: 44, alignItems: "center", justifyContent: "flex-end", gap: 4 },
   timelineBar: { width: 28, borderRadius: 8, minHeight: 8 },
-  timelineLabel: { color: colors.muted, fontSize: 10, fontWeight: "600" },
-  timelineLabelSelected: { color: colors.ink },
+  timelineLabel: { color: colors.muted, fontSize: 13, lineHeight: 20, fontWeight: "600" },
   timelineTargetLine: {
     position: "absolute",
     left: 0,

@@ -1,8 +1,8 @@
 import { StyleSheet } from "react-native";
-import { notebookSheet } from "../../ui/notebook/Notebook";
+import { notebookScreenSheet } from "../../ui/notebook/Notebook";
 import { notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
 export const createStyles = (colors: NotebookColors, versionF2 = false) => {
-  const base = notebookSheet({
+  const base = notebookScreenSheet({
     screen: { flex: 1, backgroundColor: colors.canvas },
     keyboardAvoiding: { flex: 1 },
     container: { flex: 1, backgroundColor: colors.canvas },
@@ -769,7 +769,7 @@ export const createStyles = (colors: NotebookColors, versionF2 = false) => {
   return {
     ...base,
     content: { ...base.content, paddingHorizontal: versionF2 ? 14 : 20 },
-    ...notebookSheet({
+    ...notebookScreenSheet({
       card: {
         backgroundColor: colors.canvas,
         borderRadius: 0,

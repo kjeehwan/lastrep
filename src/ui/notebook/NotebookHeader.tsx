@@ -25,7 +25,7 @@ const styles = StyleSheet.create({
   shell: { width: "100%", maxWidth: 800, alignSelf: "center", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, gap: 12 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   side: { minHeight: 44, justifyContent: "center" },
-  title: { flex: 1, textAlign: "center", fontFamily: notebookFonts.semibold, fontSize: 20 },
+  title: { flex: 1, textAlign: "center", fontFamily: notebookFonts.semibold, fontSize: 22 },
   action: { minWidth: 80, minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, justifyContent: "center", alignItems: "center", borderRadius: 8 },
-  actionText: { fontFamily: notebookFonts.semibold, fontSize: 16 },
+  actionText: { fontFamily: notebookFonts.semibold, fontSize: 17 },
 });

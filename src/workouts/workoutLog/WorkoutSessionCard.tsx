@@ -1,6 +1,6 @@
 import { NotebookTextInput } from "../../ui/notebook/NotebookTextInput";
 import React, { useRef, useState } from "react";
-import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook/Notebook";
+import { useNotebook, useNotebookStyles, notebookScreenSheet } from "../../ui/notebook/Notebook";
 import { notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
 import { Keyboard, Platform, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { ElapsedTimerText } from "./TimerText";
@@ -53,7 +53,7 @@ export function WorkoutSessionCard({
   const date = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Change workout date" onPress={onDatePress} style={styles.dateButton}><Text style={styles.muted}>{dateLabel}</Text></TouchableOpacity>;
   const timer = <TouchableOpacity accessibilityRole="button" accessibilityLabel={timerRunning ? "Adjust workout timer" : timerStarted ? "Resume workout timer" : "Start workout timer"} onPress={onTimerPress} style={[styles.timerButton, versionF2 && { backgroundColor: colors.accentSoft, borderWidth: 0, borderRadius: 9 }]}>
         {timerRunning ? <Clock3 size={16} strokeWidth={1.5} color={colors.accent} /> : <Play size={16} strokeWidth={1.5} color={colors.accent} />}
-        <Text style={[styles.timer, versionF2 && { color: colors.accent, fontSize: 18 }]}><ElapsedTimerText seconds={elapsedSeconds} startedAtMs={startedAtMs} /></Text>
+        <Text style={[styles.timer, versionF2 && { color: colors.accent, fontSize: 19 }]}><ElapsedTimerText seconds={elapsedSeconds} startedAtMs={startedAtMs} /></Text>
       </TouchableOpacity>;
   const titleRow = versionF2 ? (
     editingTitle && titleEditable ? (
@@ -92,7 +92,7 @@ export function WorkoutSessionCard({
     {meta}
   </View>;
 }
-const createStyles = (colors: NotebookColors) => notebookSheet({
+const createStyles = (colors: NotebookColors) => notebookScreenSheet({
   session: { paddingTop: 8, marginBottom: 8, gap: 12 },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   dateButton: { minHeight: 44, justifyContent: "center", flexShrink: 1 },

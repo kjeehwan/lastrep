@@ -325,6 +325,14 @@ Never depend on a live font network request.
 - Do not use serif for numeric inputs, dense tables or long explanations.
 - Use sentence case. No letter-spaced all-caps slogans or oversized decision labels.
 - Default readable table text must not drop below 13 sp to fit columns.
+- December 31 main-screen scale for Home, Workout, Nutrition, Sleep and
+  Profile supersedes the baseline sizes above where applied. Use 17 sp body
+  and actions, 15–16 sp supporting text, 14 sp table headers, 13 sp tab
+  labels and 22 sp shared screen titles. Android strength rows use 15 sp
+  previous results and 18 sp inputs. The React Native `notebookScreenSheet`
+  applies the increase after the baseline minimums. Supply baseline sizes
+  there to avoid double scaling. Keep `notebookSheet` for compact surfaces
+  outside this review.
 - Native script fallback must support Korean and other user-entered names. Do not
   force Latin-only fonts on names or notes. Validate mixed-script line metrics.
 - Font loading failure uses readable platform fallback; it must not block logging.
