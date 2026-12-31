@@ -8,9 +8,10 @@ precedence. IDs identify journeys and scores describe observed tasks out of 40.
 
 ## Next action
 
-**Next, verify v62 from Google Play when available to testers.** The owner
-confirmed upload. The production EAS Android counter was updated from 61
-to 62 and independently verified. The owner reported that v62 is in review.
+**Next, verify the Play-installed v62 closed test.** The owner confirmed
+publication to closed testing. Confirm the installed version and start with
+cold startup, both accounts and the larger text. The production EAS Android
+counter was updated from 61 to 62 and independently verified.
 [PR #144](https://github.com/kjeehwan/lastrep/pull/144)
 extended the production redesign to v62. All 13 focused tests and both
 [CI jobs](https://github.com/kjeehwan/lastrep/actions/runs/52896144780) passed.
@@ -37,7 +38,11 @@ The 7-inch Dinner row is collapsed. The local archive
 `store-listing/screenshots-approved.zip` contains only 24 RGB PNGs verified
 byte-for-byte against the selected sources. All formats passed gallery
 navigation, links and alt text checks at 390 and 1280 px in Edge.
-The screenshots have not been uploaded. The original gallery, tablet comparisons
+The owner uploaded the screenshots in Play Console. The approved
+[cream feature graphic](../store-listing/en-US-2026-11-05/feature-graphic.png)
+matches Option A byte for byte. Keep the existing icon. Hold public listing
+changes until the matching production release is live.
+The original gallery, tablet comparisons
 and v61 concept are archived locally in `.dev-tools/store-listing-archive/2026-12-31/`.
 December 31 taller alternatives use longer emulator viewports at the same
 600 and 800 dp widths. Compare two exercises, more Home content, five

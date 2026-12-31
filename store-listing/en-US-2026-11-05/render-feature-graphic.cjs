@@ -16,14 +16,17 @@ const { chromium } = require(path.join(root, '.dev-tools/notebook-browser/node_m
     const typography = await page.evaluate(() => {
       const title = document.querySelector('h1'), style = getComputedStyle(title), bounds = title.getBoundingClientRect();
       const faces = [...document.fonts];
-      if (!faces.some(face => face.family.replace(/["']/g, '') === 'LastrepEditorial' && face.status === 'loaded') || style.fontWeight !== '400') throw Error('Bundled headline font not loaded at the matching weight');
-      if (bounds.width > 900 || bounds.height > 43 || bounds.left < 0 || bounds.right > 1024) throw Error('Headline does not fit');
-      return { family: 'Source Serif 4', weight: style.fontWeight, size: style.fontSize };
+      const family = 'Source Sans 3';
+      const loaded = faces.some(face => face.family.replace(/["']/g, '') === family && face.weight === '600' && face.status === 'loaded');
+      if (!loaded || !style.fontFamily.includes(family) || style.fontWeight !== '600' || style.fontSize !== '40px') throw Error('Unexpected tagline typography');
+      if (bounds.width > 900 || bounds.height > 45 || bounds.left < 0 || bounds.right > 1024 || bounds.top < 0 || bounds.bottom > 500) throw Error('Tagline does not fit');
+      return { family, weight: style.fontWeight, size: style.fontSize };
     });
-    const png = PNG.sync.read(await page.screenshot());
+    const rgb = await page.screenshot({ type: 'png' });
+    const png = PNG.sync.read(rgb);
     if (png.width !== 1024 || png.height !== 500) throw Error('Incorrect dimensions');
     for (let i = 3; i < png.data.length; i += 4) if (png.data[i] !== 255) throw Error('Transparent pixel');
-    const rgb = PNG.sync.write(png, { colorType: 2, inputColorType: 6, deflateLevel: 9 });
+    if (png.colorType !== 2 || png.depth !== 8) throw Error('Expected a 24-bit RGB PNG');
     if (rgb.length > 15 * 1024 * 1024) throw Error('Image exceeds upload limit');
     fs.writeFileSync(path.join(__dirname, 'feature-graphic.png'), rgb);
     const manifestPath = path.join(__dirname, 'asset-manifest.json');

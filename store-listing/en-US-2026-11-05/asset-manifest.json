@@ -200,9 +200,9 @@
       "file": "feature-graphic.png",
       "width": 1024,
       "height": 500,
-      "bytes": 36092,
+      "bytes": 32630,
       "format": "PNG, RGB, no alpha",
-      "sha256": "89ba6767ea0d94caa97f7aee92c93e04ebb0b9bd80c0a4ac0a9372a12c2332ff"
+      "sha256": "fad9603d2b7230015610e2522089c53d38c2b5e7d21d4eb14fc9aea645275643"
     }
   ]
 }
