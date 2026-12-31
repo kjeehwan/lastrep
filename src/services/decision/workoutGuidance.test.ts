@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseWorkoutDraftPlan } from "./todayPlanContext";
-import { workoutGuidanceSignature, withAvailableWeights } from "./workoutGuidance";
+import { workoutGuidanceSignature, workoutWithPreferences } from "./workoutGuidance";
 import { applyTodayPlanToWorkoutDraft } from "./todayPlanDraft";
 
 const draft = {
@@ -12,9 +12,25 @@ const draft = {
 };
 
 describe("workout guidance freshness", () => {
+  it("omits the exercise field when reviewing an empty workout", () => {
+    const empty = parseWorkoutDraftPlan(JSON.stringify({ ...draft, exercises: [] }));
+    const result = workoutWithPreferences(empty, {}, {});
+    expect(result).toStrictEqual({ source: "none", title: null, exerciseNames: [] });
+    expect(result).not.toHaveProperty("exercises");
+  });
+
+  it("applies progression alongside equipment without adding absent preferences", () => {
+    const plan = parseWorkoutDraftPlan(JSON.stringify(draft));
+    const progression = { repSteps: [6, 8], preferredIncreaseKg: 2, maxIncreaseKg: 5 };
+    const weights = { mode: "regular", unit: "kg", minimum: 20, increment: 5 } as const;
+    const configured = workoutWithPreferences(plan, { "bench press": weights }, { "bench press": progression });
+    expect(configured.exercises?.[0]).toMatchObject({ availableWeights: weights, progression });
+    expect(workoutWithPreferences(plan, {}, {})).toStrictEqual(plan);
+  });
+
   it("requires new guidance when available equipment weights change", () => {
     const plan = parseWorkoutDraftPlan(JSON.stringify(draft));
-    const configured = withAvailableWeights(plan, { "bench press": { mode: "regular", unit: "kg", minimum: 20, increment: 5 } });
+    const configured = workoutWithPreferences(plan, { "bench press": { mode: "regular", unit: "kg", minimum: 20, increment: 5 } }, {});
     expect(workoutGuidanceSignature(configured)).not.toBe(workoutGuidanceSignature(plan));
     expect(configured?.exercises?.[0].availableWeights?.unit).toBe("kg");
   });

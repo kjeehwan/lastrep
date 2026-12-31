@@ -11,6 +11,15 @@ import { recoveryComplete } from "../../services/decision/recoveryCheckIn";
 import { planContextRevision } from "../../services/decision/planContextRevision";
 import { newDeloadPeriod } from "../deload";
 
+// Firestore can reject invalid fields synchronously, before returning a promise.
+// A failed history write must not replace the review already shown to the user.
+async function saveLastReview(uid: string, payload: LastResultPayload) {
+  await updateDoc(doc(db, "users", uid), {
+    "usage.decisions.lastResult": payload,
+    "usage.decisions.lastInputHash": hashDecisionInputs(payload.inputs),
+  });
+}
+
 export function useWorkoutTodayPlan(uid: string | null, plannedWorkout: PlannedWorkoutSummary, onReviewed?: () => void) {
   const [plan, setPlan] = useState<LastResultPayload | null>(null);
   const [visible, updateVisible] = useState(false);
@@ -65,10 +74,7 @@ export function useWorkoutTodayPlan(uid: string | null, plannedWorkout: PlannedW
       if (visibleRef.current) onReviewed?.();
       setRecovery(snapshot.recovery);
       setReviewedRevision(snapshot.contextRevision);
-      void updateDoc(doc(db, "users", uid), {
-        "usage.decisions.lastResult": payload,
-        "usage.decisions.lastInputHash": hashDecisionInputs(snapshot.inputs),
-      }).catch((failure) => console.log("Failed to save today's plan", failure));
+      void saveLastReview(uid, payload).catch((failure) => console.log("Failed to save today's plan", failure));
     } catch (failure) {
       if (request !== requestRef.current || uidRef.current !== uid) return;
       console.log("Failed to review today's plan", failure);

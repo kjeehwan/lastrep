@@ -100,10 +100,11 @@ export function TodayPlanContextModal(props:Props) {
   const notebookStyles=useNotebookStyles(createNotebookStyles);
   const styles=fontsLoaded?notebookStyles:legacyStyles;
   const frame=<KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS==="ios"?"padding":"height"}>
-    <TouchableWithoutFeedback onPress={()=>{if(!props.saving)props.onClose();}}><View style={styles.dismissArea}/></TouchableWithoutFeedback>
+    <TouchableWithoutFeedback accessible={false} importantForAccessibility="no" onPress={()=>{if(!props.saving)props.onClose();}}><View style={styles.dismissArea}/></TouchableWithoutFeedback>
     <ContextForm key={props.loading?"loading":"ready"} {...props}/>
   </KeyboardAvoidingView>;
-  return props.embedded?frame:<Surface visible={props.visible} transparent animationType="fade" onRequestClose={()=>{if(!props.saving)props.onClose();}}>{frame}</Surface>;
+  return props.embedded?frame:<Surface {...(fontsLoaded ? { hideBackdropFromAccessibility: true } : {})}
+    visible={props.visible} transparent animationType="fade" onRequestClose={()=>{if(!props.saving)props.onClose();}}>{frame}</Surface>;
 }
 
 function ContextForm({ context, plan, saving, onClose, onSave, title, saveLabel, children, saveError, loading, intro }: Props) {
@@ -164,10 +165,10 @@ function ContextForm({ context, plan, saving, onClose, onSave, title, saveLabel,
           {validationError ? <Text accessibilityRole="alert" style={[styles.sectionHint,{color:colors.danger,paddingVertical:12}]}>{validationError}</Text> : null}
           {saveError ? <Text accessibilityRole="alert" style={[styles.sectionHint,{color:colors.danger,paddingVertical:12}]}>{saveError}</Text> : null}
           <View style={styles.actions}>
-            <TouchableOpacity style={styles.secondaryButton} onPress={onClose} disabled={saving}>
+            <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={onClose} disabled={saving}>
               <Text style={styles.secondaryText}>Cancel</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.primaryButton, (saving || loading) && styles.disabled]} onPress={handleSave} disabled={saving || loading}>
+            <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, (saving || loading) && styles.disabled]} onPress={handleSave} disabled={saving || loading}>
               <Text style={styles.primaryText}>{saving ? "Saving..." : saveLabel ?? "Save context"}</Text>
             </TouchableOpacity>
           </View>

@@ -1,10 +1,11 @@
 import { AppGuideTip } from "../../onboarding/live/AppGuide";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Platform, Text, TouchableOpacity, View } from "react-native";
 import Slider from "@react-native-community/slider";
 import { useNotebook } from "../../ui/notebook/Notebook";
 import type { PlannedWorkoutSummary } from "../../types/decision";
 import { TodayPlanContextModal } from "./TodayPlanContextModal";
+import { adjustRecoveryRating, androidRatingProps, ratingMidpoint, ratingValue } from "./recoveryRating";
 import { emptyRecoveryRatings, loadRecoveryCheckIn, saveRecoveryCheckIn, type DailyRecoveryCheckIn } from "./recoveryCheckIn";
 
 const noPlan: PlannedWorkoutSummary = { source: "none", title: null, exerciseNames: [] };
@@ -62,12 +63,18 @@ export function RecoveryCheckInSheet({ uid, plan = noPlan, onClose, onSaved, req
       </TouchableOpacity>}
       </>}
       </View>
-      <Slider style={compact ? { height: 44 } : undefined} tapToSeek accessibilityLabel={key} minimumValue={0} maximumValue={10} step={1} value={ratings[key] ?? 5} disabled={saving}
-        minimumTrackTintColor={ratings[key] == null ? (compact ? colors.muted : colors.rule) : colors.accent} maximumTrackTintColor={compact ? colors.muted : colors.rule}
-        thumbTintColor={ratings[key] == null ? colors.muted : colors.accent}
-        accessibilityValue={{ text: ratings[key] == null ? "Not recorded" : ratings[key] + " out of 10" }}
-        onSlidingComplete={value => setRatings(previous => ({ ...previous, [key]: value }))}
-        onValueChange={value => setRatings(previous => ({ ...previous, [key]: value }))} />
+      <View {...(Platform.OS === "android" ? androidRatingProps(key, ratings[key], saving, action =>
+        setRatings(previous => ({ ...previous, [key]: adjustRecoveryRating(previous[key], action) }))
+      ) : {})}>
+        <Slider style={compact ? { height: 44 } : undefined} tapToSeek accessibilityLabel={key}
+          importantForAccessibility={Platform.OS === "android" ? "no-hide-descendants" : "auto"}
+          minimumValue={0} maximumValue={10} step={1} value={ratings[key] ?? ratingMidpoint} disabled={saving}
+          minimumTrackTintColor={ratings[key] == null ? (compact ? colors.muted : colors.rule) : colors.accent} maximumTrackTintColor={compact ? colors.muted : colors.rule}
+          thumbTintColor={ratings[key] == null ? colors.muted : colors.accent}
+          accessibilityValue={ratingValue(ratings[key])}
+          onSlidingComplete={value => setRatings(previous => ({ ...previous, [key]: value }))}
+          onValueChange={value => setRatings(previous => ({ ...previous, [key]: value }))} />
+      </View>
       {compact && <View style={{flexDirection:"row",justifyContent:"space-between"}}>
         {endpoints[key].map(label => <Text key={label} style={{color: colors.muted,fontSize:14}}>{label}</Text>)}
       </View>}
