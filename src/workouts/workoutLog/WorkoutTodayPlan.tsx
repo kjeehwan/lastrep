@@ -1,6 +1,6 @@
 import { adjustmentSelectionKey, groupRoleLabel, hasAdjustmentChanges } from "../../services/decision/setGroupReview";
 import { AppGuideTip } from "../../onboarding/live/AppGuide";
-import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook/Notebook";
+import { useNotebook, useNotebookStyles, notebookScreenSheet } from "../../ui/notebook/Notebook";
 import { notebookFonts, notebookHeadingFont, type NotebookColors } from "../../ui/notebook/tokens";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
@@ -186,7 +186,7 @@ export function WorkoutTodayPlan(props: Props) {
 }
 
 const createStyles = (colors: NotebookColors) => ({
-  ...notebookSheet({
+  ...notebookScreenSheet({
   banner: { borderBottomColor: colors.rule, borderBottomWidth: 1, marginBottom: 0 },
   bannerMain: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, minHeight: 48 },
   bannerCopy: { flex: 1, gap: 4 },
@@ -218,7 +218,7 @@ const createStyles = (colors: NotebookColors) => ({
   button: { backgroundColor: colors.primary, borderRadius: 12, minHeight:48, padding: 15, flexShrink: 0, alignItems: "center", justifyContent:"center" },
   buttonText: { color: colors.onPrimary, fontWeight: "700", fontSize: 15, textAlign: "center", textAlignVertical: "center", includeFontPadding: false },
   }),
-  // This approved compact detail size must bypass notebookSheet's minimums.
+  // This approved compact detail size must bypass notebookScreenSheet's minimums.
   ...StyleSheet.create({
     contextValue: { color: colors.muted, fontFamily: notebookFonts.body, fontSize: 12, lineHeight: 18, fontWeight: "400" },
   }),

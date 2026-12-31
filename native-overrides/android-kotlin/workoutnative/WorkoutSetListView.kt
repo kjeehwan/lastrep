@@ -443,7 +443,7 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
 
       val setLabel = TextView(context).apply {
         setTextColor(muted)
-        textSize = 13f
+        textSize = 14f
         gravity = Gravity.CENTER
         layoutParams = LayoutParams(dp(if (previewMode) 40f else 24f), dp(44f))
       }
@@ -475,7 +475,7 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
 
       val last = TextView(context).apply {
         setTextColor(muted)
-        textSize = 12f
+        textSize = 15f
         maxLines = 3
         minHeight = dp(40f)
         gravity = Gravity.CENTER_VERTICAL
@@ -543,7 +543,7 @@ class WorkoutSetListView(context: Context) : LinearLayout(context) {
         this.hint = hint
         setHintTextColor(muted)
         setTextColor(ink)
-        textSize = 16f
+        textSize = 18f
         gravity = Gravity.CENTER
         setSingleLine(true)
         this.inputType = inputType

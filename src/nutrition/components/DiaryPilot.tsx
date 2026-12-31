@@ -13,11 +13,11 @@ function Progress({ amount, tone, share }: { amount: Amount; tone: string; share
   const { colors } = useNotebook();
   const { title, value, target, unit } = amount;
   const delta = target == null ? null : Math.round(target) - Math.round(value);
-  const secondary = { color: colors.muted, fontFamily: body, fontSize: 15 };
+  const secondary = { color: colors.muted, fontFamily: body, fontSize: 16 };
   return <View style={{ flex: share, gap: 4 }}>
-    <Text style={{ fontFamily: semi, color: colors.ink, fontSize: 16 }}>{title}</Text>
+    <Text style={{ fontFamily: semi, color: colors.ink, fontSize: 17 }}>{title}</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 4 }}>
-      <Text style={{ fontFamily: semi, color: colors.ink, fontSize: 27 }}>{number(value)}</Text>
+      <Text style={{ fontFamily: semi, color: colors.ink, fontSize: 29 }}>{number(value)}</Text>
       <Text style={secondary}>{target == null ? unit : `/ ${number(target)} ${unit}`}</Text>
     </View>
     {target != null && target > 0 && delta != null && <>
@@ -46,7 +46,7 @@ export function DiarySummary({ energy, protein, setup, breakdown }: {
     {breakdown && <>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
         style={{ minHeight: 48, flexDirection: "row", alignItems: "center", borderTopColor: colors.rule, borderTopWidth: 1 }}>
-        <Text style={{ flex: 1, color: colors.accent, fontFamily: semi, fontSize: 16 }}>Macro breakdown</Text>
+        <Text style={{ flex: 1, color: colors.accent, fontFamily: semi, fontSize: 17 }}>Macro breakdown</Text>
         {expanded ? <ChevronUp size={20} color={colors.accent} /> : <ChevronDown size={20} color={colors.accent} />}
       </Pressable>
       {expanded && <View style={{ gap: 14, paddingBottom: 14 }}>{breakdown}</View>}
@@ -68,9 +68,9 @@ export function DiaryMealRow(props: RowProps) {
   const filled = foods.length > 0;
   const large = width - 152 < 220 * fontScale;
   const action = { minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" } as const;
-  const secondary = { color: colors.muted, fontFamily: body, fontSize: 15 };
-  const link = { color: colors.accent, fontFamily: semi, fontSize: 16 };
-  const title = <Text style={{ color: colors.ink, fontFamily: semi, fontSize: 19 }}>{label}</Text>;
+  const secondary = { color: colors.muted, fontFamily: body, fontSize: 16 };
+  const link = { color: colors.accent, fontFamily: semi, fontSize: 17 };
+  const title = <Text style={{ color: colors.ink, fontFamily: semi, fontSize: 21 }}>{label}</Text>;
   return <View style={{ borderTopWidth: 1, borderTopColor: colors.rule, paddingVertical: 9 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {reorder ? <>
@@ -94,7 +94,7 @@ export function DiaryMealRow(props: RowProps) {
             </View>}
           </View>
           {filled && <View style={{ alignItems: large ? "flex-start" : "flex-end", flexShrink: 1 }}>
-            <Text style={{ fontFamily: semi, color: colors.ink, fontSize: 16 }}>{props.energy}</Text>
+            <Text style={{ fontFamily: semi, color: colors.ink, fontSize: 17 }}>{props.energy}</Text>
             <Text style={secondary}>{number(props.protein)} g protein</Text>
           </View>}
         </Pressable>
@@ -105,7 +105,7 @@ export function DiaryMealRow(props: RowProps) {
       </>}
     </View>
     {expanded && filled && !reorder && <View style={{ paddingTop: 8, gap: 6 }}>
-      {foods.map((name, index) => <Text key={index} style={{ fontFamily: body, color: colors.ink, fontSize: 16 }}>{name}</Text>)}
+      {foods.map((name, index) => <Text key={index} style={{ fontFamily: body, color: colors.ink, fontSize: 17 }}>{name}</Text>)}
       {props.macros}
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 12 }}>
         <Pressable accessibilityRole="button" style={action} onPress={props.onTime}><Text style={link}>Edit time</Text></Pressable>

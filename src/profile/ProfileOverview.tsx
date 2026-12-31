@@ -31,8 +31,8 @@ export function ProfileOverview({ uid, username, displayName, photo, bio, plan, 
   const { fontScale, width } = useWindowDimensions();
   const compact = fontScale > 1.3 || width < 350;
   const size = compact ? 50 : 72;
-  const action = { color: colors.accent, fontFamily: notebookFonts.semibold, fontSize: 16 };
-  const secondary = { color: colors.muted, fontFamily: notebookFonts.body, fontSize: 15 };
+  const action = { color: colors.accent, fontFamily: notebookFonts.semibold, fontSize: 17 };
+  const secondary = { color: colors.muted, fontFamily: notebookFonts.body, fontSize: 16 };
   const row = (section: ProfileDetail, divider = true) => (
     <Pressable accessibilityRole="button" onPress={() => onOpen(section)}
       style={({ pressed }) => ({
@@ -41,7 +41,7 @@ export function ProfileOverview({ uid, username, displayName, photo, bio, plan, 
         opacity: pressed ? 0.65 : 1,
       })}>
       <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ fontFamily: notebookFonts.semibold, color: colors.ink, fontSize: 18 }}>{labels[section]}</Text>
+        <Text style={{ fontFamily: notebookFonts.semibold, color: colors.ink, fontSize: 19 }}>{labels[section]}</Text>
         <Text style={secondary}>{summaries[section]}</Text>
       </View>
       <ChevronRight size={17} color={colors.muted} />
@@ -56,14 +56,14 @@ export function ProfileOverview({ uid, username, displayName, photo, bio, plan, 
           style={{ width: size, height: size, borderRadius: size / 2 }} />
         <View style={{ flex: 1 }}>
           <AccountNameWithAccess name={displayIdentity({ username, nickname: displayName }, "Your profile")}
-            plan={plan} fontSize={compact ? 21 : 26} />
+            plan={plan} fontSize={compact ? 23 : 28} />
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={onEdit}
           style={{ minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "center" }}>
           <Pencil size={20} strokeWidth={1.7} color={colors.accent} />
         </Pressable>
       </View>
-      {bio ? <Text style={{ fontFamily: notebookFonts.body, fontSize: 16, color: colors.ink }}>{bio}</Text> : null}
+      {bio ? <Text style={{ fontFamily: notebookFonts.body, fontSize: 17, color: colors.ink }}>{bio}</Text> : null}
       {!username ? <Pressable onPress={onUsername} accessibilityRole="button"
         style={{ minHeight: 48, justifyContent: "center" }}><Text style={action}>Choose username</Text></Pressable> : null}
     </View>

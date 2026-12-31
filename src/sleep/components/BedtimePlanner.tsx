@@ -24,8 +24,8 @@ export function BedtimePlanner({ uid, target, onClose }: { uid: string; target: 
   const busy = useRef(false);
   const wakeTime = completeTime(wake);
   const timeline = bedtimeTimeline(wakeTime, target, enabled ? lead : 30);
-  const text = { fontFamily: notebookFonts.body, fontSize: 16, color: colors.ink };
-  const muted = { ...text, color: colors.muted, fontSize: 15 };
+  const text = { fontFamily: notebookFonts.body, fontSize: 17, color: colors.ink };
+  const muted = { ...text, color: colors.muted, fontSize: 16 };
   const bold = { ...text, fontFamily: notebookFonts.semibold };
 
   useEffect(() => {
@@ -105,7 +105,7 @@ export function BedtimePlanner({ uid, target, onClose }: { uid: string; target: 
     {timeline ? <View accessibilityLiveRegion="polite" style={{ gap: 8, paddingVertical: 4 }}>
       <Text style={muted}>Based on your <Text style={bold}>{sleepDurationText(target).replace(/ 00 min$/, "")} sleep target</Text></Text>
       {timeline.map((row, i) => <View key={row.label} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Text style={{ ...bold, fontSize: 20, fontVariant: ["tabular-nums"], color: i === 1 ? colors.accent : colors.ink }}>{row.time}</Text>
+        <Text style={{ ...bold, fontSize: 22, fontVariant: ["tabular-nums"], color: i === 1 ? colors.accent : colors.ink }}>{row.time}</Text>
         <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: i === 1 ? colors.accent : colors.border }} />
         <Text style={{ ...(i === 1 ? bold : text), flexShrink: 1 }}>{row.label}
           {row.day > timeline[i - 1]?.day && <Text style={muted}> · next day</Text>}

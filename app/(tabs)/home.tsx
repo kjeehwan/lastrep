@@ -15,7 +15,7 @@ import { readWorkouts } from "../../src/home/workoutHistory";
 import { resolveDistanceUnit } from "../../src/workouts/workoutLog/exercisePresentation";
 import { NotebookInfoButton } from "../../src/ui/notebook/NotebookInfoButton";
 import { PopupBackdrop } from "../../src/ui/PopupBackdrop";
-import { useOverlayPalette, NotebookProvider, useNotebook, useNotebookStyles, notebookSheet } from "../../src/ui/notebook/Notebook";
+import { useOverlayPalette, NotebookProvider, useNotebook, useNotebookStyles, notebookScreenSheet } from "../../src/ui/notebook/Notebook";
 import { notebookFonts, type NotebookColors } from "../../src/ui/notebook/tokens";
 import { NotebookModal as Modal } from "../../src/ui/notebook/NotebookModal";
 import { NotebookUtilityIcon } from "../../src/ui/notebook/NotebookUtilityIcon";
@@ -1563,7 +1563,7 @@ const HomeTrendOverlay = React.forwardRef<HomeTrendHandle, HomeTrendProps>(funct
 
 // Snap each inset to whole pixels so adjacent dates have identical gutters.
 
-const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
+const createStyles = (colors: NotebookColors) => { const base = notebookScreenSheet({
   container: {
     flex: 1,
     backgroundColor: colors.canvas,
@@ -2115,7 +2115,7 @@ const createStyles = (colors: NotebookColors) => { const base = notebookSheet({
     paddingVertical: 6,
   },
   chartToggleButtonText: { color: colors.muted, fontSize: 12, fontWeight: "700" },
-}); return { ...base, ...notebookSheet({
+}); return { ...base, ...notebookScreenSheet({
   container: { flex: 1, backgroundColor: colors.canvas },
   header: { width: "100%", maxWidth: 760, alignSelf: "center", flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.rule },
   iconContainer: { flexDirection: "row", alignItems: "center", gap: 4 }, headerUtility: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

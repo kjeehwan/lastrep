@@ -28,7 +28,7 @@ export function SleepHistoryChart({ ready = true, days, selected, anchor, target
   const targetLabel = sleepDurationText(target).replace(/ 00 min$/, "");
   const [targetHeight, setTargetHeight] = useState(44);
   const scale = Math.max(10, target + 1, ...days.filter((day) => dates.includes(day.dateKey)).map((day) => day.hours));
-  const text = { color: colors.muted, fontFamily: notebookFonts.body, fontSize: 14 };
+  const text = { color: colors.muted, fontFamily: notebookFonts.body, fontSize: 15 };
   const selectedIndex = pilot ? dates.indexOf(selected) : -1;
   const lastSelection = useRef<string | null>(null);
   const count = dates.length;

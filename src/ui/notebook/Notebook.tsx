@@ -37,10 +37,18 @@ export function useNotebookStyles<T>(factory: (colors: NotebookColors) => T): T 
   const { colors } = useNotebook();
   return useMemo(() => factory(colors), [factory, colors]);
 }
-export function notebookSheet<T extends Record<string, ViewStyle | TextStyle | ImageStyle>>(styles: T): T {
+type NotebookStyles = Record<string, ViewStyle | TextStyle | ImageStyle>;
+
+// Apply the larger scale only on the reviewed screens. Compact sheets keep their own sizing.
+export function notebookScreenSheet<T extends NotebookStyles>(styles: T): T {
+  return notebookSheet(styles, "screen");
+}
+
+export function notebookSheet<T extends NotebookStyles>(styles: T, scale: "standard" | "screen" = "standard"): T {
   const result = Object.fromEntries(Object.entries(styles).map(([key, value]) => {
     const text = value as TextStyle;
-    const fontSize = Math.max(text.fontSize ?? 16, /Header|Label|caption/i.test(key) ? 13 : 14);
+    const baseSize = Math.max(text.fontSize ?? 16, /Header|Label|caption/i.test(key) ? 13 : 14);
+    const fontSize = scale === "screen" ? baseSize + (baseSize >= 19 ? 2 : 1) : baseSize;
     return [key, ("color" in value || "fontSize" in value || "fontWeight" in value) ? {
       ...value,
       fontFamily: text.fontFamily ?? (Number(text.fontWeight ?? 400) >= 600 ? notebookFonts.semibold : notebookFonts.body),

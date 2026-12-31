@@ -131,10 +131,10 @@ export default function TabsLayout() {
         },
         tabBarActiveTintColor: overlayPalette ? paper.accent : notebook ? paper.ink : "#7b61ff",
         tabBarInactiveTintColor: notebook ? paper.muted : "#888",
-        tabBarLabelStyle: notebook ? { fontFamily: notebookFonts.body, fontSize: 11 } : undefined,
+        tabBarLabelStyle: notebook ? { fontFamily: notebookFonts.body, fontSize: 13 } : undefined,
         tabBarLabel: notebook && fontScale >= 1.5 ? ({ color, children }) => (
           <Text numberOfLines={1} adjustsFontSizeToFit
-            style={{ fontFamily: notebookFonts.body, fontSize: 11, textAlign: "center", color }}>
+            style={{ fontFamily: notebookFonts.body, fontSize: 13, textAlign: "center", color }}>
             {children}
           </Text>
         ) : undefined,

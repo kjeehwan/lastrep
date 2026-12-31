@@ -14,11 +14,11 @@ export function VersionF2Header({ colors, back, action, label, disabled }: {
     <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={target}>
       <ChevronLeft size={22} color={colors.ink} />
     </Pressable>
-    <Text accessibilityRole="header" style={{ flexGrow: 1, fontFamily: notebookFonts.semibold, fontSize: 20, color: colors.ink }}>Workout</Text>
+    <Text accessibilityRole="header" style={{ flexGrow: 1, fontFamily: notebookFonts.semibold, fontSize: 22, color: colors.ink }}>Workout</Text>
     <SharingInboxButton />
     {action && <Pressable accessibilityRole="button" onPress={action} disabled={disabled}
       style={[target, { paddingHorizontal: 10, marginLeft: 4 }]}>
-      <Text style={{ fontFamily: notebookFonts.semibold, color: colors.accent, fontSize: 17 }}>{label}</Text>
+      <Text style={{ fontFamily: notebookFonts.semibold, color: colors.accent, fontSize: 18 }}>{label}</Text>
     </Pressable>}
   </View>;
 }

@@ -1,7 +1,7 @@
 import React from "react";
 import { Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { BookOpen, FilePlus2, RotateCcw, Sparkles, Share2, Trash2 } from "lucide-react-native";
-import { useNotebook, useNotebookStyles, notebookSheet } from "../../ui/notebook/Notebook";
+import { useNotebook, useNotebookStyles, notebookScreenSheet } from "../../ui/notebook/Notebook";
 import type { NotebookColors } from "../../ui/notebook/tokens";
 
 type Props = {
@@ -44,7 +44,7 @@ export function WorkoutActionGrid({ versionF2 = false, hasWorkout, onRoutines, o
     </View>)}
   </View>;
 }
-const createStyles = (colors: NotebookColors) => notebookSheet({
+const createStyles = (colors: NotebookColors) => notebookScreenSheet({
   grid: { gap: 24, paddingVertical: 16 },
   row: { flexDirection: "row", alignItems: "stretch", gap: 12 },
   spacer: { flex: 1 },
