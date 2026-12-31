@@ -1,0 +1,49 @@
+[
+  {
+    "id": "01-workout",
+    "title": "Log every set",
+    "alt": "Bench Press with previous results, three completed sets at 80 kg and one remaining set.",
+    "tabletAlt": "Bench Press with three completed sets at 80 kg and one remaining set, followed by Incline Dumbbell Press."
+  },
+  {
+    "id": "02-program",
+    "title": "Plan your week",
+    "alt": "Seven-day strength split with five training days and two rest days. Day one is Chest and Triceps."
+  },
+  {
+    "id": "03-home",
+    "title": "Know what’s next",
+    "alt": "Home shows the next Chest and Triceps workout, a readiness score of 83% and eight hours of sleep.",
+    "tabletAlt": "Home shows the next Chest and Triceps workout, a readiness score of 82% and eight hours of sleep."
+  },
+  {
+    "id": "04-plan",
+    "title": "Adjust your reps",
+    "alt": "Three suggested rep changes, with an explanation for increasing Bench Press from six to eight reps.",
+    "tabletAlt": "Five suggested rep changes, including why Bench Press can increase from six to eight reps at the same weight."
+  },
+  {
+    "id": "05-nutrition",
+    "title": "Track your meals",
+    "alt": "Daily calories and protein with oats, blueberries and Greek yogurt expanded above the snack and lunch totals.",
+    "tabletAlt": "Daily calories and protein with Breakfast and Lunch expanded and Dinner totals visible.",
+    "tablet10Alt": "Daily calories and protein with Breakfast, Snack 1, Lunch and Dinner expanded."
+  },
+  {
+    "id": "06-sleep",
+    "title": "See sleep patterns",
+    "alt": "Seven nights of sleep compared with an eight-hour target, a weekly average and bedtime planning.",
+    "tabletAlt": "Fourteen nights of sleep against an eight-hour target, a weekly average and two sleep entries for the selected day."
+  },
+  {
+    "id": "07-sharing",
+    "title": "Share a workout",
+    "alt": "A shared Chest and Triceps workout shows Bench Press and Triceps Pushdown, with options to start or save it."
+  },
+  {
+    "id": "08-progress",
+    "title": "Track your weight",
+    "alt": "Eight weekly weight averages and a current average of 80.45 kg, based on four recorded days this week.",
+    "tabletAlt": "Eight weekly weight averages above Weekly Trends, with two workouts and an average session volume of 4,236 kg."
+  }
+]

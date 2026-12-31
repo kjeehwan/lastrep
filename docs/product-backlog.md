@@ -1,6 +1,6 @@
 # Lastrep product backlog
 
-Last reviewed December 30, 2026
+Last reviewed December 31, 2026
 
 **Current review status** — Use the [review tracker](review-tracker.md#next-action)
 for the next action, open findings, deferred triggers and verification order.
@@ -8,7 +8,7 @@ The entries here preserve dated evidence and product and release plans.
 
 
 **Production** — [v60 is live](#december-30-play-and-eas-version-check)
-at full rollout. The next closed-test candidate is 61, still unreserved.
+at full rollout. The owner reported that closed-test v62 is in review.
 
 ### Next closed test
 
@@ -21,9 +21,9 @@ at full rollout. The next closed-test candidate is 61, still unreserved.
   including new untracked modules, tests and native templates.
 - [x] Enable the redesign for all signed-in v61 testers. Keep package and
   project checks, separate assistant eligibility and existing billing rules.
-- [ ] Confirm intended files before committing and verify hosted CI on the
+- [x] Confirm intended files before committing and verify hosted CI on the
   PR. Recheck availability if another build or upload may have intervened.
-- [ ] Once authorized, follow the [release procedure](local-production-builds.md)
+- [x] Once authorized, follow the [release procedure](local-production-builds.md)
   for fresh Expo Doctor with the documented exception, versioned preflight,
   signing, optimized bundle and default rest gong verification. Archive the
   AAB and mapping before cleanup.
@@ -35,6 +35,10 @@ at full rollout. The next closed-test candidate is 61, still unreserved.
   bedtime delivery, cancellation, sign-out and reboot restoration.
 
 **On the Play build**
+
+The owner confirmed uploading v62. EAS Android version 62 was read back
+after synchronization. Use the [release checkpoint](review-tracker.md#next-action)
+and confirm Play installation before testing.
 
 - [ ] On the Play build, check automatic Home B and Workout F3 on both the
   former pilot and a second account, with no appearance switch on either.
