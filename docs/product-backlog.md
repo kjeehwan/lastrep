@@ -8,7 +8,7 @@ The entries here preserve dated evidence and product and release plans.
 
 
 **Production** — [v60 is live](#december-30-play-and-eas-version-check)
-at full rollout. The owner reported that closed-test v62 is in review.
+at full rollout. The owner confirmed v62 is available to closed testers.
 
 ### Next closed test
 
@@ -36,7 +36,7 @@ at full rollout. The owner reported that closed-test v62 is in review.
 
 **On the Play build**
 
-The owner confirmed uploading v62. EAS Android version 62 was read back
+The owner confirmed publication to closed testing. EAS Android version 62 was read back
 after synchronization. Use the [release checkpoint](review-tracker.md#next-action)
 and confirm Play installation before testing.
 
